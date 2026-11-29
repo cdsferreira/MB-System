@@ -200,6 +200,19 @@ MB-System_Claude_Code_Guide.md). Directory-level CLAUDE.md files may add rules.
 - Work on scratch copies of data; stale .inf/.fbt/.fnv/.par/.esf files next
   to data can hide bugs. Never modify or delete original survey data.
 - GMT reads gmt.conf from the current directory first; remove stray ones.
+- Sample data and format descriptions: support a new system, file format or
+  format variant only where real sample files from that system can be tested
+  against; record what lacks samples as an open item (an issue, or the
+  developer's TODO list), not as untested code. Keep the sample files used
+  for development and verification on the developer's own computer only,
+  each data set with its source (URL or DOI), licence, date retrieved,
+  checksums, what MB-System reads from it and what it was verified against.
+  Keep next to them the description of the format: the manufacturer's or
+  standards body's official document (preferably a PDF), or, where none is
+  public, a note saying so and how the layout was established. Never commit,
+  push or upload sample files or format descriptions to any repository
+  (fork or upstream). Tests committed to the repository use synthetic
+  files. See CLAUDE.local.md for the archive's location.
 - Session notes, investigation logs and standalone patches do not go in the
   repository tree (use a directory outside it; see CLAUDE.local.md).
 - Never run without explicit approval: git push --force, git reset --hard,
