@@ -98,6 +98,9 @@ check_SCRIPTS += mbnavlab2fnv_test.py
 TESTS += mbnavlist_test.py
 check_SCRIPTS += mbnavlist_test.py
 
+TESTS += mbphins2fnv_test.py
+check_SCRIPTS += mbphins2fnv_test.py
+
 TESTS += mbpreprocess_test.py
 check_SCRIPTS += mbpreprocess_test.py
 

@@ -30,6 +30,7 @@ set(tests
     mbmosaic_test
     mbnavlab2fnv_test
     mbnavlist_test
+    mbphins2fnv_test
     mbpreprocess_test
     mbprocess_test
     mbrolltimelag_test
