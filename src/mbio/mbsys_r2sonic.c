@@ -39,11 +39,15 @@
 #include "mb_define.h"
 #include "mb_format.h"
 #include "mb_io.h"
+#include "mb_process.h"
 #include "mb_status.h"
 #include "mbsys_r2sonic.h"
 
 /* packets larger than this are not R2Sonic packets (resynchronize) */
 #define MBSYS_R2SONIC_PACKET_SIZE_LIMIT (64 * 1024 * 1024)
+
+/* samples kept before the first ping preprocessed in a file (s) */
+#define MBSYS_R2SONIC_FIRST_PING_SAMPLES 1.0
 
 /*--------------------------------------------------------------------*/
 int mbsys_r2sonic_alloc(int verbose, void *mbio_ptr, void **store_ptr, int *error) {
@@ -1112,6 +1116,223 @@ int mbsys_r2sonic_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_
 	if (status == MB_SUCCESS && store->n_async > 0) {
 		memcpy(copy->async, store->async, (size_t)store->n_async * sizeof(struct mbsys_r2sonic_async_struct));
 		copy->n_async = store->n_async;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       error:      %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:     %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* values of the merged series at time_d; series without values leave the
+    values unchanged */
+static void mbsys_r2sonic_interp(int verbose, const struct mb_preprocess_struct *pars, double time_d,
+                                 struct mbsys_r2sonic_async_struct *value) {
+	int jnav = 0, jsensordepth = 0, jheading = 0, jattitude = 0;
+	int interp_error = MB_ERROR_NO_ERROR;
+	value->time_d = time_d;
+	if (pars->n_nav > 0) {
+		mb_linear_interp_longitude(verbose, pars->nav_time_d - 1, pars->nav_lon - 1, pars->n_nav, time_d, &value->navlon,
+		                           &jnav, &interp_error);
+		mb_linear_interp_latitude(verbose, pars->nav_time_d - 1, pars->nav_lat - 1, pars->n_nav, time_d, &value->navlat,
+		                          &jnav, &interp_error);
+		if (pars->nav_speed != NULL)
+			mb_linear_interp(verbose, pars->nav_time_d - 1, pars->nav_speed - 1, pars->n_nav, time_d, &value->speed, &jnav,
+			                 &interp_error);
+	}
+	if (pars->n_sensordepth > 0)
+		mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1, pars->n_sensordepth,
+		                 time_d, &value->sensordepth, &jsensordepth, &interp_error);
+	if (pars->n_heading > 0)
+		mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1, pars->n_heading, time_d,
+		                         &value->heading, &jheading, &interp_error);
+	if (pars->n_attitude > 0) {
+		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude, time_d,
+		                 &value->roll, &jattitude, &interp_error);
+		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_pitch - 1, pars->n_attitude, time_d,
+		                 &value->pitch, &jattitude, &interp_error);
+		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude, time_d,
+		                 &value->heave, &jattitude, &interp_error);
+	}
+}
+/*--------------------------------------------------------------------*/
+/* keep the merged samples in (time_start, time_end] with the ping, on the
+    time base of the attitude series (or the navigation series without one) */
+static int mbsys_r2sonic_keep_samples(int verbose, struct mbsys_r2sonic_struct *store,
+                                      const struct mb_preprocess_struct *pars, double time_start, double time_end,
+                                      int *error) {
+	const double *base = NULL;
+	int nbase = 0;
+	if (pars->n_attitude > 0) {
+		base = pars->attitude_time_d;
+		nbase = pars->n_attitude;
+	}
+	else if (pars->n_nav > 0) {
+		base = pars->nav_time_d;
+		nbase = pars->n_nav;
+	}
+	store->n_async = 0;
+	if (nbase == 0)
+		return (MB_SUCCESS);
+
+	/* first sample after time_start */
+	int lo = 0, hi = nbase;
+	while (lo < hi) {
+		const int mid = lo + (hi - lo) / 2;
+		if (base[mid] <= time_start)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	int n = 0;
+	while (lo + n < nbase && base[lo + n] <= time_end)
+		n++;
+
+	int status = mbsys_r2sonic_async_alloc(verbose, store, n, error);
+	if (status == MB_SUCCESS) {
+		struct mbsys_r2sonic_async_struct value = {0};
+		value.navlon = store->navlon;
+		value.navlat = store->navlat;
+		value.speed = store->speed;
+		value.heading = store->heading;
+		value.sensordepth = store->sensordepth;
+		for (int i = 0; i < n; i++) {
+			mbsys_r2sonic_interp(verbose, pars, base[lo + i], &value);
+			store->async[i] = value;
+		}
+		store->n_async = n;
+	}
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+int mbsys_r2sonic_preprocess(int verbose, void *mbio_ptr, void *store_ptr, void *platform_ptr, void *preprocess_pars_ptr,
+                             int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:             %d\n", verbose);
+		fprintf(stderr, "dbg2       mbio_ptr:            %p\n", (void *)mbio_ptr);
+		fprintf(stderr, "dbg2       store_ptr:           %p\n", (void *)store_ptr);
+		fprintf(stderr, "dbg2       platform_ptr:        %p\n", (void *)platform_ptr);
+		fprintf(stderr, "dbg2       preprocess_pars_ptr: %p\n", (void *)preprocess_pars_ptr);
+	}
+
+	struct mbsys_r2sonic_struct *store = (struct mbsys_r2sonic_struct *)store_ptr;
+	const struct mb_preprocess_struct *pars = (const struct mb_preprocess_struct *)preprocess_pars_ptr;
+	struct mb_platform_struct *platform = (struct mb_platform_struct *)platform_ptr;
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+
+	/* nothing to do before reading (store_ptr == NULL) or for other records */
+	if (store != NULL && pars != NULL && store->kind == MB_DATA_DATA) {
+		if (verbose >= 2) {
+			fprintf(stderr, "dbg2       target_sensor:       %d\n", pars->target_sensor);
+			fprintf(stderr, "dbg2       timestamp_changed:   %d\n", pars->timestamp_changed);
+			fprintf(stderr, "dbg2       n_nav:               %d\n", pars->n_nav);
+			fprintf(stderr, "dbg2       n_sensordepth:       %d\n", pars->n_sensordepth);
+			fprintf(stderr, "dbg2       n_heading:           %d\n", pars->n_heading);
+			fprintf(stderr, "dbg2       n_attitude:          %d\n", pars->n_attitude);
+			fprintf(stderr, "dbg2       no_change_survey:    %d\n", pars->no_change_survey);
+		}
+
+		/* from now on the samples come from the merged series */
+		const bool first_ping = !store->preprocessing;
+		store->preprocessing = true;
+
+		/* ping time */
+		if (pars->timestamp_changed)
+			store->time_d = pars->time_d;
+		const double time_d = store->time_d;
+
+		/* navigation and attitude at the ping time */
+		struct mbsys_r2sonic_async_struct ping = {0};
+		ping.navlon = store->navlon;
+		ping.navlat = store->navlat;
+		ping.speed = store->speed;
+		ping.heading = store->heading;
+		ping.sensordepth = store->sensordepth;
+		ping.roll = store->roll;
+		ping.pitch = store->pitch;
+		ping.heave = store->heave;
+		mbsys_r2sonic_interp(verbose, pars, time_d, &ping);
+
+		/* the merged samples since the previous ping */
+		const double time_start =
+		    (first_ping || store->preprocess_last_time >= time_d) ? time_d - MBSYS_R2SONIC_FIRST_PING_SAMPLES
+		                                                          : store->preprocess_last_time;
+		status = mbsys_r2sonic_keep_samples(verbose, store, pars, time_start, time_d, error);
+		store->preprocess_last_time = time_d;
+
+		/* sonar position, heading and attitude from the platform model */
+		double navlon = ping.navlon;
+		double navlat = ping.navlat;
+		double sensordepth = ping.sensordepth;
+		double heading = ping.heading;
+		double roll = ping.roll;
+		double pitch = ping.pitch;
+		mb_3D_orientation tx_align = {0.0, 0.0, 0.0};
+		mb_3D_orientation rx_align = {0.0, 0.0, 0.0};
+		if (platform != NULL && pars->target_sensor >= 0 && pars->target_sensor < platform->num_sensors) {
+			int platform_error = MB_ERROR_NO_ERROR;
+			mb_platform_position(verbose, platform_ptr, pars->target_sensor, 0, ping.navlon, ping.navlat, ping.sensordepth,
+			                     ping.heading, ping.roll, ping.pitch, &navlon, &navlat, &sensordepth, &platform_error);
+			mb_platform_orientation_target(verbose, platform_ptr, pars->target_sensor, 0, ping.heading, ping.roll,
+			                               ping.pitch, &heading, &roll, &pitch, &platform_error);
+			mb_platform_orientation_offset(verbose, platform_ptr, pars->target_sensor, 0, &tx_align.heading,
+			                               &tx_align.roll, &tx_align.pitch, &platform_error);
+			rx_align = tx_align;
+			if (platform->sensors[pars->target_sensor].num_offsets > 1)
+				mb_platform_orientation_offset(verbose, platform_ptr, pars->target_sensor, 1, &rx_align.heading,
+				                               &rx_align.roll, &rx_align.pitch, &platform_error);
+		}
+		store->navlon = navlon;
+		store->navlat = navlat;
+		store->speed = ping.speed;
+		store->heading = heading;
+		store->sensordepth = sensordepth;
+		store->roll = roll;
+		store->pitch = pitch;
+		store->heave = ping.heave;
+
+		/* bathymetry from the travel times and beam angles with the attitude
+		    of the navigation sensor at transmit and receive time; mb_beaudoin
+		    rotates with roll positive starboard down (the opposite of the
+		    MB-System roll) and takes receive steering angles positive to port */
+		if (!pars->no_change_survey) {
+			const double soundspeed = store->soundspeed_used;
+			tx_align.roll = -tx_align.roll;
+			rx_align.roll = -rx_align.roll;
+			const mb_3D_orientation tx_orientation = {-ping.roll, ping.pitch, ping.heading};
+			struct mbsys_r2sonic_async_struct receive = ping;
+			for (int i = 0; i < store->nbeams; i++) {
+				if (store->ttime[i] <= 0.0) {
+					store->beamflag[i] = MB_FLAG_NULL;
+					store->bath[i] = 0.0;
+					store->bathacrosstrack[i] = 0.0;
+					store->bathalongtrack[i] = 0.0;
+					continue;
+				}
+				mbsys_r2sonic_interp(verbose, pars, time_d + store->ttime[i], &receive);
+				const mb_3D_orientation rx_orientation = {-receive.roll, receive.pitch, receive.heading};
+				double azimuth, depression;
+				int beam_error = MB_ERROR_NO_ERROR;
+				mb_beaudoin(verbose, tx_align, tx_orientation, 0.0, rx_align, rx_orientation, -RTD * store->angle[i],
+				            ping.heading, &azimuth, &depression, &beam_error);
+				const double theta = 90.0 - depression;
+				const double phi = 90.0 - azimuth;
+				const double rr = 0.5 * soundspeed * store->ttime[i];
+				const double xx = rr * sin(DTR * theta);
+				store->bath[i] = rr * cos(DTR * theta) + sensordepth;
+				store->bathacrosstrack[i] = xx * cos(DTR * phi);
+				store->bathalongtrack[i] = xx * sin(DTR * phi);
+			}
+		}
+		store->processed = true;
 	}
 
 	if (verbose >= 2) {

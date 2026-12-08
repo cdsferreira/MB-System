@@ -58,7 +58,8 @@
  *           of point i is range[i] * scaling factor (s), 0 = no detection.
  *        A0: f32 first and last beam angle (rad), f32 more info[6];
  *           beams equally spaced in angle between the first and the last.
- *           more info[0] is the roll the sonar head received (rad).
+ *           more info[0], documented as reserved, holds the roll the sonar
+ *           head received (rad, positive port up).
  *        A2: f32 first angle, f32 scaling factor, f32 more info[6], u16
  *           angle step[points] (equidistant beams); not read (no sample
  *           files), such pings are skipped.
@@ -69,8 +70,9 @@
  *           test passed, bit 1 colinearity test passed, bit 2 magnitude
  *           (amplitude) detection, bit 3 phase detection; 0 = no detection.
  *        G0, G1 (depth gates) and unknown sections are kept but not used.
- *      The beam angles are taken as given by the sonar, relative to the
- *      sonar head, positive to starboard.
+ *      The beam angles are relative to the receive array, positive to
+ *      starboard (the first point is the port side point). A0 more info[1]
+ *      to [3] are documented as the projector Z, Y and X offsets (m).
  *   3. The R2Sonic packets do not hold navigation, heading, attitude or
  *      sensor depth. These come from another system and are merged by
  *      mbpreprocess (for an iXblue PHINS, convert its *.ph log with
@@ -100,6 +102,18 @@
  *      An MBP0 packet only applies to the next BTH0 packet with the same
  *      ping number; any other BTH0 packet is read as in format 271.
  *   5. Water column packets (WCD0) and all other packets are skipped.
+ *   6. Preprocessing (mbpreprocess) interpolates the merged navigation,
+ *      heading, sensor depth and attitude at the ping time, moves the
+ *      position to the sonar with the platform model, and calculates the
+ *      bathymetry from the travel times and beam angles with the attitude at
+ *      transmit and receive time and the sonar's angular offsets (bias
+ *      parameters) from the platform model (mb_beaudoin), with straight rays
+ *      at the H0 sound speed. The beam angle sign follows the R2Sonic
+ *      documentation; the relation between beam angle and roll (beams turn
+ *      to starboard as the sonar rolls starboard up) was checked on the
+ *      seafloor with PHINS attitude. Each ping keeps the merged samples
+ *      since the previous ping (one second before the first ping of a file)
+ *      as MBS0 packets: the series as merged, at the navigation sensor.
  */
 
 #ifndef MBSYS_R2SONIC_H_
@@ -220,6 +234,11 @@ struct mbsys_r2sonic_struct {
 	int n_async_alloc;
 	struct mbsys_r2sonic_async_struct *async;
 
+	/* preprocessing state: once pings are preprocessed the samples come from
+	    the merged series, and MBS0 packets of a format 272 input are skipped */
+	bool preprocessing;
+	double preprocess_last_time; /* time of the last ping preprocessed */
+
 	/* comment */
 	char comment[MBSYS_R2SONIC_COMMENT_LENGTH];
 };
@@ -255,6 +274,8 @@ int mbsys_r2sonic_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int t
                              double navlat, double speed, double heading, double draft, double roll, double pitch,
                              double heave, int *error);
 int mbsys_r2sonic_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_ptr, int *error);
+int mbsys_r2sonic_preprocess(int verbose, void *mbio_ptr, void *store_ptr, void *platform_ptr, void *preprocess_pars_ptr,
+                             int *error);
 
 /* packet functions shared by the format 271 and 272 i/o modules */
 int mbsys_r2sonic_read_packet(int verbose, void *mbio_ptr, char *buffer, unsigned int *name, unsigned int *size,

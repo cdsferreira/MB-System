@@ -232,6 +232,72 @@ class R2SonicFormatTest(unittest.TestCase):
     rows = self.beams(path, 272)
     self.assertAlmostEqual(rows[2][1], 150.0 + 2.0, places=3)
 
+  def merge_series(self, roll, pitch, platform=None):
+    """Preprocess two pings of format 271 with a 10 Hz fnv series; returns the output path."""
+    self.write('att.bath', bth0(1, TTIMES, QUALITIES, INTENSITIES) + bth0(2, TTIMES, QUALITIES, INTENSITIES))
+    lines = []
+    for k in range(41):
+      t = PING_TIME + 0.05 + 0.1 * k
+      lines.append('2023 10 08 10 16 %9.6f\t%.6f\t%.10f\t%.10f\t90.0\t3.6\t2.0\t%.1f\t%.1f\t0.0\n' %
+                   (10.05 + 0.1 * k, t, 6.0 + 0.0001 * k, 59.0, roll, pitch))
+    self.write('att.fnv', ''.join(lines).encode())
+    args = ['--input=att.bath', '--format=271']
+    for series in ('nav', 'sensordepth', 'heading', 'attitude'):
+      args += ['--%s-file=att.fnv' % series, '--%s-file-format=9' % series]
+    if platform is not None:
+      args += ['--platform-file=' + platform, '--platform-target-sensor=1']
+    code, _, err = self.run_cmd('mbpreprocess', *args)
+    self.assertEqual(code, 0, err)
+    return os.path.join(self.tmpdir.name, 'att.mb272')
+
+  def assertRotatedBeams(self, rows, roll, pitch):
+    # MB-System signs: starboard up roll turns the beams to starboard,
+    # bow up pitch turns them forward
+    range_m = 0.5 * SOUND_SPEED * 0.2
+    r = math.radians(roll)
+    p = math.radians(pitch)
+    for i, row in enumerate(rows[:5]):
+      if TTIMES[i] > 0.0:
+        angle = ANGLE_FIRST + i * (ANGLE_LAST - ANGLE_FIRST) / 4 + r
+        self.assertAlmostEqual(row[1], 2.0 + range_m * math.cos(angle) * math.cos(p), places=2)
+        self.assertAlmostEqual(row[2], range_m * math.sin(angle), places=2)
+        self.assertAlmostEqual(row[3], range_m * math.cos(angle) * math.sin(p), places=2)
+
+  def testPreprocessAttitude(self):
+    path = self.merge_series(10.0, 5.0)
+    self.assertRotatedBeams(self.beams(path, 272), 10.0, 5.0)
+
+  def testPreprocessKeepsSamplesOnce(self):
+    # samples in the second before the first ping (time 1.5 s) and between the pings
+    path = self.merge_series(0.0, 0.0)
+    times = self.navigation(path, 272, 29)
+    self.assertEqual(len(times), 20)
+    rows = self.beams(path, 272)
+
+    # preprocessing the output again uses its own samples and keeps each once
+    os.rename(path, os.path.join(self.tmpdir.name, 'again.mb272'))
+    code, _, err = self.run_cmd('mbpreprocess', '--input=again.mb272', '--format=272')
+    self.assertEqual(code, 0, err)
+    again = os.path.join(self.tmpdir.name, 'againr.mb272')
+    self.assertEqual(self.navigation(again, 272, 29), times)
+    for row, row_again in zip(rows, self.beams(again, 272)):
+      self.assertAlmostEqual(row[1], row_again[1], places=3)
+      self.assertAlmostEqual(row[2], row_again[2], places=3)
+
+  def testPreprocessPlatformAngularOffset(self):
+    # a roll offset of 2 degrees between the attitude sensor and the sonar,
+    # applied once
+    code, _, err = self.run_cmd(
+        'mbmakeplatform', '--output=r2.plf', '--platform-type-auv', '--add-sensor-ins',
+        '--sensor-capability-position', '--sensor-capability-heading', '--sensor-capability-rollpitch',
+        '--sensor-offsets=0/0/0/0/0/0', '--sensor-source-position', '--sensor-source-depth',
+        '--sensor-source-heading', '--sensor-source-rollpitch', '--sensor-source-heave', '--end-sensor',
+        '--add-sensor-sonar-multibeam', '--sensor-capability-topography-multibeam',
+        '--sensor-offsets=0/0/0/0/2.0/0', '--sensor-source-bathymetry', '--end-sensor')
+    self.assertEqual(code, 0, err)
+    path = self.merge_series(8.0, 0.0, platform='r2.plf')
+    self.assertRotatedBeams(self.beams(path, 272), 10.0, 0.0)
+
   def testMbp0OfAnotherPingIsIgnored(self):
     processed = [(0, 110.0, -40.0, 0.5)] * 5
     data = mbp0(7, PING_TIME + 1.5, 6.25, 59.5, processed) + bth0(1, TTIMES, QUALITIES, INTENSITIES)

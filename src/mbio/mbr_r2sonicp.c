@@ -48,6 +48,9 @@ struct mbf_r2sonicp_struct {
 	int n_skipped; /* BTH0 packets that could not be used */
 	char buffer[MBSYS_R2SONIC_MAXPACKET];
 
+	/* time of the last sample written; samples are written once, in time order */
+	double last_sample_time;
+
 	/* the last MBP0 packet read, applied to the next BTH0 packet */
 	bool mbp0_valid;
 	unsigned int mbp0_size;
@@ -326,6 +329,9 @@ int mbr_rt_r2sonicp(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			data->mbp0_size = size;
 			data->mbp0_valid = true;
 		}
+		else if (name == MBSYS_R2SONIC_MBS0 && store->preprocessing) {
+			/* preprocessing takes the samples from the merged series */
+		}
 		else if (name == MBSYS_R2SONIC_MBS0) {
 			int parse_error = MB_ERROR_NO_ERROR;
 			if (mbr_r2sonicp_parse_mbs0(verbose, store, data->buffer, size, &parse_error) == MB_SUCCESS)
@@ -372,10 +378,16 @@ static int mbr_r2sonicp_write_buffer(FILE *fp, const char *buffer, unsigned int 
 	return (MB_SUCCESS);
 }
 /*--------------------------------------------------------------------*/
-/* write the asynchronous samples as MBS0 packets of at most 256 samples */
-static int mbr_r2sonicp_write_mbs0(struct mbsys_r2sonic_struct *store, char *buffer, FILE *fp, int *error) {
+/* write the asynchronous samples later than the last sample written as MBS0
+    packets of at most 256 samples */
+static int mbr_r2sonicp_write_mbs0(struct mbsys_r2sonic_struct *store, struct mbf_r2sonicp_struct *data, FILE *fp,
+                                   int *error) {
+	char *buffer = data->buffer;
+	int first = 0;
+	while (first < store->n_async && store->async[first].time_d <= data->last_sample_time)
+		first++;
 	int status = MB_SUCCESS;
-	for (int start = 0; status == MB_SUCCESS && start < store->n_async; start += MBSYS_R2SONIC_MAXASYNC_PACKET) {
+	for (int start = first; status == MB_SUCCESS && start < store->n_async; start += MBSYS_R2SONIC_MAXASYNC_PACKET) {
 		const int n = MIN(store->n_async - start, MBSYS_R2SONIC_MAXASYNC_PACKET);
 		const unsigned int size = MBSYS_R2SONIC_HEADER_SIZE + 4 + n * MBSYS_R2SONIC_ASYNC_SAMPLE_SIZE;
 		mbr_r2sonicp_put_header(MBSYS_R2SONIC_MBS0, size, buffer);
@@ -394,6 +406,7 @@ static int mbr_r2sonicp_write_mbs0(struct mbsys_r2sonic_struct *store, char *buf
 			mb_put_binary_float(false, (float)sample->heave, &p[44]);
 		}
 		status = mbr_r2sonicp_write_buffer(fp, buffer, size, error);
+		data->last_sample_time = store->async[start + n - 1].time_d;
 	}
 	return (status);
 }
@@ -449,14 +462,14 @@ int mbr_wt_r2sonicp(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			*error = MB_ERROR_WRITE_FAIL;
 		}
 		if (status == MB_SUCCESS)
-			status = mbr_r2sonicp_write_mbs0(store, data->buffer, fp, error);
+			status = mbr_r2sonicp_write_mbs0(store, data, fp, error);
 		if (status == MB_SUCCESS)
 			status = mbr_r2sonicp_write_mbp0(store, data->buffer, fp, error);
 		if (status == MB_SUCCESS)
 			status = mbr_r2sonicp_write_buffer(fp, store->bth, store->bth_size, error);
 	}
 	else if (store->kind == MB_DATA_NAV1) {
-		status = mbr_r2sonicp_write_mbs0(store, data->buffer, fp, error);
+		status = mbr_r2sonicp_write_mbs0(store, data, fp, error);
 	}
 	else if (store->kind == MB_DATA_COMMENT) {
 		/* the text zero terminated, padded to a multiple of 4 bytes */
@@ -517,6 +530,7 @@ int mbr_register_r2sonicp(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->mb_io_detects = &mbsys_r2sonic_detects;
 	mb_io_ptr->mb_io_gains = &mbsys_r2sonic_gains;
 	mb_io_ptr->mb_io_copyrecord = &mbsys_r2sonic_copy;
+	mb_io_ptr->mb_io_preprocess = &mbsys_r2sonic_preprocess;
 	mb_io_ptr->mb_io_extract_rawss = NULL;
 	mb_io_ptr->mb_io_insert_rawss = NULL;
 

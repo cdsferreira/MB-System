@@ -163,9 +163,27 @@ To convert a PHINS file:
     mbphins2fnv \-\-input=20231008_101620.ph \-\-verbose
 
 .fi
-which writes 20231008_101620.ph.fnv. To merge it into swath data from a
-submerged vehicle, with the offsets between the PHINS and the sonar in the
-platform file auv.plf:
+which writes 20231008_101620.ph.fnv. The platform file auv.plf holds the
+offsets between the PHINS and the sonar: the position of the sonar relative
+to the PHINS (x positive to starboard, y forward and z up, in meters) and its
+angular offsets (heading, roll,
+pitch in degrees; bias parameters such as found by a patch test). For
+example, with the sonar 1.2 m forward of and 0.3 m below the PHINS:
+.nf
+
+    mbmakeplatform \-\-output=auv.plf \-\-platform\-type\-auv \\
+        \-\-add\-sensor\-ins \-\-sensor\-capability\-position \\
+            \-\-sensor\-capability\-heading \-\-sensor\-capability\-rollpitch \\
+            \-\-sensor\-offsets=0/0/0/0/0/0 \-\-sensor\-source\-position \\
+            \-\-sensor\-source\-depth \-\-sensor\-source\-heading \\
+            \-\-sensor\-source\-rollpitch \-\-sensor\-source\-heave \-\-end\-sensor \\
+        \-\-add\-sensor\-sonar\-multibeam \\
+            \-\-sensor\-capability\-topography\-multibeam \\
+            \-\-sensor\-offsets=0/1.2/\-0.3/0/0/0 \-\-sensor\-source\-bathymetry \\
+            \-\-end\-sensor
+
+.fi
+To merge the fnv file into swath data from a submerged vehicle:
 .nf
 
     mbpreprocess \-\-input=datalist.mb\-1 \-\-platform\-file=auv.plf \\
