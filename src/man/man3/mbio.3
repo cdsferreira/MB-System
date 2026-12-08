@@ -805,6 +805,24 @@ The following swath mapping sonar data formats are supported in this version of
                           EM304, EM124), bathymetry, amplitude, backscatter, variable beams,
                           binary datagrams, Kongsberg.
 
+    MBIO Data Format ID:  271
+    Format name:          MBF_R2SONICR
+    Informal Description: R2Sonic multibeam packets as logged
+    Attributes:           R2Sonic Sonic 2020, 2022, 2024, 2026,
+                          bathymetry and amplitude (BTH0 packets),
+                          variable beams, binary, *.bath and *.r2sc
+                          files, no navigation or attitude (merge
+                          them with mbpreprocess), read only, R2Sonic.
+
+    MBIO Data Format ID:  272
+    Format name:          MBF_R2SONICP
+    Informal Description: R2Sonic multibeam processed by MB-System
+    Attributes:           R2Sonic Sonic 2020, 2022, 2024, 2026,
+                          bathymetry and amplitude, variable beams,
+                          binary, R2Sonic packets with MB-System
+                          packets holding the navigation, attitude
+                          and processed bathymetry, MB-System.
+
 The institutional acronyms used above have the following meanings:
  	L-DEO	Lamont-Doherty Earth Observatory
  	MBARI	Monterey Bay Aquarium Research Institute
