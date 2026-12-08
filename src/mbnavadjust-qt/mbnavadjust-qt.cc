@@ -47,6 +47,7 @@
 #include <QString>
 
 #include "NavAdjustWindow.h"
+#include "mb_icons_qt.h"
 #include "mbnaq_controller.h"
 #include "mbnaq_core.h"
 #include "mbnaq_plots.h"
@@ -358,6 +359,7 @@ int main(int argc, char **argv) {
     {
       int qt_argc = 1;
       QApplication app(qt_argc, argv);
+      mbicons::set_application_icon("mbnavadjust-qt");
 
       /* before any widget, and before the output capture, which would send
          its line to the standard output and the Terminal dock: the QRhi API

@@ -39,6 +39,7 @@
 
 #include <QFile>
 
+#include "mb_icons_qt.h"
 #include "mbgrdviz_qt_controller.h"
 #include "mbgrdviz_qt_window.h"
 #include "mbvq.h"
@@ -174,6 +175,7 @@ int main(int argc, char **argv) {
   {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("mbgrdviz-qt"));
+    mbicons::set_application_icon("mbgrdviz-qt");
 
     /* before any widget: the QRhi API that can draw here, or the end of this
        start (a restart with the legacy OpenGL drawing, or status 14) */

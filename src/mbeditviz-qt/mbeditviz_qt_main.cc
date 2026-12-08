@@ -33,6 +33,7 @@
 
 #include <QApplication>
 
+#include "mb_icons_qt.h"
 #include "mbeditviz_qt_controller.h"
 #include "mbeditviz_qt_window.h"
 #include "mbvq.h"
@@ -57,6 +58,7 @@ int main(int argc, char **argv) {
   {
     QApplication app(qt_argc, argv);
     QApplication::setApplicationName(QStringLiteral("mbeditviz-qt"));
+    mbicons::set_application_icon("mbeditviz-qt");
 
     /* before any widget: the QRhi API that can draw here, or the end of this
        start (a restart with the legacy OpenGL drawing, or status 14); the
