@@ -47,6 +47,16 @@
 struct mbf_r2sonicr_struct {
 	int n_skipped; /* BTH0 packets that could not be used */
 	char buffer[MBSYS_R2SONIC_MAXPACKET];
+
+	/* the packet in buffer is the first of the next record */
+	bool pending;
+	unsigned int pending_name;
+	unsigned int pending_size;
+
+	/* water column ping being assembled from WCD0 packets */
+	bool wc_active; /* H0 read */
+	bool wc_has_a1; /* A1 read */
+	int n_wc_fragments; /* WCD0 packets of pings without H0 or A1 in the file */
 };
 
 /*--------------------------------------------------------------------*/
@@ -73,6 +83,7 @@ int mbr_info_r2sonicr(int verbose, int *system, int *beams_bath_max, int *beams_
 	        "Format name:          MBF_R2SONICR\nInformal Description: R2Sonic multibeam packets as logged\n"
 	        "Attributes:           R2Sonic Sonic 2020, 2022, 2024, 2026,\n"
 	        "                      bathymetry and amplitude (BTH0 packets),\n"
+	        "                      water column (WCD0 packets, *.wc files),\n"
 	        "                      variable beams, binary, *.bath and *.r2sc\n"
 	        "                      files, no navigation or attitude (merge\n"
 	        "                      them with mbpreprocess), read only, R2Sonic.\n",
@@ -166,6 +177,9 @@ int mbr_dem_r2sonicr(int verbose, void *mbio_ptr, int *error) {
 	const struct mbf_r2sonicr_struct *data = (struct mbf_r2sonicr_struct *)mb_io_ptr->raw_data;
 	if (data != NULL && data->n_skipped > 0)
 		fprintf(stderr, "R2Sonic reader skipped %d BTH0 packets that could not be used\n", data->n_skipped);
+	if (verbose > 0 && data != NULL && data->n_wc_fragments > 0)
+		fprintf(stderr, "R2Sonic reader skipped %d WCD0 packets of pings without header in the file\n",
+		        data->n_wc_fragments);
 
 	/* deallocate memory for the data structures */
 	int status = mbsys_r2sonic_deall(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
@@ -201,13 +215,56 @@ int mbr_rt_r2sonicr(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 	int status = MB_SUCCESS;
 	*error = MB_ERROR_NO_ERROR;
 
-	/* read packets until a usable BTH0 packet is found */
+	/* read packets until a usable BTH0 packet or a whole water column ping
+	    (WCD0 packets, ended by a packet of another ping, a BTH0 packet or
+	    the end of the file) is found */
 	bool done = false;
 	while (!done) {
 		unsigned int name, size;
 		bool in_buffer;
-		status = mbsys_r2sonic_read_packet(verbose, mbio_ptr, data->buffer, &name, &size, &in_buffer, error);
-		if (status == MB_FAILURE) {
+		if (data->pending) {
+			name = data->pending_name;
+			size = data->pending_size;
+			in_buffer = true;
+			data->pending = false;
+		}
+		else {
+			status = mbsys_r2sonic_read_packet(verbose, mbio_ptr, data->buffer, &name, &size, &in_buffer, error);
+		}
+
+		/* the water column ping read so far ends here */
+		bool wc_ends = false;
+		if (data->wc_active) {
+			if (status == MB_FAILURE || (in_buffer && name == MBSYS_R2SONIC_BTH0)) {
+				wc_ends = true;
+			}
+			else if (in_buffer && name == MBSYS_R2SONIC_WCD0) {
+				unsigned int ping_number;
+				bool has_h0;
+				if (mbsys_r2sonic_wcd0_ping(data->buffer, size, &ping_number, &has_h0) == MB_SUCCESS &&
+				    (has_h0 || ping_number != store->wc_ping_number))
+					wc_ends = true;
+			}
+		}
+		if (wc_ends) {
+			data->wc_active = false;
+			if (status == MB_SUCCESS) {
+				data->pending = true;
+				data->pending_name = name;
+				data->pending_size = size;
+			}
+			if (data->wc_has_a1 && store->wc_total_samples > 0) {
+				store->kind = MB_DATA_WATER_COLUMN;
+				status = MB_SUCCESS;
+				*error = MB_ERROR_NO_ERROR;
+				done = true;
+			}
+			else {
+				data->n_wc_fragments++;
+				done = (status == MB_FAILURE);
+			}
+		}
+		else if (status == MB_FAILURE) {
 			done = true;
 		}
 		else if (in_buffer && name == MBSYS_R2SONIC_BTH0) {
@@ -218,6 +275,23 @@ int mbr_rt_r2sonicr(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			}
 			else {
 				data->n_skipped++;
+			}
+		}
+		else if (in_buffer && name == MBSYS_R2SONIC_WCD0) {
+			unsigned int ping_number;
+			bool has_h0;
+			mbsys_r2sonic_wcd0_ping(data->buffer, size, &ping_number, &has_h0);
+			if (data->wc_active || has_h0) {
+				int wc_error = MB_ERROR_NO_ERROR;
+				status = mbsys_r2sonic_parse_wcd0(verbose, store, data->buffer, size, &data->wc_active,
+				                                  &data->wc_has_a1, &wc_error);
+				if (status == MB_FAILURE) {
+					*error = wc_error;
+					done = true;
+				}
+			}
+			else {
+				data->n_wc_fragments++;
 			}
 		}
 	}
@@ -302,6 +376,9 @@ int mbr_register_r2sonicr(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->mb_io_gains = &mbsys_r2sonic_gains;
 	mb_io_ptr->mb_io_copyrecord = &mbsys_r2sonic_copy;
 	mb_io_ptr->mb_io_preprocess = &mbsys_r2sonic_preprocess;
+	mb_io_ptr->mb_io_pingnumber = &mbsys_r2sonic_pingnumber;
+	mb_io_ptr->mb_io_extract_wcdimensions = &mbsys_r2sonic_extract_wcdimensions;
+	mb_io_ptr->mb_io_extract_wc = &mbsys_r2sonic_extract_wc;
 	mb_io_ptr->mb_io_extract_rawss = NULL;
 	mb_io_ptr->mb_io_insert_rawss = NULL;
 

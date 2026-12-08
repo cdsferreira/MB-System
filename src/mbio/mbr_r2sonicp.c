@@ -531,6 +531,7 @@ int mbr_register_r2sonicp(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->mb_io_gains = &mbsys_r2sonic_gains;
 	mb_io_ptr->mb_io_copyrecord = &mbsys_r2sonic_copy;
 	mb_io_ptr->mb_io_preprocess = &mbsys_r2sonic_preprocess;
+	mb_io_ptr->mb_io_pingnumber = &mbsys_r2sonic_pingnumber;
 	mb_io_ptr->mb_io_extract_rawss = NULL;
 	mb_io_ptr->mb_io_insert_rawss = NULL;
 

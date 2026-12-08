@@ -101,7 +101,27 @@
  *              multiple of 4 bytes.
  *      An MBP0 packet only applies to the next BTH0 packet with the same
  *      ping number; any other BTH0 packet is read as in format 271.
- *   5. Water column packets (WCD0) and all other packets are skipped.
+ *   5. Water column (format 271 only): the WCD0 packets of a ping (one H0
+ *      header and one A1 beam angle section, then many M1 magnitude or M2
+ *      magnitude and phase sections, each holding samples of some beams)
+ *      are assembled into one MB_DATA_WATER_COLUMN record:
+ *        M1, M2: u32 ping number, f32 scaling factor (reserved), u32 total
+ *           samples of the ping, u32 first sample, u16 samples, u16 total
+ *           beams, u16 first beam, u16 beams, u32 reserved[2], then per beam
+ *           and sample u16 magnitude (M2: and s16 phase).
+ *        A1: f32 more info[6] as in A0, f32 angle[beams] (rad, relative to
+ *           the receive array, positive to starboard).
+ *      A ping ends at a packet of another ping, a BTH0 packet or the end of
+ *      the file. Only the magnitudes are kept; samples whose section is
+ *      missing are 0. Packets of a ping whose H0 and A1 are not in the file
+ *      (a ping begun in the previous file) are skipped, and a ping that
+ *      continues in the next file keeps the samples read. mb_extract_wc()
+ *      gives the amplitudes as 20 log10(magnitude), dB re 1 unit (the
+ *      magnitudes include the sonar's gain and TVG), and the beam angles
+ *      from the vertical as the A1 angle minus A1 more info[0] (the roll,
+ *      positive port up, as in A0). The water column files (*.wc) are read
+ *      with -F271; mb_get_format() does not recognise their name.
+ *      Other packets are skipped.
  *   6. Preprocessing (mbpreprocess) interpolates the merged navigation,
  *      heading, sensor depth and attitude at the ping time, moves the
  *      position to the sonar with the platform model, and calculates the
@@ -133,6 +153,9 @@
 #define MBSYS_R2SONIC_A2 0x4132 /* "A2" */
 #define MBSYS_R2SONIC_I1 0x4931 /* "I1" */
 #define MBSYS_R2SONIC_Q0 0x5130 /* "Q0" */
+#define MBSYS_R2SONIC_A1 0x4131 /* "A1" */
+#define MBSYS_R2SONIC_M1 0x4d31 /* "M1" */
+#define MBSYS_R2SONIC_M2 0x4d32 /* "M2" */
 
 /* sizes */
 #define MBSYS_R2SONIC_HEADER_SIZE 12
@@ -144,6 +167,7 @@
 #define MBSYS_R2SONIC_MBP0_HEAD_SIZE 60
 #define MBSYS_R2SONIC_MBP0_BEAM_SIZE 13
 #define MBSYS_R2SONIC_COMMENT_LENGTH 256
+#define MBSYS_R2SONIC_MAXWCSAMPLES 1048576 /* samples per beam of a water column ping */
 #define MBSYS_R2SONIC_NAME_LENGTH 13
 
 /* Q0 quality bits */
@@ -167,7 +191,7 @@ struct mbsys_r2sonic_async_struct {
 
 /* internal data structure */
 struct mbsys_r2sonic_struct {
-	int kind; /* MB_DATA_DATA, MB_DATA_NAV1 or MB_DATA_COMMENT */
+	int kind; /* MB_DATA_DATA, MB_DATA_NAV1, MB_DATA_WATER_COLUMN or MB_DATA_COMMENT */
 
 	/* BTH0 packet as read, written unchanged by format 272 */
 	unsigned int bth_size;
@@ -239,6 +263,20 @@ struct mbsys_r2sonic_struct {
 	bool preprocessing;
 	double preprocess_last_time; /* time of the last ping preprocessed */
 
+	/* water column ping (WCD0 packets, format 271) */
+	unsigned int wc_ping_number;
+	double wc_time_d;
+	float wc_sound_speed;   /* m/s */
+	float wc_sample_rate;   /* Hz */
+	float wc_steering_vert; /* rad */
+	float wc_more_info[6];  /* A1 more info */
+	int wc_nbeams;
+	double wc_angle[MBSYS_R2SONIC_MAXBEAMS]; /* rad, relative to the receive array */
+	unsigned int wc_total_samples;           /* samples per beam of the ping, 0 = none yet */
+	int wc_nsamples[MBSYS_R2SONIC_MAXBEAMS]; /* last sample read + 1 */
+	size_t wc_alloc;                         /* magnitudes allocated */
+	unsigned short *wc_magnitude;            /* [beam][sample] */
+
 	/* comment */
 	char comment[MBSYS_R2SONIC_COMMENT_LENGTH];
 };
@@ -274,6 +312,13 @@ int mbsys_r2sonic_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int t
                              double navlat, double speed, double heading, double draft, double roll, double pitch,
                              double heave, int *error);
 int mbsys_r2sonic_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_ptr, int *error);
+int mbsys_r2sonic_pingnumber(int verbose, void *mbio_ptr, unsigned int *pingnumber, int *error);
+int mbsys_r2sonic_extract_wcdimensions(int verbose, void *mbio_ptr, void *store_ptr, int *kind, int *nbeams,
+                                       int *nsamples_max, int *error);
+int mbsys_r2sonic_extract_wc(int verbose, void *mbio_ptr, void *store_ptr, int nbeams_alloc, int nsamples_alloc,
+                             int *kind, int time_i[7], double *time_d, int *nbeams, int *nsamples_max, int *swath,
+                             double *angle_across, double *angle_along, double *sample_interval, double *soundspeed,
+                             int *start_sample, int *nsamples, double *detect_sample, float *amplitude, int *error);
 int mbsys_r2sonic_preprocess(int verbose, void *mbio_ptr, void *store_ptr, void *platform_ptr, void *preprocess_pars_ptr,
                              int *error);
 
@@ -284,5 +329,8 @@ int mbsys_r2sonic_parse_bth0(int verbose, void *mbio_ptr, struct mbsys_r2sonic_s
                              unsigned int size, int *error);
 int mbsys_r2sonic_calc_bathymetry(int verbose, struct mbsys_r2sonic_struct *store, int *error);
 int mbsys_r2sonic_async_alloc(int verbose, struct mbsys_r2sonic_struct *store, int n, int *error);
+int mbsys_r2sonic_wcd0_ping(const char *buffer, unsigned int size, unsigned int *ping_number, bool *has_h0);
+int mbsys_r2sonic_parse_wcd0(int verbose, struct mbsys_r2sonic_struct *store, const char *buffer, unsigned int size,
+                             bool *active, bool *has_a1, int *error);
 
 #endif /* MBSYS_R2SONIC_H_ */

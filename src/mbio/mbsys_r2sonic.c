@@ -66,6 +66,7 @@ int mbsys_r2sonic_alloc(int verbose, void *mbio_ptr, void **store_ptr, int *erro
 		memset(store, 0, sizeof(struct mbsys_r2sonic_struct));
 		store->kind = MB_DATA_NONE;
 		store->async = NULL;
+		store->wc_magnitude = NULL;
 	}
 
 	if (verbose >= 2) {
@@ -95,6 +96,8 @@ int mbsys_r2sonic_deall(int verbose, void *mbio_ptr, void **store_ptr, int *erro
 	if (store != NULL) {
 		if (store->async != NULL)
 			status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&store->async, error);
+		if (store->wc_magnitude != NULL)
+			status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&store->wc_magnitude, error);
 		status &= mb_freed(verbose, __FILE__, __LINE__, (void **)store_ptr, error);
 	}
 
@@ -176,7 +179,7 @@ int mbsys_r2sonic_read_packet(int verbose, void *mbio_ptr, char *buffer, unsigne
 	if (status == MB_SUCCESS) {
 		mb_get_binary_int(false, &header[0], (void *)name);
 		mb_get_binary_int(false, &header[4], (void *)size);
-		const bool wanted = (*name == MBSYS_R2SONIC_BTH0 || *name == MBSYS_R2SONIC_MBS0 ||
+		const bool wanted = (*name == MBSYS_R2SONIC_BTH0 || *name == MBSYS_R2SONIC_WCD0 || *name == MBSYS_R2SONIC_MBS0 ||
 		                     *name == MBSYS_R2SONIC_MBP0 || *name == MBSYS_R2SONIC_MBC0);
 		if (wanted && *size <= MBSYS_R2SONIC_MAXPACKET) {
 			memcpy(buffer, header, header_len);
@@ -390,6 +393,152 @@ int mbsys_r2sonic_parse_bth0(int verbose, void *mbio_ptr, struct mbsys_r2sonic_s
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
 		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       error:      %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:     %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* the ping number of a WCD0 packet: that of its first H0, M1 or M2 section;
+    returns MB_FAILURE if it has none */
+int mbsys_r2sonic_wcd0_ping(const char *buffer, unsigned int size, unsigned int *ping_number, bool *has_h0) {
+	*ping_number = 0;
+	*has_h0 = false;
+	int status = MB_FAILURE;
+	unsigned int off = MBSYS_R2SONIC_HEADER_SIZE;
+	while (off + 4 <= size) {
+		unsigned short sname = 0, ssize = 0;
+		mb_get_binary_short(false, (void *)&buffer[off], (void *)&sname);
+		mb_get_binary_short(false, (void *)&buffer[off + 2], (void *)&ssize);
+		if (ssize < 4 || off + ssize > size)
+			break;
+		if (sname == MBSYS_R2SONIC_H0 && ssize >= MBSYS_R2SONIC_H0_SIZE) {
+			*has_h0 = true;
+			if (status == MB_FAILURE)
+				mb_get_binary_int(false, (void *)&buffer[off + 36], (void *)ping_number);
+			status = MB_SUCCESS;
+		}
+		else if ((sname == MBSYS_R2SONIC_M1 || sname == MBSYS_R2SONIC_M2) && ssize >= 8 && status == MB_FAILURE) {
+			mb_get_binary_int(false, (void *)&buffer[off + 4], (void *)ping_number);
+			status = MB_SUCCESS;
+		}
+		off += ssize;
+	}
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* add the sections of a WCD0 packet to the water column ping of the store:
+    an H0 section starts a new ping (*active true, *has_a1 false), A1 gives
+    the beam angles (*has_a1 true), M1 and M2 sections of the ping add
+    magnitudes; sections that do not fit the ping are skipped */
+int mbsys_r2sonic_parse_wcd0(int verbose, struct mbsys_r2sonic_struct *store, const char *buffer, unsigned int size,
+                             bool *active, bool *has_a1, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:    %d\n", verbose);
+		fprintf(stderr, "dbg2       store:      %p\n", (void *)store);
+		fprintf(stderr, "dbg2       size:       %u\n", size);
+	}
+
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+	unsigned int off = MBSYS_R2SONIC_HEADER_SIZE;
+	while (status == MB_SUCCESS && off + 4 <= size) {
+		unsigned short sname = 0, ssize = 0;
+		mb_get_binary_short(false, (void *)&buffer[off], (void *)&sname);
+		mb_get_binary_short(false, (void *)&buffer[off + 2], (void *)&ssize);
+		if (ssize < 4 || off + ssize > size)
+			break;
+		const char *sec = &buffer[off];
+
+		if (sname == MBSYS_R2SONIC_H0 && ssize >= MBSYS_R2SONIC_H0_SIZE) {
+			unsigned int seconds = 0, nanoseconds = 0, ping = 0;
+			unsigned short beams = 0;
+			float soundspeed = 0.0f, steering = 0.0f, samplerate = 0.0f;
+			mb_get_binary_int(false, (void *)&sec[28], (void *)&seconds);
+			mb_get_binary_int(false, (void *)&sec[32], (void *)&nanoseconds);
+			mb_get_binary_int(false, (void *)&sec[36], (void *)&ping);
+			mb_get_binary_float(false, (void *)&sec[44], &soundspeed);
+			mb_get_binary_float(false, (void *)&sec[68], &steering);
+			mb_get_binary_float(false, (void *)&sec[84], &samplerate);
+			mb_get_binary_short(false, (void *)&sec[114], (void *)&beams);
+			*active = (beams > 0 && beams <= MBSYS_R2SONIC_MAXBEAMS && samplerate > 0.0f && soundspeed > 0.0f);
+			*has_a1 = false;
+			if (*active) {
+				store->wc_ping_number = ping;
+				store->wc_time_d = seconds + 1.0e-9 * nanoseconds;
+				store->wc_sound_speed = soundspeed;
+				store->wc_sample_rate = samplerate;
+				store->wc_steering_vert = steering;
+				store->wc_nbeams = beams;
+				store->wc_total_samples = 0;
+				memset(store->wc_nsamples, 0, sizeof(store->wc_nsamples));
+				memset(store->wc_more_info, 0, sizeof(store->wc_more_info));
+			}
+		}
+		else if (sname == MBSYS_R2SONIC_A1 && *active && ssize >= 28 + 4 * store->wc_nbeams) {
+			for (int i = 0; i < 6; i++)
+				mb_get_binary_float(false, (void *)&sec[4 + 4 * i], &store->wc_more_info[i]);
+			for (int i = 0; i < store->wc_nbeams; i++) {
+				float angle = 0.0f;
+				mb_get_binary_float(false, (void *)&sec[28 + 4 * i], &angle);
+				store->wc_angle[i] = angle;
+			}
+			*has_a1 = true;
+		}
+		else if ((sname == MBSYS_R2SONIC_M1 || sname == MBSYS_R2SONIC_M2) && *active && ssize >= 36) {
+			unsigned int ping = 0, total = 0, first_sample = 0;
+			unsigned short samples = 0, total_beams = 0, first_beam = 0, beams = 0;
+			mb_get_binary_int(false, (void *)&sec[4], (void *)&ping);
+			mb_get_binary_int(false, (void *)&sec[12], (void *)&total);
+			mb_get_binary_int(false, (void *)&sec[16], (void *)&first_sample);
+			mb_get_binary_short(false, (void *)&sec[20], (void *)&samples);
+			mb_get_binary_short(false, (void *)&sec[22], (void *)&total_beams);
+			mb_get_binary_short(false, (void *)&sec[24], (void *)&first_beam);
+			mb_get_binary_short(false, (void *)&sec[26], (void *)&beams);
+			const unsigned int value_size = (sname == MBSYS_R2SONIC_M2) ? 4 : 2;
+			const bool fits = ping == store->wc_ping_number && total_beams == store->wc_nbeams && total > 0 &&
+			                  total <= MBSYS_R2SONIC_MAXWCSAMPLES &&
+			                  (store->wc_total_samples == 0 || total == store->wc_total_samples) &&
+			                  (unsigned int)first_beam + beams <= total_beams &&
+			                  (unsigned long)first_sample + samples <= total &&
+			                  36 + (unsigned long)beams * samples * value_size <= ssize;
+			if (fits && store->wc_total_samples == 0) {
+				const size_t nvalues = (size_t)store->wc_nbeams * total;
+				if (store->wc_alloc < nvalues) {
+					status = mb_reallocd(verbose, __FILE__, __LINE__, nvalues * sizeof(unsigned short),
+					                     (void **)&store->wc_magnitude, error);
+					store->wc_alloc = (status == MB_SUCCESS) ? nvalues : 0;
+				}
+				if (status == MB_SUCCESS) {
+					memset(store->wc_magnitude, 0, nvalues * sizeof(unsigned short));
+					store->wc_total_samples = total;
+				}
+				else {
+					*active = false;
+				}
+			}
+			if (fits && status == MB_SUCCESS) {
+				for (int b = 0; b < beams; b++) {
+					unsigned short *magnitude = &store->wc_magnitude[(size_t)(first_beam + b) * total + first_sample];
+					const char *value = &sec[36 + (size_t)b * samples * value_size];
+					for (int k = 0; k < samples; k++)
+						mb_get_binary_short(false, (void *)&value[(size_t)k * value_size], (void *)&magnitude[k]);
+					store->wc_nsamples[first_beam + b] = MAX(store->wc_nsamples[first_beam + b], (int)(first_sample + samples));
+				}
+			}
+		}
+		off += ssize;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       active:     %d\n", *active);
+		fprintf(stderr, "dbg2       has_a1:     %d\n", *has_a1);
 		fprintf(stderr, "dbg2       error:      %d\n", *error);
 		fprintf(stderr, "dbg2  Return status:\n");
 		fprintf(stderr, "dbg2       status:     %d\n", status);
@@ -1104,18 +1253,38 @@ int mbsys_r2sonic_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_
 	struct mbsys_r2sonic_struct *store = (struct mbsys_r2sonic_struct *)store_ptr;
 	struct mbsys_r2sonic_struct *copy = (struct mbsys_r2sonic_struct *)copy_ptr;
 
-	/* copy everything but the sample array, which the copy owns */
+	/* copy everything but the sample and magnitude arrays, which the copy owns */
 	struct mbsys_r2sonic_async_struct *copy_async = copy->async;
 	const int copy_async_alloc = copy->n_async_alloc;
+	unsigned short *copy_magnitude = copy->wc_magnitude;
+	const size_t copy_wc_alloc = copy->wc_alloc;
 	memcpy(copy, store, sizeof(struct mbsys_r2sonic_struct));
 	copy->async = copy_async;
 	copy->n_async_alloc = copy_async_alloc;
 	copy->n_async = 0;
+	copy->wc_magnitude = copy_magnitude;
+	copy->wc_alloc = copy_wc_alloc;
 
 	int status = mbsys_r2sonic_async_alloc(verbose, copy, store->n_async, error);
 	if (status == MB_SUCCESS && store->n_async > 0) {
 		memcpy(copy->async, store->async, (size_t)store->n_async * sizeof(struct mbsys_r2sonic_async_struct));
 		copy->n_async = store->n_async;
+	}
+
+	/* the water column magnitudes */
+	const size_t nvalues = (size_t)store->wc_nbeams * store->wc_total_samples;
+	if (status == MB_SUCCESS && store->wc_magnitude != NULL && nvalues > 0) {
+		if (copy->wc_alloc < nvalues) {
+			status = mb_reallocd(verbose, __FILE__, __LINE__, nvalues * sizeof(unsigned short),
+			                     (void **)&copy->wc_magnitude, error);
+			copy->wc_alloc = (status == MB_SUCCESS) ? nvalues : 0;
+		}
+		if (status == MB_SUCCESS)
+			memcpy(copy->wc_magnitude, store->wc_magnitude, nvalues * sizeof(unsigned short));
+	}
+	if (status != MB_SUCCESS) {
+		copy->wc_total_samples = 0;
+		copy->wc_nbeams = 0;
 	}
 
 	if (verbose >= 2) {
@@ -1341,6 +1510,143 @@ int mbsys_r2sonic_preprocess(int verbose, void *mbio_ptr, void *store_ptr, void 
 		fprintf(stderr, "dbg2       error:      %d\n", *error);
 		fprintf(stderr, "dbg2  Return status:\n");
 		fprintf(stderr, "dbg2       status:     %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+int mbsys_r2sonic_pingnumber(int verbose, void *mbio_ptr, unsigned int *pingnumber, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:    %d\n", verbose);
+		fprintf(stderr, "dbg2       mbio_ptr:   %p\n", (void *)mbio_ptr);
+	}
+
+	struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+	struct mbsys_r2sonic_struct *store = (struct mbsys_r2sonic_struct *)mb_io_ptr->store_data;
+
+	/* the sonar's ping counter (pings since power-up) */
+	if (store->kind == MB_DATA_WATER_COLUMN)
+		*pingnumber = store->wc_ping_number;
+	else
+		*pingnumber = store->ping_number;
+
+	const int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       pingnumber: %u\n", *pingnumber);
+		fprintf(stderr, "dbg2       error:      %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:     %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+int mbsys_r2sonic_extract_wcdimensions(int verbose, void *mbio_ptr, void *store_ptr, int *kind, int *nbeams,
+                                       int *nsamples_max, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:    %d\n", verbose);
+		fprintf(stderr, "dbg2       mbio_ptr:   %p\n", (void *)mbio_ptr);
+		fprintf(stderr, "dbg2       store_ptr:  %p\n", (void *)store_ptr);
+	}
+
+	struct mbsys_r2sonic_struct *store = (struct mbsys_r2sonic_struct *)store_ptr;
+	*kind = store->kind;
+	*nbeams = 0;
+	*nsamples_max = 0;
+
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+	if (*kind == MB_DATA_WATER_COLUMN && store->wc_magnitude != NULL && store->wc_total_samples > 0) {
+		*nbeams = store->wc_nbeams;
+		for (int i = 0; i < store->wc_nbeams; i++)
+			*nsamples_max = MAX(*nsamples_max, store->wc_nsamples[i]);
+	}
+	else if (*kind == MB_DATA_COMMENT) {
+		status = MB_FAILURE;
+		*error = MB_ERROR_COMMENT;
+	}
+	else {
+		status = MB_FAILURE;
+		*error = MB_ERROR_OTHER;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       kind:         %d\n", *kind);
+		fprintf(stderr, "dbg2       nbeams:       %d\n", *nbeams);
+		fprintf(stderr, "dbg2       nsamples_max: %d\n", *nsamples_max);
+		fprintf(stderr, "dbg2       error:        %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:       %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+int mbsys_r2sonic_extract_wc(int verbose, void *mbio_ptr, void *store_ptr, int nbeams_alloc, int nsamples_alloc,
+                             int *kind, int time_i[7], double *time_d, int *nbeams, int *nsamples_max, int *swath,
+                             double *angle_across, double *angle_along, double *sample_interval, double *soundspeed,
+                             int *start_sample, int *nsamples, double *detect_sample, float *amplitude, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:        %d\n", verbose);
+		fprintf(stderr, "dbg2       mbio_ptr:       %p\n", (void *)mbio_ptr);
+		fprintf(stderr, "dbg2       store_ptr:      %p\n", (void *)store_ptr);
+		fprintf(stderr, "dbg2       nbeams_alloc:   %d\n", nbeams_alloc);
+		fprintf(stderr, "dbg2       nsamples_alloc: %d\n", nsamples_alloc);
+	}
+
+	struct mbsys_r2sonic_struct *store = (struct mbsys_r2sonic_struct *)store_ptr;
+
+	int status = mbsys_r2sonic_extract_wcdimensions(verbose, mbio_ptr, store_ptr, kind, nbeams, nsamples_max, error);
+	if (status == MB_SUCCESS && (*nbeams > nbeams_alloc || *nsamples_max > nsamples_alloc)) {
+		status = MB_FAILURE;
+		*error = MB_ERROR_BAD_PARAMETER;
+	}
+	if (status == MB_SUCCESS) {
+		*time_d = store->wc_time_d;
+		mb_get_date(verbose, *time_d, time_i);
+
+		/* beam angles from the vertical: the A1 angles are relative to the receive
+		    array, and A1 more info[0] holds the roll (rad, positive port up) */
+		const double roll = store->wc_more_info[0];
+		for (int i = 0; i < *nbeams; i++) {
+			swath[i] = 0;
+			angle_across[i] = RTD * (store->wc_angle[i] - roll);
+			angle_along[i] = RTD * store->wc_steering_vert;
+			sample_interval[i] = 1.0 / store->wc_sample_rate;
+			soundspeed[i] = store->wc_sound_speed;
+			start_sample[i] = 0;
+			nsamples[i] = store->wc_nsamples[i];
+			detect_sample[i] = 0.0;
+
+			/* amplitudes in dB re 1 unit of magnitude */
+			const unsigned short *magnitude = &store->wc_magnitude[(size_t)i * store->wc_total_samples];
+			float *beam_amplitude = &amplitude[(size_t)i * (size_t)nsamples_alloc];
+			for (int k = 0; k < nsamples[i]; k++)
+				beam_amplitude[k] = (float)(20.0 * log10(MAX(magnitude[k], 1)));
+		}
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       kind:         %d\n", *kind);
+		fprintf(stderr, "dbg2       nbeams:       %d\n", *nbeams);
+		fprintf(stderr, "dbg2       nsamples_max: %d\n", *nsamples_max);
+		fprintf(stderr, "dbg2       error:        %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:       %d\n", status);
 	}
 
 	return (status);
