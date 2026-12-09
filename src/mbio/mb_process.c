@@ -304,7 +304,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	process->mbp_bslevel_slope = MBP_AMPCORR_IGNORESLOPE;
 	process->mbp_bslevel_beamwidth_along = 0.0;
 	process->mbp_bslevel_beamwidth_across = 0.0;
-	process->mbp_bslevel_lambert = MBP_BSLEVEL_ON;
+	process->mbp_bslevel_lambert = MBP_BSLEVEL_OFF;
 
 	/* backscatter beam pattern calibration */
 	process->mbp_bspattern_mode = MBP_BSPATTERN_OFF;
