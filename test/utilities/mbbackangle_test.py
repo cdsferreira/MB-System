@@ -38,6 +38,7 @@ class MbbackangleTest(unittest.TestCase):
     self.assertIn('tables containing the average amplitude', output)
     self.assertIn('--response=file {-Ofile}', output)
     self.assertIn('--average=db|linear {-Mdb|linear}', output)
+    self.assertIn('--reference-interval=min/max {-Emin/max}', output)
 
   def testHelpVerbose2(self):
     cmd = [self.cmd, '-h', '-V', '-V']

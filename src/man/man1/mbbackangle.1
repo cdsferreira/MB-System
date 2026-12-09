@@ -39,6 +39,8 @@ Version 5.0
 .br
 --reference-angle=refangle {-Rrefangle}
 .br
+--reference-interval=min/max {-Emin/max}
+.br
 --skip-existing {-S}
 .br
 --topography-grid=topogridfile {-Ttopogridfile}
@@ -271,6 +273,17 @@ into the grazing angle calculation for each data point.
 Sets the reference angle that will be used by \fBmbprocess\fP in
 applying the amplitude and/or sidescan correction tables generated
 by \fBmbbackangle\fP. Default: \fIrefangle\fP = 30.0 degrees.
+.TP
+.B \-\-reference\-interval=min/max \-Emin/max
+Sets a reference interval (degrees) in the parameter files
+(AMPCORRREFERENCE, SSCORRREFERENCE): \fBmbprocess\fP then brings
+the corrected values to the mean of the correction table from
+\fImin\fP to \fImax\fP on both sides, instead of to its value at
+the reference angle. An interval on the oblique plateau, for example
+30/50, averages many angle bins and so carries less noise than a
+single angle. \fImax\fP not above \fImin\fP (e.g. 0/0) removes
+the interval. Without this option the parameter files keep any
+interval they have.
 .TP
 .B \-\-skip\-existing \-S
 This option causes \fBmbbackangle\fP to skip processing of input raw swath files that have 

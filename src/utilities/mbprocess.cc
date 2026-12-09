@@ -397,6 +397,35 @@ int get_anglecorr(int verbose, int nangle, double *angles, double *corrs, double
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Reference level of an angle correction table: the mean of the table at
+   -angle and +angle, or, when a reference interval is set (refmax > refmin,
+   AMPCORRREFERENCE / SSCORRREFERENCE), the mean of the table over the interval
+   on both sides, sampled every degree. */
+int get_reference(int verbose, int nangle, double *angles, double *corrs, double angle, double refmin, double refmax,
+                  double *reference, int *error) {
+  double port = 0.0;
+  double stbd = 0.0;
+  int status = MB_SUCCESS;
+  if (refmax > refmin) {
+    const int nsample = (int)ceil(refmax - refmin) + 1;
+    const double step = (refmax - refmin) / (nsample - 1);
+    double sum = 0.0;
+    for (int k = 0; k < nsample; k++) {
+      const double a = refmin + k * step;
+      status = get_anglecorr(verbose, nangle, angles, corrs, -a, &port, error);
+      status = get_anglecorr(verbose, nangle, angles, corrs, a, &stbd, error);
+      sum += port + stbd;
+    }
+    *reference = sum / (2 * nsample);
+  }
+  else {
+    status = get_anglecorr(verbose, nangle, angles, corrs, -angle, &port, error);
+    status = get_anglecorr(verbose, nangle, angles, corrs, angle, &stbd, error);
+    *reference = 0.5 * (port + stbd);
+  }
+  return (status);
+}
+/*--------------------------------------------------------------------*/
 int mbprocess_save_edit(int verbose, FILE *esffp, double time_d, int beam, int action, int *error) {
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
@@ -617,8 +646,6 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double altitude_default = 1000.0;
   int nsmooth = 5;
   double reference_amp;
-  double reference_amp_port;
-  double reference_amp_stbd;
   int itable;
   int nsscorrtable = 0;
   int nsscorrangle = 0;
@@ -985,6 +1012,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       else
         fprintf(stderr, "  AVGA tables allowed to be asymmetric\n");
       fprintf(stderr, "  Reference grazing angle:       %f deg\n", process->mbp_ampcorr_angle);
+      if (process->mbp_ampcorr_refmax > process->mbp_ampcorr_refmin)
+        fprintf(stderr, "  Reference interval (used):     %f to %f deg\n", process->mbp_ampcorr_refmin,
+                process->mbp_ampcorr_refmax);
       if (process->mbp_ampcorr_slope == MBP_AMPCORR_IGNORESLOPE || process->mbp_ampcorr_slope == MBP_AMPCORR_USESLOPE)
         fprintf(stderr, "  Amplitude correction uses swath bathymetry in file\n");
       else {
@@ -1027,6 +1057,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       else
         fprintf(stderr, "  AVGA tables allowed to be asymmetric\n");
       fprintf(stderr, "  Reference grazing angle:       %f deg\n", process->mbp_sscorr_angle);
+      if (process->mbp_sscorr_refmax > process->mbp_sscorr_refmin)
+        fprintf(stderr, "  Reference interval (used):     %f to %f deg\n", process->mbp_sscorr_refmin,
+                process->mbp_sscorr_refmax);
       if (process->mbp_sscorr_slope == MBP_SSCORR_IGNORESLOPE || process->mbp_sscorr_slope == MBP_SSCORR_USESLOPE)
         fprintf(stderr, "  Sidescan correction uses swath bathymetry in file\n");
       else {
@@ -4006,6 +4039,11 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       strncpy(comment, "", MB_COMMENT_MAXLINE);
       snprintf(comment, sizeof(comment), "  Reference grazing angle:       %f deg", process->mbp_ampcorr_angle);
       *status = mb_put_comment(verbose, ombio_ptr, comment, error);
+      if (process->mbp_ampcorr_refmax > process->mbp_ampcorr_refmin) {
+        snprintf(comment, sizeof(comment), "  Reference interval (used):     %f to %f deg", process->mbp_ampcorr_refmin,
+                 process->mbp_ampcorr_refmax);
+        *status = mb_put_comment(verbose, ombio_ptr, comment, error);
+      }
       if (process->mbp_ampcorr_slope == MBP_AMPCORR_IGNORESLOPE ||
           process->mbp_ampcorr_slope == MBP_AMPCORR_USESLOPE) {
         strncpy(comment, "", MB_COMMENT_MAXLINE);
@@ -4094,6 +4132,11 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       strncpy(comment, "", MB_COMMENT_MAXLINE);
       snprintf(comment, sizeof(comment), "  Reference grazing angle:       %f deg", process->mbp_sscorr_angle);
       *status = mb_put_comment(verbose, ombio_ptr, comment, error);
+      if (process->mbp_sscorr_refmax > process->mbp_sscorr_refmin) {
+        snprintf(comment, sizeof(comment), "  Reference interval (used):     %f to %f deg", process->mbp_sscorr_refmin,
+                 process->mbp_sscorr_refmax);
+        *status = mb_put_comment(verbose, ombio_ptr, comment, error);
+      }
       if (process->mbp_sscorr_slope == MBP_SSCORR_IGNORESLOPE || process->mbp_sscorr_slope == MBP_SSCORR_USESLOPE) {
         strncpy(comment, "", MB_COMMENT_MAXLINE);
         snprintf(comment, sizeof(comment), "  Sidescan correction uses swath bathymetry in file");
@@ -5365,11 +5408,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         *status = get_corrtable(verbose, time_d, nampcorrtable, nampcorrangle, ampcorrtable, &ampcorrtableuse, error);
 
         /* set the reference amplitudes */
-        *status = get_anglecorr(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude,
-                               (-process->mbp_ampcorr_angle), &reference_amp_port, error);
-        *status = get_anglecorr(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude,
-                               process->mbp_ampcorr_angle, &reference_amp_stbd, error);
-        reference_amp = 0.5 * (reference_amp_port + reference_amp_stbd);
+        *status = get_reference(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude, process->mbp_ampcorr_angle,
+                                process->mbp_ampcorr_refmin, process->mbp_ampcorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
         for (int i = 0; i < namp; i++) {
@@ -5418,11 +5458,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         *status = get_corrtable(verbose, time_d, nsscorrtable, nsscorrangle, sscorrtable, &sscorrtableuse, error);
 
         /* set the reference amplitudes */
-        *status = get_anglecorr(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude,
-                               (-process->mbp_sscorr_angle), &reference_amp_port, error);
-        *status = get_anglecorr(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude,
-                               process->mbp_sscorr_angle, &reference_amp_stbd, error);
-        reference_amp = 0.5 * (reference_amp_port + reference_amp_stbd);
+        *status = get_reference(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude, process->mbp_sscorr_angle,
+                                process->mbp_sscorr_refmin, process->mbp_sscorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
         for (int i = 0; i < nss; i++) {
@@ -5485,11 +5522,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         *status = get_corrtable(verbose, time_d, nampcorrtable, nampcorrangle, ampcorrtable, &ampcorrtableuse, error);
 
         /* set the reference amplitudes */
-        *status = get_anglecorr(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude,
-                               (-process->mbp_ampcorr_angle), &reference_amp_port, error);
-        *status = get_anglecorr(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude,
-                               process->mbp_ampcorr_angle, &reference_amp_stbd, error);
-        reference_amp = 0.5 * (reference_amp_port + reference_amp_stbd);
+        *status = get_reference(verbose, ampcorrtableuse.nangle, ampcorrtableuse.angle, ampcorrtableuse.amplitude, process->mbp_ampcorr_angle,
+                                process->mbp_ampcorr_refmin, process->mbp_ampcorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
         for (int i = 0; i < namp; i++) {
@@ -5532,11 +5566,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         *status = get_corrtable(verbose, time_d, nsscorrtable, nsscorrangle, sscorrtable, &sscorrtableuse, error);
 
         /* set the reference amplitudes */
-        *status = get_anglecorr(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude,
-                               (-process->mbp_sscorr_angle), &reference_amp_port, error);
-        *status = get_anglecorr(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude,
-                               process->mbp_sscorr_angle, &reference_amp_stbd, error);
-        reference_amp = 0.5 * (reference_amp_port + reference_amp_stbd);
+        *status = get_reference(verbose, sscorrtableuse.nangle, sscorrtableuse.angle, sscorrtableuse.amplitude, process->mbp_sscorr_angle,
+                                process->mbp_sscorr_refmin, process->mbp_sscorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
         for (int i = 0; i < nss; i++) {

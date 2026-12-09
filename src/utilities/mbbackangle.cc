@@ -95,7 +95,7 @@ constexpr char help_message[] =
 constexpr char usage_message_old[] =
     "mbbackangle -Ifile "
     "[-Akind -Bmode[/beamwidth/depression] -Fformat -Ggridmode/angle/min/max/n_columns/n_rows "
-    "-Mmode -Nnangles/angle_max -Oresponsefile -Ppings -Q -Rrefangle -S -Ttopogridfile -Zaltitude -V -H]";
+    "-Emin/max -Mmode -Nnangles/angle_max -Oresponsefile -Ppings -Q -Rrefangle -S -Ttopogridfile -Zaltitude -V -H]";
 constexpr char usage_message[] =
     "mbbackangle\n"
     "\t--altitude=altitude {-Zaltitude}\n"
@@ -110,6 +110,7 @@ constexpr char usage_message[] =
     "\t--output-grid=gridmode/angle/min/max/n_columns/n_rows {-Ggridmode/angle/min/max/n_columns/n_rows}\n"
     "\t--pings-average=pings {-Ppings}\n"
     "\t--reference-angle=refangle {-Rrefangle}\n"
+    "\t--reference-interval=min/max {-Emin/max}\n"
     "\t--response=file {-Ofile}\n"
     "\t--skip-existing {-S}\n"
     "\t--slope-correction {-Q}\n"
@@ -568,6 +569,9 @@ int main(int argc, char **argv) {
 	mb_path response_file = "";
 	bool average_linear = false; /* table values from the mean of the linear intensities */
 	bool average_error = false;
+	bool ref_interval_set = false; /* reference interval for the parameter files */
+	double ref_min = 0.0;
+	double ref_max = 0.0;
 
 	int error = MB_ERROR_NO_ERROR;
   char user[256], host[256], date[32];
@@ -588,6 +592,7 @@ int main(int argc, char **argv) {
 		                                  {"response", required_argument, nullptr, 0},
 		                                  {"slope-correction", no_argument, nullptr, 0},
 		                                  {"reference-angle", required_argument, nullptr, 0},
+		                                  {"reference-interval", required_argument, nullptr, 0},
 		                                  {"skip-existing", no_argument, nullptr, 0},
 		                                  {"topography-grid", required_argument, nullptr, 0},
 		                                  {"verbose", no_argument, nullptr, 0},
@@ -599,7 +604,7 @@ int main(int argc, char **argv) {
 		int option_index;
 		bool help = false;
 
-		while ((c = getopt_long(argc, argv, "A:a:B:b:CcDdF:f:G:g:HhI:i:M:m:N:n:O:o:P:p:QqR:r:SsT:t:VvZ:z:", options, &option_index)) != -1)
+		while ((c = getopt_long(argc, argv, "A:a:B:b:CcDdE:e:F:f:G:g:HhI:i:M:m:N:n:O:o:P:p:QqR:r:SsT:t:VvZ:z:", options, &option_index)) != -1)
 		{
 			switch (c) {
 			case 0:
@@ -685,6 +690,12 @@ int main(int argc, char **argv) {
 				}
 				else if (strcmp("skip-existing", options[option_index].name) == 0) {
 					skip_existing = true;
+				}
+				else if (strcmp("reference-interval", options[option_index].name) == 0) {
+					if (sscanf(optarg, "%lf/%lf", &ref_min, &ref_max) == 2)
+						ref_interval_set = true;
+					else
+						errflg = true;
 				}
 				else if (strcmp("average", options[option_index].name) == 0) {
 					if (strcmp(optarg, "linear") == 0)
@@ -793,6 +804,13 @@ int main(int argc, char **argv) {
 			case 'N':
 			case 'n':
 				sscanf(optarg, "%d/%lf", &nangles, &angle_max);
+				break;
+			case 'E':
+			case 'e':
+				if (sscanf(optarg, "%lf/%lf", &ref_min, &ref_max) == 2)
+					ref_interval_set = true;
+				else
+					errflg = true;
 				break;
 			case 'M':
 			case 'm':
@@ -2221,6 +2239,10 @@ int main(int argc, char **argv) {
 				status &= mb_pr_update_ampcorr(verbose, swathfile, true, amptablefile, amp_corr_type, corr_symmetry, ref_angle,
 				                              amp_corr_slope, grid.file, &error);
 	    	}
+
+			/* set the reference interval in parameter file */
+			if (ref_interval_set && (amplitude_on || sidescan_on))
+				status &= mb_pr_update_corrreference(verbose, swathfile, amplitude_on, sidescan_on, ref_min, ref_max, &error);
 
 			/* set sidescan correction in parameter file */
 			if (sidescan_on) {
