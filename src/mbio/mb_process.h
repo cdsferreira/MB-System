@@ -448,6 +448,14 @@
  *                                  #   0: off (Kongsberg kmall: TVG_dB taken to contain it)
  *                                  #   1: on
  *
+ * BACKSCATTER BEAM PATTERN CALIBRATION:
+ *   BSPATTERNMODE boolean          # sets subtraction of the residual beam pattern per transmit
+ *                                  # sector and beam angle made by mbbackpattern, after the
+ *                                  # level reduction and before the angle tables [0]
+ *                                  #   0: off
+ *                                  #   1: on
+ *   BSPATTERNFILE filename         # sets the beam pattern table file (mbbackpattern output)
+ *
  * SIDESCAN RECALCULATION:
  *   SSRECALCMODE  boolean          # sets recalculation of sidescan for Simrad multibeam data
  *                                  #   0: sidescan recalculation off
@@ -691,6 +699,8 @@
 #define MBP_SSCORR_USESLOPE 1
 #define MBP_SSCORR_USETOPO 2
 #define MBP_SSCORR_USETOPOSLOPE 3
+#define MBP_BSPATTERN_OFF 0
+#define MBP_BSPATTERN_ON 1
 #define MBP_BSLEVEL_OFF 0
 #define MBP_BSLEVEL_ON 1
 #define MBP_SSRECALC_OFF 0
@@ -999,6 +1009,10 @@ struct mb_process_struct {
   double mbp_bslevel_beamwidth_across;
   int mbp_bslevel_lambert;
 
+  /* backscatter beam pattern calibration */
+  int mbp_bspattern_mode;
+  char mbp_bspattern_file[MBP_FILENAMESIZE];
+
   /* sidescan recalculation */
   int mbp_ssrecalc_mode;
   double mbp_ssrecalc_pixelsize;
@@ -1250,6 +1264,63 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
                         const double *ss_mean, int npixels, double *ss, const double *ssacrosstrack,
                         const double *ssalongtrack, int *amp_state_new, int *ss_state_new, int *namp_reduced,
                         int *nss_reduced, int *error);
+int mb_pr_get_bs_incidence(int verbose, const struct mb_pr_bs_geometry_struct *geometry, double acrosstrack,
+                           double alongtrack, double *incidence_across, double *incidence_along, double *range,
+                           int *error);
+
+/* Generic Seafloor Acoustic Backscatter model (GSAB, Lamarche et al., 2011):
+   BS(theta) = 10 log10(A exp(-theta^2 / (2 B^2)) + C cos^D(theta) + E exp(-theta^2 / (2 F^2)))
+   with theta the incidence angle (degrees), A, C, E linear and B, F in degrees */
+#define MB_PR_GSAB_NPAR 6
+double mb_pr_gsab(const double *gsab, double theta);
+int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level, const double *weight, double *gsab,
+                   double *rms, int *error);
+
+/* beam pattern residual table (mbbackpattern, mbprocess BSPATTERNMODE) */
+#define MB_PR_BSPATTERN_KEYS_MAX 512
+#define MB_PR_BSPATTERN_FIT_MAX 180
+#define MB_PR_BSPATTERN_KEY_SECTOR 0  /* keyed on transmit sector, frequency and pulse length */
+#define MB_PR_BSPATTERN_KEY_ANGLE 1   /* one key: receive angle only */
+struct mb_pr_bspattern_key_struct {
+  int sector;                   /* transmit sector, -1 for the angle-only key */
+  double frequency;             /* centre frequency (Hz), rounded to 100 Hz */
+  double pulse_length;          /* pulse length (s), rounded to 0.1 ms */
+  double *sum;                  /* per angle bin: sum of residuals while accumulating, then mean (dB) */
+  int *count;                   /* per angle bin: number of beams */
+};
+struct mb_pr_bspattern_struct {
+  int key_mode;                 /* MB_PR_BSPATTERN_KEY_* */
+  double dangle;                /* angle bin width (degrees, beam angle re receive array) */
+  int nbins;                    /* bins from -90 to +90 degrees */
+  int min_count;                /* bins with fewer beams are not used */
+  int bslevel_mode;             /* backscatter level reduction the table was made with */
+  int bslevel_slope;
+  int bslevel_lambert;
+  double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals */
+  double gsab_rms;
+  double offset;                /* mean residual removed so that the table averages 0 dB */
+  int nfit;                     /* binned levels the GSAB fit was made to (written as comments) */
+  double fit_angle[MB_PR_BSPATTERN_FIT_MAX];
+  double fit_level[MB_PR_BSPATTERN_FIT_MAX];
+  int fit_count[MB_PR_BSPATTERN_FIT_MAX];
+  int nkeys;
+  struct mb_pr_bspattern_key_struct key[MB_PR_BSPATTERN_KEYS_MAX];
+};
+int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, int key_mode, double dangle, int min_count,
+                         int *error);
+int mb_pr_bspattern_free(int verbose, struct mb_pr_bspattern_struct *pattern, int *error);
+int mb_pr_bspattern_add(int verbose, struct mb_pr_bspattern_struct *pattern, int sector, double frequency,
+                        double pulse_length, double rx_angle, double residual, int *error);
+int mb_pr_bspattern_finish(int verbose, struct mb_pr_bspattern_struct *pattern, int *error);
+int mb_pr_bspattern_write(int verbose, const char *file, const char *program, struct mb_pr_bspattern_struct *pattern,
+                          int *error);
+int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_struct *pattern, int *error);
+int mb_pr_bspattern_get(int verbose, const struct mb_pr_bspattern_struct *pattern, int sector, double frequency,
+                        double pulse_length, double rx_angle, double *residual, int *error);
+int mb_pr_bspattern_apply(int verbose, const struct mb_pr_bspattern_struct *pattern, int nbeams, const char *beamflag,
+                          const double *bathacrosstrack, double *amp, const int *sector, const double *frequency,
+                          const double *pulse_length, const double *rx_angle, int npixels, double *ss,
+                          const double *ssacrosstrack, int *namp_corrected, int *nss_corrected, int *error);
 int mb_pr_get_insonified_area(int verbose, double range, double incidence_across, double incidence_along,
                               double beamwidth_along, double beamwidth_across, double pulse_length, double soundspeed,
                               double *area, int *regime, int *error);

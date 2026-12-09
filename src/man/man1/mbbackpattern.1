@@ -1,0 +1,165 @@
+.TH mbbackpattern 1 "9 December 2026" "MB-System 5.0" "MB-System 5.0"
+.SH NAME
+\fBmbbackpattern\fP \- Estimates the residual transmit and receive beam
+pattern of a multibeam sonar per transmit sector and beam angle.
+
+.SH VERSION
+Version 5.0
+
+.SH SYNOPSIS
+\fBmbbackpattern\fP
+.br
+[--angle-bin=degrees {-Ddegrees}
+.br
+--format=format {-Fformat}
+.br
+--help {-H}
+.br
+--input=datalist {-Idatalist}
+.br
+--key=sector|angle {-Ksector|angle}
+.br
+--min-count=count {-Ncount}
+.br
+--output=file {-Ofile}
+.br
+--verbose {-V}]
+
+.SH DESCRIPTION
+The program \fBmbbackpattern\fP estimates the beam pattern left in multibeam
+backscatter after the sonar's own corrections, from reference survey lines over
+homogeneous seafloor, following Augustin and Lurton (2005). It reads the beam
+amplitudes, reduced first to backscattering strength when the files' parameter
+files ask for it (BSLEVELMODE, see \fBmbprocess\fP(1)), together with the
+transmit sector, centre frequency, pulse length and beam angle relative to the
+receive array of each beam. Formats that do not give these (see the
+\fB--backscatter\fP option of \fBmbinfo\fP(1)) are not supported.
+
+In a first pass the program averages the levels in bins of the seafloor incidence
+angle (0.5 degrees wide) and fits them with the Generic Seafloor Acoustic
+Backscatter model (GSAB, Lamarche et al., 2011):
+
+  BS(theta) = 10 log10(A exp(\-theta^2/(2 B^2)) + C cos^D(theta)
+              + E exp(\-theta^2/(2 F^2)))
+
+with theta the incidence angle in degrees, A, C and E linear intensities and B and
+F in degrees. This smooth curve stands for the angular response of the seafloor.
+In a second pass the residuals of the beams against it are averaged per key and
+bin of the beam angle relative to the receive array; steps at transmit sector
+boundaries and other sonar artefacts that the smooth curve cannot follow end up
+in these residuals. The overall mean residual is removed, so that the table does
+not change the mean level.
+
+By default a key is a transmit sector together with its centre frequency (rounded
+to 100 Hz) and pulse length (rounded to 0.1 ms), so that each sonar mode gets its
+own pattern. Sonars whose sector labels do not mark where the transmit sectors
+meet can use one key for all beams (\fB--key=angle\fP).
+
+The table is written to a text file (by default the input name with the suffix
+".bsp") that \fBmbprocess\fP applies with the parameter file commands
+BSPATTERNMODE and BSPATTERNFILE (set with \fBmbset\fP(1)). \fBmbprocess\fP subtracts
+the residual of each beam, linearly interpolated in the beam angle, after the
+backscatter level reduction and before the grazing angle tables of
+\fBmbbackangle\fP(1), and from each sidescan pixel the residual of the beam
+nearest across track; \fBmbbackangle\fP applies it in the same way when it makes
+those tables. Beams whose key or angle the table does not cover are left
+unchanged. The table records the backscatter level settings it was made with,
+and \fBmbprocess\fP warns when a file uses other settings.
+
+The reference lines should cover homogeneous seafloor with all the sonar modes
+and angles to be corrected. The swath bathymetry gives the incidence angles; a
+topography grid named in a parameter file is not used by \fBmbbackpattern\fP.
+The comment lines starting with "## fit:" in the table list the binned levels,
+the fitted curve and the number of beams per incidence angle bin.
+
+.SH MB-SYSTEM AUTHORSHIP
+David W. Caress
+.br
+  Monterey Bay Aquarium Research Institute
+.br
+Dale N. Chayes
+.br
+  Center for Coastal and Ocean Mapping
+.br
+  University of New Hampshire
+.br
+Christian dos Santos Ferreira
+.br
+  MARUM, University of Bremen
+
+.SH OPTIONS
+.TP
+.B \-D
+\fIdegrees\fP
+.br
+Sets the width of the beam angle bins of the table [1 degree].
+.TP
+.B \-F
+\fIformat\fP
+.br
+Sets the format of the input file; if the input is a datalist,
+format \-1 [default: from the file name].
+.TP
+.B \-H
+This "help" flag causes the program to print out a description
+of its operation and then exit immediately.
+.TP
+.B \-I
+\fIdatalist\fP
+.br
+Sets the input swath file or datalist of reference lines [datalist.mb-1].
+.TP
+.B \-K
+\fIsector|angle\fP
+.br
+Sets the key of the table: \fIsector\fP (transmit sector, centre
+frequency and pulse length) or \fIangle\fP (one key for all beams)
+[sector].
+.TP
+.B \-N
+\fIcount\fP
+.br
+Sets the number of beams a bin needs to be used, both in the fit and
+in the table [50].
+.TP
+.B \-O
+\fIfile\fP
+.br
+Sets the output table file [input name with the suffix ".bsp"].
+.TP
+.B \-V
+Causes \fBmbbackpattern\fP to print the beams used per file, the
+fitted GSAB parameters and the number of keys written.
+
+.SH EXAMPLES
+To make a beam pattern table from the reference lines in the datalist
+reference.mb-1 and apply it to the survey in datalist.mb-1, after the
+backscatter level reduction:
+
+ 	mbset \-I reference.mb\-1 \-PBSLEVELMODE:1
+.br
+ 	mbbackpattern \-I reference.mb\-1 \-O survey.bsp \-V
+.br
+ 	mbset \-I datalist.mb\-1 \-PBSLEVELMODE:1 \-PBSPATTERNFILE:survey.bsp
+.br
+ 	mbbackangle \-I datalist.mb\-1 \-A1 \-A2
+.br
+ 	mbprocess \-I datalist.mb\-1
+
+.SH REFERENCES
+Augustin, J.-M. and X. Lurton, 2005, Image amplitude calibration and
+processing for seafloor mapping sonars, Proceedings of Oceans 2005 Europe.
+.br
+Lamarche, G., X. Lurton, A.-L. Verdier and J.-M. Augustin, 2011,
+Quantitative characterisation of seafloor substrate and bedforms using
+advanced processing of multibeam backscatter \- application to Cook
+Strait, New Zealand, Continental Shelf Research, 31, S93\-S109.
+
+.SH SEE ALSO
+\fBmbsystem\fP(1), \fBmbbackangle\fP(1), \fBmbprocess\fP(1), \fBmbset\fP(1),
+\fBmbinfo\fP(1)
+
+.SH BUGS
+The GSAB fit only serves as a smooth seafloor reference; its parameters
+are not a seafloor characterisation. Swath edges with few beams and
+strong level fall-off are poorly constrained.
