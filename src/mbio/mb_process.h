@@ -1268,10 +1268,12 @@ int mb_pr_get_bs_incidence(int verbose, const struct mb_pr_bs_geometry_struct *g
                            double alongtrack, double *incidence_across, double *incidence_along, double *range,
                            int *error);
 
-/* Generic Seafloor Acoustic Backscatter model (GSAB, Lamarche et al., 2011):
+/* Generic Seafloor Acoustic Backscatter model (GSAB, Lamarche et al., 2011, eq. 3):
    BS(theta) = 10 log10(A exp(-theta^2 / (2 B^2)) + C cos^D(theta) + E exp(-theta^2 / (2 F^2)))
-   with theta the incidence angle (degrees), A, C, E linear and B, F in degrees */
+   with theta the incidence angle (degrees), A, C, E linear intensities (written in
+   dB in tables, as in the paper) and B, F in degrees; the fit returns B <= F */
 #define MB_PR_GSAB_NPAR 6
+#define MB_PR_GSAB_LEVEL_MIN 1.0e-10 /* lowest A, C, E of a fit (-100 dB) */
 double mb_pr_gsab(const double *gsab, double theta);
 int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level, const double *weight, double *gsab,
                    double *rms, int *error);
@@ -1296,7 +1298,8 @@ struct mb_pr_bspattern_struct {
   int bslevel_mode;             /* backscatter level reduction the table was made with */
   int bslevel_slope;
   int bslevel_lambert;
-  double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals */
+  double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals
+                                   (A, C, E linear here, in dB in the table file) */
   double gsab_rms;
   double offset;                /* mean residual removed so that the table averages 0 dB */
   int nfit;                     /* binned levels the GSAB fit was made to (written as comments) */

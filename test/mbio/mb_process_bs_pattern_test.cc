@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,52 @@ TEST(MbProcessBsPatternTest, FitRecoversCurve) {
                                        gsab, &rms, &error));
   EXPECT_EQ(MB_ERROR_NO_ERROR, error);
   EXPECT_LT(rms, 0.05);
+  for (size_t i = 0; i < angle.size(); i++)
+    EXPECT_NEAR(level[i], mb_pr_gsab(gsab, angle[i]), 0.2) << "angle " << angle[i];
+  // the specular Gaussian (A, B) is the narrower one
+  EXPECT_LE(gsab[1], gsab[5]);
+}
+
+TEST(MbProcessBsPatternTest, FitOrdersGaussians) {
+  // Lamarche et al. (2011) Table 5 area 1 style values, A, C, E in dB
+  const double truth[MB_PR_GSAB_NPAR] = {pow(10.0, -12.9 / 10.0), 4.8, pow(10.0, -17.4 / 10.0), 2.5,
+                                         pow(10.0, -16.6 / 10.0), 16.6};
+  std::vector<double> angle, level, weight;
+  for (double theta = 0.25; theta < 70.0; theta += 0.5) {
+    angle.push_back(theta);
+    level.push_back(mb_pr_gsab(truth, theta));
+    weight.push_back(100.0);
+  }
+  double gsab[MB_PR_GSAB_NPAR];
+  double rms;
+  int error;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_fit_gsab(0, static_cast<int>(angle.size()), angle.data(), level.data(), weight.data(),
+                                       gsab, &rms, &error));
+  EXPECT_LT(rms, 0.05);
+  EXPECT_LE(gsab[1], gsab[5]);
+  EXPECT_GT(10.0 * log10(gsab[0]), 10.0 * log10(gsab[4]) - 10.0);  // the specular term stays the peak
+}
+
+TEST(MbProcessBsPatternTest, FitFourParameterForm) {
+  // a curve of the four-parameter form (no transitory term) fits within 0.2 dB
+  // and keeps the specular term the narrower or only Gaussian
+  const double truth[MB_PR_GSAB_NPAR] = {pow(10.0, -15.0 / 10.0), 6.0, pow(10.0, -30.0 / 10.0), 2.0,
+                                         MB_PR_GSAB_LEVEL_MIN, 20.0};
+  std::vector<double> angle, level, weight;
+  for (double theta = 0.25; theta < 70.0; theta += 0.5) {
+    angle.push_back(theta);
+    level.push_back(mb_pr_gsab(truth, theta));
+    weight.push_back(100.0);
+  }
+  double gsab[MB_PR_GSAB_NPAR];
+  double rms;
+  int error;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_fit_gsab(0, static_cast<int>(angle.size()), angle.data(), level.data(), weight.data(),
+                                       gsab, &rms, &error));
+  EXPECT_LT(rms, 0.05);
+  EXPECT_LE(gsab[1], gsab[5]);
+  for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
+    EXPECT_TRUE(std::isfinite(gsab[i]) && (i == 3 || gsab[i] > 0.0)) << "parameter " << i;
   for (size_t i = 0; i < angle.size(); i++)
     EXPECT_NEAR(level[i], mb_pr_gsab(gsab, angle[i]), 0.2) << "angle " << angle[i];
 }
@@ -106,12 +153,30 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
   ASSERT_EQ(1, p.table.nkeys);
   EXPECT_EQ(-1, p.table.key[0].sector);
   const std::string file = testing::TempDir() + "mb_process_bs_pattern_test.bsp";
+  const double gsab[MB_PR_GSAB_NPAR] = {pow(10.0, -12.9 / 10.0), 4.8, pow(10.0, -17.4 / 10.0), 2.5,
+                                        pow(10.0, -16.6 / 10.0), 16.6};
+  for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
+    p.table.gsab[i] = gsab[i];
   int error;
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_write(0, file.c_str(), "test", &p.table, &error));
+  {
+    // A, C and E are written in dB, as Lamarche et al. (2011) give them
+    FILE *fp = fopen(file.c_str(), "r");
+    ASSERT_NE(nullptr, fp);
+    char line[256];
+    std::string gsab_line;
+    while (fgets(line, sizeof(line), fp) != nullptr)
+      if (strncmp(line, "# gsab:", 7) == 0)
+        gsab_line = line;
+    fclose(fp);
+    EXPECT_EQ("# gsab: -12.9000 4.8000 -17.4000 2.5000 -16.6000 16.6000\n", gsab_line);
+  }
   mb_pr_bspattern_struct read;
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_read(0, file.c_str(), &read, &error));
   remove(file.c_str());
   EXPECT_EQ(MB_PR_BSPATTERN_KEY_ANGLE, read.key_mode);
+  for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
+    EXPECT_NEAR(gsab[i], read.gsab[i], 1e-6 * gsab[i]) << "parameter " << i;
   EXPECT_DOUBLE_EQ(2.0, read.dangle);
   ASSERT_EQ(1, read.nkeys);
   for (double a = -59.0; a <= 59.0; a += 0.7) {

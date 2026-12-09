@@ -42,8 +42,25 @@ Backscatter model (GSAB, Lamarche et al., 2011):
   BS(theta) = 10 log10(A exp(\-theta^2/(2 B^2)) + C cos^D(theta)
               + E exp(\-theta^2/(2 F^2)))
 
-with theta the incidence angle in degrees, A, C and E linear intensities and B and
-F in degrees. This smooth curve stands for the angular response of the seafloor.
+(equation 3 of Lamarche et al., 2011), with theta the incidence angle from the
+vertical in degrees. The terms are added as intensities: a Gaussian for the
+specular regime (level A, angular extent B), a powered cosine for the oblique
+plateau and fall-off (Lambert reference C and decrement D, 1 for
+Lommel-Seeliger's law and 2 for Lambert's) and a Gaussian for the transitory
+regime (level E, angular extent F, wider than B). As in the paper, the table and
+the verbose output give A, C and E as 10 log10 values in dB, and B and F in
+degrees; they also give two descriptors proposed by Lamarche et al. (2011), the
+level at 45 degrees (BS45) and the specular-to-oblique contrast A \- C. A, C and E
+are kept at or above \-100 dB; a term at that limit is one the data do not need
+(for example no specular peak in deep water), and A \- C is then not given. When
+the two Gaussians come out with the same width (within 5 %) they are merged into
+the specular term, which gives the four-parameter form of the model (equation 2
+of Lamarche et al., 2011), and E is set to \-100 dB. The fit
+uses the mean levels in dB of the incidence angle bins, averaged over both sides
+of the swath, and the straight line from the sonar to each sounding for the
+incidence angle. This smooth curve stands for the angular response of the
+seafloor; as Fonseca et al. (2025) note, GSAB parameters fitted to data from a
+sonar that is not calibrated are not absolute levels.
 In a second pass the residuals of the beams against it are averaged per key and
 bin of the beam angle relative to the receive array; steps at transmit sector
 boundaries and other sonar artefacts that the smooth curve cannot follow end up
@@ -154,6 +171,10 @@ Lamarche, G., X. Lurton, A.-L. Verdier and J.-M. Augustin, 2011,
 Quantitative characterisation of seafloor substrate and bedforms using
 advanced processing of multibeam backscatter \- application to Cook
 Strait, New Zealand, Continental Shelf Research, 31, S93\-S109.
+.br
+Fonseca, L., X. Lurton, R. Fezzani and M. Roche, 2025, A simplified
+semi-empirical model for multifrequency seafloor backscattering angular
+response (ESAB), Frontiers in Remote Sensing, 6, 1619218.
 
 .SH SEE ALSO
 \fBmbsystem\fP(1), \fBmbbackangle\fP(1), \fBmbprocess\fP(1), \fBmbset\fP(1),

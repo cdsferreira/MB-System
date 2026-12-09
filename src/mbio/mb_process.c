@@ -5121,11 +5121,15 @@ int mb_pr_get_bs_incidence(int verbose, const struct mb_pr_bs_geometry_struct *g
 }
 /*--------------------------------------------------------------------*/
 /* Generic Seafloor Acoustic Backscatter model (GSAB; Lamarche, Lurton, Verdier
-   and Augustin, 2011, Continental Shelf Research 31: S93-S109): a near-specular
-   Gaussian, a powered cosine for the oblique plateau and fall-off, and a second
-   Gaussian for intermediate angles, added as linear intensities:
+   and Augustin, 2011, Continental Shelf Research 31: S93-S109, equation 3): a
+   Gaussian for the specular regime (level A, angular extent B), a powered cosine
+   for the oblique plateau and fall-off (Lambert reference C, decrement D; D = 1
+   for Lommel-Seeliger's law, 2 for Lambert's) and a second Gaussian for the
+   transitory regime (level E, angular extent F), added as intensities:
      BS(theta) = 10 log10(A exp(-theta^2/(2 B^2)) + C cos^D(theta) + E exp(-theta^2/(2 F^2)))
-   gsab = {A, B, C, D, E, F}; theta, B and F in degrees. */
+   gsab = {A, B, C, D, E, F} with A, C, E as linear intensities (the paper
+   quotes them as 10 log10 values in dB), theta (incidence angle from the
+   vertical), B and F in degrees. */
 double mb_pr_gsab(const double *gsab, double theta) {
 	const double c = cos(DTR * MIN(fabs(theta), 89.9));
 	const double sum = gsab[0] * exp(-theta * theta / (2.0 * gsab[1] * gsab[1])) + gsab[2] * pow(c, gsab[3]) +
@@ -5295,6 +5299,11 @@ int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level,
 							for (int j = 0; j < MB_PR_GSAB_NPAR; j++)
 								qn[j] = q[j] + dq[j];
 							qn[3] = MIN(MAX(qn[3], 0.0), 20.0);
+							/* levels A, C, E not below -100 dB: a term the data do not need is
+							   then negligible but stays finite */
+							qn[0] = MAX(qn[0], log(MB_PR_GSAB_LEVEL_MIN));
+							qn[2] = MAX(qn[2], log(MB_PR_GSAB_LEVEL_MIN));
+							qn[4] = MAX(qn[4], log(MB_PR_GSAB_LEVEL_MIN));
 							qn[1] = MIN(MAX(qn[1], log(0.1)), log(90.0));
 							qn[5] = MIN(MAX(qn[5], log(0.1)), log(90.0));
 							const double ssen = mb_pr_gsab_sse(qn, n, angle, level, weight);
@@ -5320,6 +5329,29 @@ int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level,
 				}
 		mb_pr_gsab_from_q(best_q, gsab);
 		*rms = sqrt(best_sse / wsum);
+
+		/* the specular Gaussian (A, B) is the only one, or the narrower one,
+		   the transitory Gaussian (E, F) the wider one (Lamarche et al., 2011);
+		   swapping them leaves the curve unchanged */
+		const bool a_absent = gsab[0] <= 10.0 * MB_PR_GSAB_LEVEL_MIN;
+		const bool e_absent = gsab[4] <= 10.0 * MB_PR_GSAB_LEVEL_MIN;
+		if ((a_absent && !e_absent) || (!a_absent && !e_absent && gsab[1] > gsab[5])) {
+			double t = gsab[0];
+			gsab[0] = gsab[4];
+			gsab[4] = t;
+			t = gsab[1];
+			gsab[1] = gsab[5];
+			gsab[5] = t;
+		}
+
+		/* two Gaussians of the same width are one: the four-parameter form of
+		   GSAB (Lamarche et al., 2011, equation 2), with the transitory term at
+		   its lower limit; the curve is unchanged within the rounding */
+		if (gsab[4] > MB_PR_GSAB_LEVEL_MIN && gsab[5] - gsab[1] < 0.05 * gsab[5]) {
+			gsab[1] = (gsab[0] * gsab[1] + gsab[4] * gsab[5]) / (gsab[0] + gsab[4]);
+			gsab[0] += gsab[4];
+			gsab[4] = MB_PR_GSAB_LEVEL_MIN;
+		}
 	}
 
 	if (verbose >= 2) {
@@ -5479,8 +5511,15 @@ int mb_pr_bspattern_write(int verbose, const char *file, const char *program, st
 	fprintf(fp, "# dangle: %f\n", pattern->dangle);
 	fprintf(fp, "# min_count: %d\n", pattern->min_count);
 	fprintf(fp, "# bslevel: %d %d %d\n", pattern->bslevel_mode, pattern->bslevel_slope, pattern->bslevel_lambert);
-	fprintf(fp, "# gsab: %.6g %.6g %.6g %.6g %.6g %.6g\n", pattern->gsab[0], pattern->gsab[1], pattern->gsab[2],
-	        pattern->gsab[3], pattern->gsab[4], pattern->gsab[5]);
+	fprintf(fp, "## GSAB (Lamarche et al., 2011): A (dB) B (deg) C (dB) D E (dB) F (deg)\n");
+	fprintf(fp, "# gsab: %.4f %.4f %.4f %.4f %.4f %.4f\n", 10.0 * log10(pattern->gsab[0]), pattern->gsab[1],
+	        10.0 * log10(pattern->gsab[2]), pattern->gsab[3], 10.0 * log10(pattern->gsab[4]), pattern->gsab[5]);
+	if (pattern->gsab[0] > 10.0 * MB_PR_GSAB_LEVEL_MIN)
+		fprintf(fp, "## GSAB descriptors: BS45 %.2f dB, specular-to-oblique contrast (A - C) %.2f dB\n",
+		        mb_pr_gsab(pattern->gsab, 45.0), 10.0 * log10(pattern->gsab[0] / pattern->gsab[2]));
+	else
+		fprintf(fp, "## GSAB descriptors: BS45 %.2f dB, specular-to-oblique contrast (A - C) n/a (no specular term)\n",
+		        mb_pr_gsab(pattern->gsab, 45.0));
 	fprintf(fp, "# gsab_rms: %f\n", pattern->gsab_rms);
 	fprintf(fp, "# offset: %f\n", pattern->offset);
 	for (int i = 0; i < pattern->nfit && i < MB_PR_BSPATTERN_FIT_MAX; i++)
@@ -5511,7 +5550,7 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	double dangle = 1.0;
 	int min_count = 0;
 	int bslevel[3] = {0, 0, 0};
-	double gsab[MB_PR_GSAB_NPAR] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+	double gsab[MB_PR_GSAB_NPAR] = {-999.0, 1.0, -999.0, 0.0, -999.0, 1.0}; /* A, C, E in dB */
 	double gsab_rms = 0.0, offset = 0.0;
 	char line[MB_PATH_MAXLINE];
 	bool initialized = false;
@@ -5575,8 +5614,12 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	pattern->bslevel_mode = bslevel[0];
 	pattern->bslevel_slope = bslevel[1];
 	pattern->bslevel_lambert = bslevel[2];
-	for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
-		pattern->gsab[i] = gsab[i];
+	pattern->gsab[0] = pow(10.0, gsab[0] / 10.0);
+	pattern->gsab[1] = gsab[1];
+	pattern->gsab[2] = pow(10.0, gsab[2] / 10.0);
+	pattern->gsab[3] = gsab[3];
+	pattern->gsab[4] = pow(10.0, gsab[4] / 10.0);
+	pattern->gsab[5] = gsab[5];
 	pattern->gsab_rms = gsab_rms;
 	pattern->offset = offset;
 	if (verbose >= 2)

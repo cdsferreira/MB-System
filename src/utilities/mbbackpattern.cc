@@ -418,8 +418,15 @@ int main(int argc, char **argv) {
 	pattern.bslevel_lambert = bslevel_settings[2];
 	if (verbose > 0) {
 		fprintf(stderr, "\n%ld beams, GSAB fit over %d incidence angle bins: rms %.2f dB\n", nbeams, nfit, pattern.gsab_rms);
-		fprintf(stderr, "  A %g  B %g deg  C %g  D %g  E %g  F %g deg\n", pattern.gsab[0], pattern.gsab[1],
-		        pattern.gsab[2], pattern.gsab[3], pattern.gsab[4], pattern.gsab[5]);
+		fprintf(stderr, "  specular A %.2f dB, B %.2f deg; Lambert C %.2f dB, D %.2f; transitory E %.2f dB, F %.2f deg%s\n",
+		        10.0 * log10(pattern.gsab[0]), pattern.gsab[1], 10.0 * log10(pattern.gsab[2]), pattern.gsab[3],
+		        10.0 * log10(pattern.gsab[4]), pattern.gsab[5],
+		        pattern.gsab[4] <= 10.0 * MB_PR_GSAB_LEVEL_MIN ? " (no transitory term)" : "");
+		if (pattern.gsab[0] > 10.0 * MB_PR_GSAB_LEVEL_MIN)
+			fprintf(stderr, "  BS45 %.2f dB, specular-to-oblique contrast (A - C) %.2f dB\n", mb_pr_gsab(pattern.gsab, 45.0),
+			        10.0 * log10(pattern.gsab[0] / pattern.gsab[2]));
+		else
+			fprintf(stderr, "  BS45 %.2f dB, no specular term (A at its -100 dB limit)\n", mb_pr_gsab(pattern.gsab, 45.0));
 	}
 
 	/* pass 2: residuals per transmit sector and beam angle */
