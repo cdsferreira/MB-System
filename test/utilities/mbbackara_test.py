@@ -5,6 +5,7 @@
 """Tests for mbbackara command line app."""
 
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -232,6 +233,14 @@ class MbbackaraTest(unittest.TestCase):
       self.assertIn(line, text)
     self.assertTrue(os.path.exists(btc + '_theme.grd'))
     self.assertTrue(os.path.exists(btc + '_conf.grd'))
+    # the correction grid is filled up to 1.25 times the 95th percentile of the patches'
+    # distance from the track, or twice the patch spacing if that is larger
+    with open(out) as f:
+      spacing = float(re.search(r'median patch spacing ([\d.]+) m', f.read()).group(1))
+    xtrack = sorted(abs(float(r['acrosstrack'])) for r in rows)
+    expected = max(2.0 * spacing, 1.25 * xtrack[min(int(0.95 * len(xtrack)), len(xtrack) - 1)])
+    filled = float(re.search(r'filled up to ([\d.]+) m from a patch', text).group(1))
+    self.assertAlmostEqual(expected, filled, delta=0.15)  # spacing printed to 0.1 m
     tables = self.read_tables(btc)
     self.assertEqual({(1, 'beam amplitude'), (1, 'sidescan'), (2, 'beam amplitude'), (2, 'sidescan')}, set(tables))
     self.assertEqual(['5', '5'], tables[(1, 'beam amplitude')]['patches'])

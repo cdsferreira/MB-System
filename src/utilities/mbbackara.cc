@@ -1124,155 +1124,174 @@ int main(int argc, char **argv) {
 		snprintf(correction_confidence_grid, sizeof(correction_confidence_grid), "%.1000s_conf.grd", correction_file);
 	}
 	int grid_columns = 0, grid_rows = 0;
-	double grid_cell = 0.0;
+	double grid_cell = 0.0, grid_distance = 0.0;
 	if (nthemes > 0 && (strlen(theme_grid_file) > 0 || strlen(correction_file) > 0)) {
 		if (!std::isfinite(spacing) && (theme_cell <= 0.0 || theme_distance <= 0.0)) {
 			fprintf(stderr, "\nToo many patches to estimate their spacing: give --theme-cell and --theme-distance\n");
 			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 			exit(MB_ERROR_BAD_USAGE);
 		}
-		if (theme_distance <= 0.0)
-			theme_distance = 2.0 * spacing;
+		/* the fill distance: for the theme map, twice the patch spacing, so that the map
+		   shows themes only near patches; for the correction grid, also far enough to cover
+		   the whole swath, since a patch stands for the side of the swath it lies on and its
+		   centre can lie kilometres from the track (1.25 times the 95th percentile of the
+		   patches' distance from the track); --theme-distance sets both */
+		const double map_distance = theme_distance > 0.0 ? theme_distance : 2.0 * spacing;
+		double correction_distance = theme_distance;
+		if (correction_distance <= 0.0) {
+			std::vector<double> xtrack(npatches);
+			for (int i = 0; i < npatches; i++)
+				xtrack[i] = fabs(patches[i].xtrack);
+			std::sort(xtrack.begin(), xtrack.end());
+			const double xtrack95 = xtrack[MIN((size_t)(0.95 * npatches), xtrack.size() - 1)];
+			correction_distance = MAX(2.0 * spacing, 1.25 * xtrack95);
+		}
 		if (theme_cell <= 0.0)
 			theme_cell = MAX(spacing / 5.0, 1.0);
-		double lon_min = patches[0].lon, lon_max = patches[0].lon, lat_min = patches[0].lat, lat_max = patches[0].lat;
-		for (const struct mbba_patch &patch : patches) {
-			lon_min = MIN(lon_min, patch.lon);
-			lon_max = MAX(lon_max, patch.lon);
-			lat_min = MIN(lat_min, patch.lat);
-			lat_max = MAX(lat_max, patch.lat);
-		}
-		const double lat0 = 0.5 * (lat_min + lat_max);
-		const double coslat0 = cos(DTR * lat0);
-		const double dy = theme_cell / MBBA_M_PER_DEG;
-		const double dx = theme_cell / (MBBA_M_PER_DEG * coslat0);
-		const double xmin = dx * floor((lon_min - theme_distance / (MBBA_M_PER_DEG * coslat0)) / dx);
-		const double ymin = dy * floor((lat_min - theme_distance / MBBA_M_PER_DEG) / dy);
-		const int n_columns = (int)ceil((lon_max + theme_distance / (MBBA_M_PER_DEG * coslat0) - xmin) / dx) + 1;
-		const int n_rows = (int)ceil((lat_max + theme_distance / MBBA_M_PER_DEG - ymin) / dy) + 1;
-		if ((double)n_columns * n_rows > MBBA_GRID_CELLS_MAX) {
-			fprintf(stderr, "\nThe theme grid would have %d x %d cells: give a larger --theme-cell\n", n_columns, n_rows);
-			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-			exit(MB_ERROR_BAD_USAGE);
-		}
-		const double xmax = xmin + (n_columns - 1) * dx;
-		const double ymax = ymin + (n_rows - 1) * dy;
-		grid_columns = n_columns;
-		grid_rows = n_rows;
-		grid_cell = theme_cell;
+		for (int pass = 0; pass < 2; pass++) {
+			if ((pass == 0 && strlen(theme_grid_file) == 0) || (pass == 1 && strlen(correction_file) == 0))
+				continue;
+			const double fill_distance = pass == 0 ? map_distance : correction_distance;
+			double lon_min = patches[0].lon, lon_max = patches[0].lon, lat_min = patches[0].lat, lat_max = patches[0].lat;
+			for (const struct mbba_patch &patch : patches) {
+				lon_min = MIN(lon_min, patch.lon);
+				lon_max = MAX(lon_max, patch.lon);
+				lat_min = MIN(lat_min, patch.lat);
+				lat_max = MAX(lat_max, patch.lat);
+			}
+			const double lat0 = 0.5 * (lat_min + lat_max);
+			const double coslat0 = cos(DTR * lat0);
+			const double dy = theme_cell / MBBA_M_PER_DEG;
+			const double dx = theme_cell / (MBBA_M_PER_DEG * coslat0);
+			const double xmin = dx * floor((lon_min - fill_distance / (MBBA_M_PER_DEG * coslat0)) / dx);
+			const double ymin = dy * floor((lat_min - fill_distance / MBBA_M_PER_DEG) / dy);
+			const int n_columns = (int)ceil((lon_max + fill_distance / (MBBA_M_PER_DEG * coslat0) - xmin) / dx) + 1;
+			const int n_rows = (int)ceil((lat_max + fill_distance / MBBA_M_PER_DEG - ymin) / dy) + 1;
+			if ((double)n_columns * n_rows > MBBA_GRID_CELLS_MAX) {
+				fprintf(stderr, "\nThe theme grid would have %d x %d cells: give a larger --theme-cell\n", n_columns, n_rows);
+				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+				exit(MB_ERROR_BAD_USAGE);
+			}
+			const double xmax = xmin + (n_columns - 1) * dx;
+			const double ymax = ymin + (n_rows - 1) * dy;
+			grid_columns = n_columns;
+			grid_rows = n_rows;
+			grid_cell = theme_cell;
+			grid_distance = fill_distance;
 
-		/* patches in buckets of the theme distance, in local metres */
-		std::vector<double> px(npatches), py(npatches);
-		for (int i = 0; i < npatches; i++)
-			mbba_local(patches[i].lon, patches[i].lat, xmin, coslat0, &px[i], &py[i]);
-		double y_origin = ymin * MBBA_M_PER_DEG;
-		const int nbx = (int)((xmax - xmin) * MBBA_M_PER_DEG * coslat0 / theme_distance) + 1;
-		const int nby = (int)((ymax - ymin) * MBBA_M_PER_DEG / theme_distance) + 1;
-		std::vector<std::vector<int>> bucket((size_t)nbx * nby);
-		for (int i = 0; i < npatches; i++) {
-			const int bx = MIN(MAX((int)(px[i] / theme_distance), 0), nbx - 1);
-			const int by = MIN(MAX((int)((py[i] - y_origin) / theme_distance), 0), nby - 1);
-			bucket[(size_t)bx * nby + by].push_back(i);
-		}
-		const bool want_confidence = strlen(correction_file) > 0;
-		const int nconfidence = MAX(theme_smooth, 1);
-		float *grid = nullptr;
-		float *confidence = nullptr;
-		int grid_error = MB_ERROR_NO_ERROR;
-		const size_t ncells = (size_t)n_columns * n_rows;
-		if (mb_mallocd(verbose, __FILE__, __LINE__, ncells * sizeof(float), (void **)&grid, &grid_error) != MB_SUCCESS ||
-		    (want_confidence &&
-		     mb_mallocd(verbose, __FILE__, __LINE__, ncells * sizeof(float), (void **)&confidence, &grid_error) != MB_SUCCESS)) {
-			fprintf(stderr, "\nUnable to allocate memory for the theme grid\n");
-			mb_freed(verbose, __FILE__, __LINE__, (void **)&grid, &grid_error);
-			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-			exit(MB_ERROR_MEMORY_FAIL);
-		}
-		const float nodata = (float)MB_DEFAULT_GRID_NODATA;
-		const double d2max = theme_distance * theme_distance;
-		std::vector<int> candidates, nearest;
-		double confidence_sum = 0.0;
-		long confidence_cells = 0;
-		for (int i = 0; i < n_columns; i++)
-			for (int j = 0; j < n_rows; j++) {
-				double gx, gy;
-				mbba_local(xmin + i * dx, ymin + j * dy, xmin, coslat0, &gx, &gy);
-				const int bx = MIN(MAX((int)(gx / theme_distance), 0), nbx - 1);
-				const int by = MIN(MAX((int)((gy - y_origin) / theme_distance), 0), nby - 1);
-				double dmin = -1.0;
-				int theme = 0;
-				for (int ii = MAX(bx - 1, 0); ii <= MIN(bx + 1, nbx - 1); ii++)
-					for (int jj = MAX(by - 1, 0); jj <= MIN(by + 1, nby - 1); jj++)
-						for (int p : bucket[(size_t)ii * nby + jj]) {
-							const double dd = (gx - px[p]) * (gx - px[p]) + (gy - py[p]) * (gy - py[p]);
-							if (dd <= d2max && (dmin < 0.0 || dd < dmin)) {
-								dmin = dd;
-								theme = patches[p].theme;
+			/* patches in buckets of the theme distance, in local metres */
+			std::vector<double> px(npatches), py(npatches);
+			for (int i = 0; i < npatches; i++)
+				mbba_local(patches[i].lon, patches[i].lat, xmin, coslat0, &px[i], &py[i]);
+			double y_origin = ymin * MBBA_M_PER_DEG;
+			const int nbx = (int)((xmax - xmin) * MBBA_M_PER_DEG * coslat0 / fill_distance) + 1;
+			const int nby = (int)((ymax - ymin) * MBBA_M_PER_DEG / fill_distance) + 1;
+			std::vector<std::vector<int>> bucket((size_t)nbx * nby);
+			for (int i = 0; i < npatches; i++) {
+				const int bx = MIN(MAX((int)(px[i] / fill_distance), 0), nbx - 1);
+				const int by = MIN(MAX((int)((py[i] - y_origin) / fill_distance), 0), nby - 1);
+				bucket[(size_t)bx * nby + by].push_back(i);
+			}
+			const bool want_confidence = pass == 1;
+			const int nconfidence = MAX(theme_smooth, 1);
+			float *grid = nullptr;
+			float *confidence = nullptr;
+			int grid_error = MB_ERROR_NO_ERROR;
+			const size_t ncells = (size_t)n_columns * n_rows;
+			if (mb_mallocd(verbose, __FILE__, __LINE__, ncells * sizeof(float), (void **)&grid, &grid_error) != MB_SUCCESS ||
+			    (want_confidence &&
+			     mb_mallocd(verbose, __FILE__, __LINE__, ncells * sizeof(float), (void **)&confidence, &grid_error) != MB_SUCCESS)) {
+				fprintf(stderr, "\nUnable to allocate memory for the theme grid\n");
+				mb_freed(verbose, __FILE__, __LINE__, (void **)&grid, &grid_error);
+				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+				exit(MB_ERROR_MEMORY_FAIL);
+			}
+			const float nodata = (float)MB_DEFAULT_GRID_NODATA;
+			const double d2max = fill_distance * fill_distance;
+			std::vector<int> candidates, nearest;
+			double confidence_sum = 0.0;
+			long confidence_cells = 0;
+			for (int i = 0; i < n_columns; i++)
+				for (int j = 0; j < n_rows; j++) {
+					double gx, gy;
+					mbba_local(xmin + i * dx, ymin + j * dy, xmin, coslat0, &gx, &gy);
+					const int bx = MIN(MAX((int)(gx / fill_distance), 0), nbx - 1);
+					const int by = MIN(MAX((int)((gy - y_origin) / fill_distance), 0), nby - 1);
+					double dmin = -1.0;
+					int theme = 0;
+					for (int ii = MAX(bx - 1, 0); ii <= MIN(bx + 1, nbx - 1); ii++)
+						for (int jj = MAX(by - 1, 0); jj <= MIN(by + 1, nby - 1); jj++)
+							for (int p : bucket[(size_t)ii * nby + jj]) {
+								const double dd = (gx - px[p]) * (gx - px[p]) + (gy - py[p]) * (gy - py[p]);
+								if (dd <= d2max && (dmin < 0.0 || dd < dmin)) {
+									dmin = dd;
+									theme = patches[p].theme;
+								}
 							}
+					const size_t k = (size_t)i * n_rows + j;
+					grid[k] = theme > 0 ? (float)theme : nodata;
+					if (want_confidence) {
+						if (theme == 0)
+							confidence[k] = nodata;
+						else if (!correction_blend)
+							confidence[k] = 1.0f;
+						else {
+							/* the nearest patches among those up to two theme distances away */
+							candidates.clear();
+							for (int ii = MAX(bx - 2, 0); ii <= MIN(bx + 2, nbx - 1); ii++)
+								for (int jj = MAX(by - 2, 0); jj <= MIN(by + 2, nby - 1); jj++)
+									for (int p : bucket[(size_t)ii * nby + jj])
+										candidates.push_back(p);
+							mbba_nearest(gx, gy, px, py, candidates, -1, nconfidence, nearest);
+							int nsame = 0;
+							for (int p : nearest)
+								if (patches[p].theme == theme)
+									nsame++;
+							confidence[k] = nearest.empty() ? 0.0f : (float)nsame / (float)nearest.size();
 						}
-				const size_t k = (size_t)i * n_rows + j;
-				grid[k] = theme > 0 ? (float)theme : nodata;
-				if (want_confidence) {
-					if (theme == 0)
-						confidence[k] = nodata;
-					else if (!correction_blend)
-						confidence[k] = 1.0f;
-					else {
-						/* the nearest patches among those up to two theme distances away */
-						candidates.clear();
-						for (int ii = MAX(bx - 2, 0); ii <= MIN(bx + 2, nbx - 1); ii++)
-							for (int jj = MAX(by - 2, 0); jj <= MIN(by + 2, nby - 1); jj++)
-								for (int p : bucket[(size_t)ii * nby + jj])
-									candidates.push_back(p);
-						mbba_nearest(gx, gy, px, py, candidates, -1, nconfidence, nearest);
-						int nsame = 0;
-						for (int p : nearest)
-							if (patches[p].theme == theme)
-								nsame++;
-						confidence[k] = nearest.empty() ? 0.0f : (float)nsame / (float)nearest.size();
-					}
-					if (theme > 0) {
-						confidence_sum += confidence[k];
-						confidence_cells++;
+						if (theme > 0) {
+							confidence_sum += confidence[k];
+							confidence_cells++;
+						}
 					}
 				}
+			mb_path projection = "Geographic";
+			bool grid_ok = true;
+			if (pass == 0 &&
+			    mb_write_gmt_grd(verbose, theme_grid_file, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
+			                     (double)nthemes, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Theme",
+			                     "Acoustic themes (nearest ARA patch)", projection, argc, argv, &grid_error) != MB_SUCCESS) {
+				fprintf(stderr, "\nUnable to write the theme grid %s\n", theme_grid_file);
+				grid_ok = false;
 			}
-		mb_path projection = "Geographic";
-		bool grid_ok = true;
-		if (strlen(theme_grid_file) > 0 &&
-		    mb_write_gmt_grd(verbose, theme_grid_file, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
-		                     (double)nthemes, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Theme",
-		                     "Acoustic themes (nearest ARA patch)", projection, argc, argv, &grid_error) != MB_SUCCESS) {
-			fprintf(stderr, "\nUnable to write the theme grid %s\n", theme_grid_file);
-			grid_ok = false;
-		}
-		if (grid_ok && want_confidence &&
-		    mb_write_gmt_grd(verbose, correction_theme_grid, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
-		                     (double)nthemes, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Theme",
-		                     "Acoustic themes (nearest ARA patch)", projection, argc, argv, &grid_error) != MB_SUCCESS) {
-			fprintf(stderr, "\nUnable to write the theme grid %s\n", correction_theme_grid);
-			grid_ok = false;
-		}
-		if (grid_ok && want_confidence &&
-		    mb_write_gmt_grd(verbose, correction_confidence_grid, confidence, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax,
-		                     0.0, 1.0, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Confidence",
-		                     "Theme confidence (share of the nearest ARA patches in the cell's theme)", projection, argc,
-		                     argv, &grid_error) != MB_SUCCESS) {
-			fprintf(stderr, "\nUnable to write the confidence grid %s\n", correction_confidence_grid);
-			grid_ok = false;
-		}
-		mb_freed(verbose, __FILE__, __LINE__, (void **)&grid, &grid_error);
-		if (want_confidence)
-			mb_freed(verbose, __FILE__, __LINE__, (void **)&confidence, &grid_error);
-		if (!grid_ok) {
-			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-			exit(MB_ERROR_WRITE_FAIL);
-		}
-		if (verbose > 0) {
-			fprintf(stderr, "Theme grid: %d x %d cells of %.1f m, patches up to %.1f m away\n", n_columns, n_rows, theme_cell,
-			        theme_distance);
-			if (want_confidence && confidence_cells > 0)
-				fprintf(stderr, "Mean confidence of the cells with a theme: %.3f\n", confidence_sum / confidence_cells);
+			if (grid_ok && want_confidence &&
+			    mb_write_gmt_grd(verbose, correction_theme_grid, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
+			                     (double)nthemes, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Theme",
+			                     "Acoustic themes (nearest ARA patch)", projection, argc, argv, &grid_error) != MB_SUCCESS) {
+				fprintf(stderr, "\nUnable to write the theme grid %s\n", correction_theme_grid);
+				grid_ok = false;
+			}
+			if (grid_ok && want_confidence &&
+			    mb_write_gmt_grd(verbose, correction_confidence_grid, confidence, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax,
+			                     0.0, 1.0, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Confidence",
+			                     "Theme confidence (share of the nearest ARA patches in the cell's theme)", projection, argc,
+			                     argv, &grid_error) != MB_SUCCESS) {
+				fprintf(stderr, "\nUnable to write the confidence grid %s\n", correction_confidence_grid);
+				grid_ok = false;
+			}
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&grid, &grid_error);
+			if (want_confidence)
+				mb_freed(verbose, __FILE__, __LINE__, (void **)&confidence, &grid_error);
+			if (!grid_ok) {
+				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+				exit(MB_ERROR_WRITE_FAIL);
+			}
+			if (verbose > 0) {
+				fprintf(stderr, "%s grid: %d x %d cells of %.1f m, patches up to %.1f m away\n",
+				        pass == 0 ? "Theme" : "Correction theme", n_columns, n_rows, theme_cell, fill_distance);
+				if (want_confidence && confidence_cells > 0)
+					fprintf(stderr, "Mean confidence of the cells with a theme: %.3f\n", confidence_sum / confidence_cells);
+			}
 		}
 	}
 
@@ -1336,8 +1355,9 @@ int main(int argc, char **argv) {
 			fprintf(cfp, "## Correction response:    %s\n", input.c_str());
 		fprintf(cfp, "## Themes from %s patches; %s\n", data_name,
 		        nsmoothed >= 0 ? "smoothed (majority of each patch and its nearest patches)" : "not smoothed");
-		fprintf(cfp, "## Grid: %d x %d cells of %.1f m. mbprocess corrects a sample at the cell's theme t and\n", grid_columns,
-		        grid_rows, grid_cell);
+		fprintf(cfp, "## Grid: %d x %d cells of %.1f m, filled up to %.1f m from a patch.\n",
+		        grid_columns, grid_rows, grid_cell, grid_distance);
+		fprintf(cfp, "## mbprocess corrects a sample at the cell's theme t and\n");
 		fprintf(cfp, "## confidence w as  value - [w * (theme_t(angle) - theme_t(reference))\n");
 		fprintf(cfp, "##                          + (1 - w) * (table(angle) - table(reference))],\n");
 		fprintf(cfp, "## table being the AMPCORRFILE or SSCORRFILE table; outside the grid w = 0.\n");

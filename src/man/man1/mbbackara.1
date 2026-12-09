@@ -159,7 +159,11 @@ for the smoothing) that belong to the cell's theme. Deep inside a theme it is
 \fBmbprocess\fP looks up each sample's position in both grids and corrects
 it with the theme's table, blended with the AMPCORRFILE or SSCORRFILE table
 of the parameter file in proportion to the confidence; samples outside the
-grid get the usual correction.
+grid get the usual correction. A patch stands for the side of the swath it
+lies on, but its centre can lie kilometres from the track, so this theme grid
+is filled further than the \fB\-\-theme\-grid\fP map: up to 1.25 times
+the 95th percentile of the patches' distance from the track (at least the
+map's distance), so that the grid reaches nadir and the outer swath.
 
 The themes are always found from the input (ARA needs values with Lambert's
 law removed), but the tables are made from \fB\-\-correction\-response\fP,
@@ -246,8 +250,11 @@ mean latitude). Default: a fifth of the median distance between
 neighbouring patch centres.
 .TP
 .B \-\-theme\-distance=metres \-Lmetres
-The largest distance in metres from a grid cell to its patch centre.
-Default: twice the median distance between neighbouring patch centres.
+The largest distance in metres from a grid cell to its patch centre, for
+both the \fB\-\-theme\-grid\fP map and the grid of the correction file.
+Default: for the map, twice the median distance between neighbouring patch
+centres; for the correction file, the larger of that and 1.25 times the 95th
+percentile of the patches' distance from the track.
 Both defaults need the pairwise distances, which are computed only for up
 to 50000 patches; above that both options must be given.
 .TP
