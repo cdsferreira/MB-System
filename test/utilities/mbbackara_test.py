@@ -81,6 +81,8 @@ class MbbackaraTest(unittest.TestCase):
                    '--input=file {-Ifile}', '--intercepts=near/far {-Cnear/far}', '--min-count=count {-Ncount}',
                    '--output=file {-Ofile}', '--points=prefix {-Pprefix}',
                    '--ranges=near/far/outer/max {-Rnear/far/outer/max}', '--trend=all|robust {-Tall|robust}',
+                   '--theme-cell=metres {-Dmetres}', '--theme-distance=metres {-Lmetres}',
+                   '--theme-grid=file {-Gfile}', '--theme-response=file {-Efile}', '--themes=k {-Kk}',
                    '--verbose {-V}'):
       self.assertIn(option, output)
 
@@ -124,6 +126,49 @@ class MbbackaraTest(unittest.TestCase):
     # near range 1-19 deg: angle 10, intercept at 5 deg
     self.assertAlmostEqual(10.0, float(rows[0]['near_angle']), places=3)
     self.assertAlmostEqual(50.0 - 10.0 - 0.4 * 5.0, float(rows[0]['near_intercept']), places=3)
+
+  def testThemes(self):
+    # four windows: two at the level of window 0, two 3 dB brighter; the two groups are the themes
+    lines = ['## Angular response file format: 1.1']
+    for label, offset in (('0', 0.0), ('1', 0.1), ('2', 3.0), ('3', 3.1)):
+      lines += window(label, 'beam amplitude', offset)
+    bar = os.path.join(self.tmp.name, 'four.bar')
+    with open(bar, 'w') as f:
+      f.write('\n'.join(lines) + '\n')
+    out = os.path.join(self.tmp.name, 'four.ara')
+    themes = os.path.join(self.tmp.name, 'four_themes.bar')
+    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-E', themes], stderr=subprocess.STDOUT)
+    rows = self.read(out)
+    self.assertEqual(['1', '1', '1', '1', '2', '2', '2', '2'], [r['theme'] for r in rows])
+    with open(out) as f:
+      header = f.read()
+    self.assertIn('## Themes:               2', header)
+    self.assertIn('## k-scan', header)
+    # theme 1 holds windows 0 and 1 on both sides: each bin 2 x 10 values, mean of the two offsets
+    with open(themes) as f:
+      text = f.read()
+    self.assertIn('# window: theme1', text)
+    self.assertIn('# patches: 2 2', text)
+    first = text.split('# window: theme1')[1].split('#\n')[0]
+    bins = [l.split() for l in first.splitlines() if l and not l.startswith('#')]
+    self.assertEqual(168, len(bins))
+    self.assertEqual('20', bins[0][1])
+    self.assertAlmostEqual(level(-84, 0.05), float(bins[0][3]), places=3)
+    # pooled sd: each window 2 dB, the two means 0.1 dB apart
+    self.assertAlmostEqual((4.0 + 0.05 ** 2) ** 0.5, float(bins[0][4]), places=3)
+    # the theme responses are themselves an angular response file
+    again = os.path.join(self.tmp.name, 'themes.ara')
+    subprocess.check_output([self.cmd, '-I', themes, '-O', again], stderr=subprocess.STDOUT)
+    self.assertEqual(4, len(self.read(again)))
+
+  def testThemeOptionsNeedThemes(self):
+    raised = False
+    try:
+      subprocess.check_output([self.cmd, '-I', self.bar, '-G', 'x.grd'], stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as e:
+      raised = True
+      self.assertIn(b'need --themes=k', e.output)
+    self.assertTrue(raised)
 
   def testMinCount(self):
     raised = False

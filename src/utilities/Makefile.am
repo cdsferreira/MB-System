@@ -89,6 +89,7 @@ mbauvloglist_LDADD = ${top_builddir}/src/mbaux/libmbaux.la
 mbauvloglist_SOURCES = mbauvloglist.cc
 mbbackangle_LDADD = ${top_builddir}/src/mbaux/libmbaux.la
 mbbackangle_SOURCES = mbbackangle.cc
+mbbackara_LDADD = ${top_builddir}/src/mbaux/libmbaux.la
 mbbackara_SOURCES = mbbackara.cc
 mbbackpattern_LDADD = ${top_builddir}/src/mbaux/libmbaux.la
 mbbackpattern_SOURCES = mbbackpattern.cc
