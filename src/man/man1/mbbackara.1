@@ -1,0 +1,198 @@
+.TH mbbackara 1 "9 December 2026" "MB-System 5.0" "MB-System 5.0"
+.SH NAME
+\fBmbbackara\fP \- Computes Angular Range Analysis parameters of seafloor
+patches from backscatter angular responses.
+
+.SH VERSION
+Version 5.0
+
+.SH SYNOPSIS
+\fBmbbackara\fP
+.br
+--input=file {-Ifile}
+.br
+[--average=db|linear {-Mdb|linear}
+.br
+--data-kind=kind {-Akind}
+.br
+--help {-H}
+.br
+--intercepts=near/far {-Cnear/far}
+.br
+--min-count=count {-Ncount}
+.br
+--output=file {-Ofile}
+.br
+--points=prefix {-Pprefix}
+.br
+--ranges=near/far/outer/max {-Rnear/far/outer/max}
+.br
+--trend=all|robust {-Tall|robust}
+.br
+--verbose {-V}]
+
+.SH DESCRIPTION
+The program \fBmbbackara\fP computes the Angular Range Analysis (ARA)
+parameters of Fonseca and Mayer (2007) for seafloor patches. It reads one or
+more angular response files written by \fBmbbackangle\fP(1) with its
+\fB\-\-response\fP option. Each window of such a file is the stack of a number
+of consecutive pings (\fBmbbackangle \-P\fP; the papers use 20 to 30 pings,
+about one swath width along track), and each side of the swath in a window is
+one patch. The window "total" is not used.
+
+All angles here are measured from the vertical, as in \fBmbbackangle\fP; the
+2007 journal paper states the same ranges as grazing angles. For each patch
+and with the default ranges, the program computes:
+.br
+ - in the near range (0 to 25 degrees): near_mean, the mean level;
+near_slope, the slope of a straight line fitted to the level against angle;
+near_intercept, that line's level at 10 degrees; near_angle, the mean angle;
+.br
+ - in the far range (25 to 55 degrees): far_mean, far_slope,
+far_intercept (at 40 degrees) and far_angle, in the same way;
+.br
+ - in the outer range (55 to 85 degrees): outer_mean;
+.br
+ - total_slope and total_intercept: the slope of the line through
+(near_angle, near_mean) and (far_angle, far_mean), and its level at 0 degrees;
+.br
+ - orthogonal_distance: the signed distance of the patch's
+(total_intercept, total_slope) from the trend line of all patches in that
+plane, positive above the line.
+
+Means are the means of the stacked values, each angle bin weighted by its
+number of values. Lines are least-squares fits to the bin means, weighted the
+same way, and need at least three bins. A patch needs \fB\-\-min\-count\fP
+values in both the near and the far range; otherwise it is left out. The outer
+mean is given as NaN when the outer range has too few values. Bins at exactly 0
+degrees belong to neither side and are not used.
+
+The trend line is a least-squares fit of total_slope against
+total_intercept. Fonseca and Mayer (2007) leave out patches of very high
+impedance, which needs a model inversion; \fBmbbackara\fP instead uses all
+patches, or with \fB\-\-trend=robust\fP repeats the fit without the patches
+more than 2.5 standard deviations from the line.
+
+ARA parameters describe the seafloor's angular response, so they are meant
+for backscattering strength as a function of incidence angle (level BL3):
+level reduction on with Lambert's law removed and a beam pattern table
+(BSLEVELMODE 1, BSLEVELLAMBERT 1, BSPATTERNMODE 1; see \fBmbprocess\fP(1))
+and incidence angles on the seafloor slope (\fBmbbackangle \-Q\fP or
+\fB\-T\fP). Since the imagery chain keeps Lambert's law by default,
+\fBmbbackangle \-\-response\-only \-\-remove\-lambert\fP writes such a
+response without changing correction tables or parameter files. The program
+warns when the response holds values not reduced to backscattering
+strength.
+
+The position of a patch is the mean position of its values, from the
+"# side:" lines of the response file (format 1.1). Response files of
+format 1.0 lack them; the patch is then placed at the window's position,
+offset across track by the depth times tan(30 degrees).
+
+.SH MB-SYSTEM AUTHORSHIP
+David W. Caress
+.br
+  Monterey Bay Aquarium Research Institute
+.br
+Dale N. Chayes
+.br
+  Center for Coastal and Ocean Mapping
+.br
+  University of New Hampshire
+.br
+Christian dos Santos Ferreira
+.br
+  MARUM, University of Bremen
+
+.SH OPTIONS
+.TP
+.B \-\-average=db|linear \-Mdb|linear
+Means of the values in dB (\fBdb\fP, the default, as in the papers), or
+of the linear intensities, given in dB (\fBlinear\fP). Slopes and intercepts
+are fitted to the bin means of the chosen kind.
+.TP
+.B \-\-data\-kind=kind \-Akind
+Use the beam amplitude windows (\fIkind\fP = 1, the default) or the
+sidescan windows (\fIkind\fP = 2) of the response files.
+.TP
+.B \-\-help \-H
+This "help" flag causes the program to print out a description
+of its operation and then exit immediately.
+.TP
+.B \-\-input=file \-Ifile
+An angular response file written by \fBmbbackangle \-\-response\fP. The
+option may be repeated; all patches of all files then share one trend line.
+.TP
+.B \-\-intercepts=near/far \-Cnear/far
+The angles (degrees from the vertical) of the near and far intercepts.
+Default: 10/40.
+.TP
+.B \-\-min\-count=count \-Ncount
+The number of values a range needs. Default: 50.
+.TP
+.B \-\-output=file \-Ofile
+The output file. Default: the first input file with ".ara" appended.
+.TP
+.B \-\-points=prefix \-Pprefix
+Also writes one file per parameter, named \fIprefix\fP_\fIparameter\fP.xyz,
+with longitude, latitude and value of each patch, for gridding or plotting
+with GMT.
+.TP
+.B \-\-ranges=near/far/outer/max \-Rnear/far/outer/max
+The limits of the angle ranges (degrees from the vertical): the near range
+from \fInear\fP to \fIfar\fP, the far
+range from \fIfar\fP to \fIouter\fP and the outer range from \fIouter\fP to
+\fImax\fP. Default: 0/25/55/85.
+.TP
+.B \-\-trend=all|robust \-Tall|robust
+The trend line from all patches (default) or robust (see DESCRIPTION).
+.TP
+.B \-\-verbose \-V
+Normally, \fBmbbackara\fP works quietly. The \fB\-V\fP option
+causes it to print the numbers of windows and patches and the trend line.
+
+.SH OUTPUT FILE
+A text file. Lines beginning with "##" give the input files, the data kind,
+the ranges, the intercept angles, the averaging, the minimum count, the
+trend line and the numbers of patches. A line beginning with "#" names the
+columns. Then one line per patch: longitude, latitude, side (port or
+starboard), time (seconds since 1970), depth (m), across-track distance (m,
+positive to starboard), across-track seafloor slope of the window (degrees),
+level state of the values (as in the response file), swath file, window
+number, and the twelve parameters in the order given in DESCRIPTION. Means
+and intercepts are in dB, slopes in dB per degree, angles in degrees.
+
+.SH EXAMPLES
+Suppose the files of a survey are listed in datalist.mb\-1, with parameter
+files asking for level reduction and a beam pattern table. The angular
+response of 25-ping patches, with Lambert's law removed and incidence
+angles on a topography grid, and its ARA parameters:
+.br
+ 	mbbackangle \-I datalist.mb\-1 \-A1 \-P25 \-N161/80 \-T topo.grd
+.br
+ 		\-\-response=survey.bar \-\-response\-only \-\-remove\-lambert
+.br
+ 	mbbackara \-I survey.bar \-O survey.ara \-P survey_ara
+
+.SH REFERENCES
+Fonseca, L. and L. Mayer, 2007, Remote estimation of surficial seafloor
+properties through the application Angular Range Analysis to multibeam sonar
+data, Marine Geophysical Researches, 28, 119\-126.
+.br
+Fonseca, L. and B. Calder, 2007, Clustering acoustic backscatter in the
+angular response space, Proceedings of the U.S. Hydrographic Conference,
+Norfolk, Virginia.
+.br
+Fonseca, L., C. Brown, B. Calder, L. Mayer and Y. Rzhanov, 2009, Angular
+range analysis of acoustic themes from Stanton Banks Ireland: a link between
+visual interpretation and multibeam echosounder angular signatures, Applied
+Acoustics, 70, 1298\-1304.
+
+.SH SEE ALSO
+\fBmbsystem\fP(1), \fBmbbackangle\fP(1), \fBmbbackpattern\fP(1),
+\fBmbprocess\fP(1), \fBmbset\fP(1)
+
+.SH BUGS
+The parameters describe the angular response only; turning them into
+seafloor properties (impedance, roughness, grain size) needs a model
+inversion and ground truth, which this program does not do.
