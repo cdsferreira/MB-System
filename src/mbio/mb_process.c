@@ -5420,6 +5420,77 @@ static int mb_pr_bspattern_new_key(int verbose, struct mb_pr_bspattern_struct *p
 	return pattern->nkeys - 1;
 }
 /*--------------------------------------------------------------------*/
+static int mb_pr_compare_int(const void *a, const void *b) {
+	const int ia = *(const int *)a;
+	const int ib = *(const int *)b;
+	return (ia > ib) - (ia < ib);
+}
+/*--------------------------------------------------------------------*/
+/* Incidence angle range in which the reference data are well sampled. At the
+   swath edge only some pings reach the outermost angles, and the beams there
+   are few and weak; their levels can fall far below the seafloor response and
+   would otherwise end up in the table as beam pattern. Starting from the bin
+   with the most beams (bin i covers i * dangle to (i + 1) * dangle degrees),
+   the range extends over the neighbouring bins while each holds at least
+   fraction times the median count of the bins with at least min_count beams. */
+int mb_pr_bspattern_incidence_range(int verbose, int nbins, double dangle, const int *count, int min_count,
+                                    double fraction, double *angle_min, double *angle_max, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2       nbins:            %d\n", nbins);
+		fprintf(stderr, "dbg2       dangle:           %f\n", dangle);
+		fprintf(stderr, "dbg2       min_count:        %d\n", min_count);
+		fprintf(stderr, "dbg2       fraction:         %f\n", fraction);
+	}
+	*angle_min = 0.0;
+	*angle_max = 0.0;
+	const int min_use = MAX(min_count, 1);
+	int *used = NULL;
+	int status = MB_SUCCESS;
+	int nused = 0;
+	if (nbins > 0)
+		status = mb_mallocd(verbose, __FILE__, __LINE__, nbins * sizeof(int), (void **)&used, error);
+	if (status == MB_SUCCESS) {
+		int imax = -1;
+		for (int i = 0; i < nbins; i++) {
+			if (count[i] >= min_use)
+				used[nused++] = count[i];
+			if (imax < 0 || count[i] > count[imax])
+				imax = i;
+		}
+		if (nused == 0) {
+			status = MB_FAILURE;
+			*error = MB_ERROR_NOT_ENOUGH_DATA;
+		}
+		else {
+			qsort(used, nused, sizeof(int), mb_pr_compare_int);
+			const double median = (nused % 2 == 1) ? used[nused / 2] : 0.5 * (used[nused / 2 - 1] + used[nused / 2]);
+			const double threshold = MAX(fraction * median, (double)min_use);
+			int ilo = imax;
+			int ihi = imax;
+			while (ilo > 0 && count[ilo - 1] >= threshold)
+				ilo--;
+			while (ihi < nbins - 1 && count[ihi + 1] >= threshold)
+				ihi++;
+			*angle_min = ilo * dangle;
+			*angle_max = (ihi + 1) * dangle;
+			*error = MB_ERROR_NO_ERROR;
+		}
+	}
+	if (used != NULL) {
+		int free_error;
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&used, &free_error);
+	}
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2       angle_min:        %f\n", *angle_min);
+		fprintf(stderr, "dbg2       angle_max:        %f\n", *angle_max);
+		fprintf(stderr, "dbg2       error:            %d\n", *error);
+		fprintf(stderr, "dbg2       status:           %d\n", status);
+	}
+	return (status);
+}
+/*--------------------------------------------------------------------*/
 int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, int key_mode, double dangle, int min_count,
                          int *error) {
 	if (verbose >= 2) {
@@ -5434,6 +5505,10 @@ int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, in
 	pattern->nbins = (int)(180.0 / pattern->dangle + 0.5) + 1;
 	pattern->min_count = min_count;
 	pattern->sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
+	pattern->incidence_min = 0.0;
+	pattern->incidence_max = 90.0;
+	pattern->outlier_limit = MB_PR_BSPATTERN_OUTLIER_LIMIT;
+	pattern->noutliers = 0;
 	*error = MB_ERROR_NO_ERROR;
 	return (MB_SUCCESS);
 }
@@ -5453,6 +5528,12 @@ int mb_pr_bspattern_add(int verbose, struct mb_pr_bspattern_struct *pattern, int
 	*error = MB_ERROR_NO_ERROR;
 	if (!isfinite(rx_angle) || !isfinite(residual) || fabs(rx_angle) > 90.0)
 		return (MB_FAILURE);
+	/* beams far from the seafloor response (noise at the swath edge, spikes) are
+	   not beam pattern: counted, not added */
+	if (pattern->outlier_limit > 0.0 && fabs(residual) > pattern->outlier_limit) {
+		pattern->noutliers++;
+		return (MB_SUCCESS);
+	}
 	mb_pr_bspattern_round_key(pattern, &sector, &frequency, &pulse_length);
 	int k = mb_pr_bspattern_find(pattern, sector, frequency, pulse_length);
 	if (k < 0)
@@ -5514,6 +5595,10 @@ int mb_pr_bspattern_write(int verbose, const char *file, const char *program, st
 	fprintf(fp, "# bslevel: %d %d %d\n", pattern->bslevel_mode, pattern->bslevel_slope, pattern->bslevel_lambert);
 	fprintf(fp, "## Manufacturer calibration in the reference data: 0 none, 1 applied, -1 not known\n");
 	fprintf(fp, "# sonar_calibration: %d\n", pattern->sonar_calibration);
+	fprintf(fp, "## Incidence angles (deg) of the reference beams used (the sparse swath edge left out)\n");
+	fprintf(fp, "# incidence_range: %.2f %.2f\n", pattern->incidence_min, pattern->incidence_max);
+	fprintf(fp, "## Beams further than this from the fitted curve (dB) left out of the table: %ld\n", pattern->noutliers);
+	fprintf(fp, "# outlier_limit: %.2f\n", pattern->outlier_limit);
 	fprintf(fp, "## GSAB (Lamarche et al., 2011): A (dB) B (deg) C (dB) D E (dB) F (deg)\n");
 	fprintf(fp, "# gsab: %.4f %.4f %.4f %.4f %.4f %.4f\n", 10.0 * log10(pattern->gsab[0]), pattern->gsab[1],
 	        10.0 * log10(pattern->gsab[2]), pattern->gsab[3], 10.0 * log10(pattern->gsab[4]), pattern->gsab[5]);
@@ -5554,6 +5639,8 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	int min_count = 0;
 	int bslevel[3] = {0, 0, 0};
 	int sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
+	double incidence_range[2] = {0.0, 90.0};
+	double outlier_limit = 0.0;
 	double gsab[MB_PR_GSAB_NPAR] = {-999.0, 1.0, -999.0, 0.0, -999.0, 1.0}; /* A, C, E in dB */
 	double gsab_rms = 0.0, offset = 0.0;
 	char line[MB_PATH_MAXLINE];
@@ -5574,6 +5661,10 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 			sscanf(line + 10, "%d %d %d", &bslevel[0], &bslevel[1], &bslevel[2]);
 		else if (strncmp(line, "# sonar_calibration:", 20) == 0)
 			sscanf(line + 20, "%d", &sonar_calibration);
+		else if (strncmp(line, "# outlier_limit:", 16) == 0)
+			sscanf(line + 16, "%lf", &outlier_limit);
+		else if (strncmp(line, "# incidence_range:", 18) == 0)
+			sscanf(line + 18, "%lf %lf", &incidence_range[0], &incidence_range[1]);
 		else if (strncmp(line, "# gsab:", 7) == 0)
 			sscanf(line + 7, "%lf %lf %lf %lf %lf %lf", &gsab[0], &gsab[1], &gsab[2], &gsab[3], &gsab[4], &gsab[5]);
 		else if (strncmp(line, "# gsab_rms:", 11) == 0)
@@ -5621,6 +5712,9 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	pattern->bslevel_slope = bslevel[1];
 	pattern->bslevel_lambert = bslevel[2];
 	pattern->sonar_calibration = sonar_calibration;
+	pattern->incidence_min = incidence_range[0];
+	pattern->incidence_max = incidence_range[1];
+	pattern->outlier_limit = outlier_limit;
 	pattern->gsab[0] = pow(10.0, gsab[0] / 10.0);
 	pattern->gsab[1] = gsab[1];
 	pattern->gsab[2] = pow(10.0, gsab[2] / 10.0);

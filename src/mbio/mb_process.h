@@ -1283,6 +1283,10 @@ int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level,
 #define MB_PR_BSPATTERN_FIT_MAX 180
 #define MB_PR_BSPATTERN_KEY_SECTOR 0  /* keyed on transmit sector, frequency and pulse length */
 #define MB_PR_BSPATTERN_KEY_ANGLE 1   /* one key: receive angle only */
+#define MB_PR_BSPATTERN_EDGE_FRACTION 0.1 /* incidence bins with less than this fraction of the median
+                                               count mark the swath edge (mbbackpattern) */
+#define MB_PR_BSPATTERN_OUTLIER_LIMIT 15.0 /* beams further than this (dB) from the fitted seafloor
+                                               response are not used in the table */
 #define MB_PR_BSPATTERN_SONARCAL_UNKNOWN -1 /* manufacturer calibration of the reference data not recorded */
 #define MB_PR_BSPATTERN_SONARCAL_NONE 0     /* reference data without manufacturer calibration */
 #define MB_PR_BSPATTERN_SONARCAL_APPLIED 1  /* reference data with manufacturer calibration (MB_RADIO_CALIBRATION) */
@@ -1302,6 +1306,10 @@ struct mb_pr_bspattern_struct {
   int bslevel_slope;
   int bslevel_lambert;
   int sonar_calibration;        /* MB_PR_BSPATTERN_SONARCAL_*: manufacturer calibration of the reference data */
+  double incidence_min;         /* incidence angles (degrees) of the reference beams used: the well sampled */
+  double incidence_max;         /*   range, without the sparse swath edge */
+  double outlier_limit;         /* residuals (dB) further from the fitted curve are not added (0: no limit) */
+  long noutliers;               /* beams not added because of outlier_limit */
   double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals
                                    (A, C, E linear here, in dB in the table file) */
   double gsab_rms;
@@ -1313,6 +1321,8 @@ struct mb_pr_bspattern_struct {
   int nkeys;
   struct mb_pr_bspattern_key_struct key[MB_PR_BSPATTERN_KEYS_MAX];
 };
+int mb_pr_bspattern_incidence_range(int verbose, int nbins, double dangle, const int *count, int min_count,
+                                    double fraction, double *angle_min, double *angle_max, int *error);
 int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, int key_mode, double dangle, int min_count,
                          int *error);
 int mb_pr_bspattern_free(int verbose, struct mb_pr_bspattern_struct *pattern, int *error);

@@ -159,6 +159,10 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
     p.table.gsab[i] = gsab[i];
   EXPECT_EQ(MB_PR_BSPATTERN_SONARCAL_UNKNOWN, p.table.sonar_calibration);
   p.table.sonar_calibration = MB_PR_BSPATTERN_SONARCAL_APPLIED;
+  EXPECT_DOUBLE_EQ(0.0, p.table.incidence_min);
+  EXPECT_DOUBLE_EQ(90.0, p.table.incidence_max);
+  p.table.incidence_min = 3.5;
+  p.table.incidence_max = 53.5;
   int error;
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_write(0, file.c_str(), "test", &p.table, &error));
   {
@@ -178,6 +182,9 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
   remove(file.c_str());
   EXPECT_EQ(MB_PR_BSPATTERN_KEY_ANGLE, read.key_mode);
   EXPECT_EQ(MB_PR_BSPATTERN_SONARCAL_APPLIED, read.sonar_calibration);
+  EXPECT_DOUBLE_EQ(3.5, read.incidence_min);
+  EXPECT_DOUBLE_EQ(53.5, read.incidence_max);
+  EXPECT_DOUBLE_EQ(MB_PR_BSPATTERN_OUTLIER_LIMIT, read.outlier_limit);
   for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
     EXPECT_NEAR(gsab[i], read.gsab[i], 1e-6 * gsab[i]) << "parameter " << i;
   EXPECT_DOUBLE_EQ(2.0, read.dangle);
@@ -218,6 +225,69 @@ TEST(MbProcessBsPatternTest, ApplyBeamsAndPixels) {
   EXPECT_NEAR(-25.0 - (1.0 - mean), ss[0], 1e-9);
   EXPECT_DOUBLE_EQ(MB_SIDESCAN_NULL, ss[1]);
   EXPECT_NEAR(-25.0 - (2.0 - mean), ss[2], 1e-9);
+}
+
+TEST(MbProcessBsPatternTest, IncidenceRange) {
+  // 0.5-degree bins as on the EM124 test lines: well sampled up to 53.5 degrees,
+  // then the sparse swath edge
+  int count[120] = {0};
+  for (int i = 0; i < 107; i++)
+    count[i] = 5000 + 20 * i;
+  const int edge[6] = {500, 115, 97, 83, 85, 72};
+  for (int i = 0; i < 6; i++)
+    count[107 + i] = edge[i];
+  double amin, amax;
+  int error;
+  // the median of the 113 bins with at least 50 beams is 5000 + 20 * 50 = 6000,
+  // so bins need 600 beams: the 500-beam bin (53.5 to 54 degrees) ends the range
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_incidence_range(0, 120, 0.5, count, 50, 0.1, &amin, &amax, &error));
+  EXPECT_DOUBLE_EQ(0.0, amin);
+  EXPECT_DOUBLE_EQ(53.5, amax);
+  // with a lower fraction it is kept
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_incidence_range(0, 120, 0.5, count, 50, 0.05, &amin, &amax, &error));
+  EXPECT_DOUBLE_EQ(54.0, amax);
+  // sparse bins near nadir (no beams in the first two) start the range later
+  count[0] = 0;
+  count[1] = 0;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_incidence_range(0, 120, 0.5, count, 50, 0.1, &amin, &amax, &error));
+  EXPECT_DOUBLE_EQ(1.0, amin);
+  // no data
+  int none[10] = {0};
+  EXPECT_EQ(MB_FAILURE, mb_pr_bspattern_incidence_range(0, 10, 0.5, none, 50, 0.1, &amin, &amax, &error));
+  EXPECT_EQ(MB_ERROR_NOT_ENOUGH_DATA, error);
+}
+
+TEST(MbProcessBsPatternTest, OutlierLimit) {
+  // one bin as at the EM124 swath edge: normal beams 2 dB below the curve, mixed
+  // with weak edge soundings 25 dB below it
+  mb_pr_bspattern_struct table;
+  int error;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_init(0, &table, MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 50, &error));
+  EXPECT_DOUBLE_EQ(MB_PR_BSPATTERN_OUTLIER_LIMIT, table.outlier_limit);
+  for (int j = 0; j < 100; j++)
+    ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_add(0, &table, 2, 12000.0, 0.01, 54.0, -2.0, &error));
+  for (int j = 0; j < 80; j++)
+    ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_add(0, &table, 2, 12000.0, 0.01, 54.0, -25.0, &error));
+  // a key made only of outliers is not created
+  for (int j = 0; j < 80; j++)
+    ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_add(0, &table, 3, 12000.0, 0.01, 54.0, 30.0, &error));
+  EXPECT_EQ(160, table.noutliers);
+  ASSERT_EQ(1, table.nkeys);
+  EXPECT_EQ(100, table.key[0].count[144]);
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_finish(0, &table, &error));
+  EXPECT_NEAR(-2.0, table.offset, 1e-12);
+  // without a limit the edge soundings pull the bin down
+  mb_pr_bspattern_struct all;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_init(0, &all, MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 50, &error));
+  all.outlier_limit = 0.0;
+  for (int j = 0; j < 100; j++)
+    mb_pr_bspattern_add(0, &all, 2, 12000.0, 0.01, 54.0, -2.0, &error);
+  for (int j = 0; j < 80; j++)
+    mb_pr_bspattern_add(0, &all, 2, 12000.0, 0.01, 54.0, -25.0, &error);
+  EXPECT_EQ(0, all.noutliers);
+  EXPECT_EQ(180, all.key[0].count[144]);
+  mb_pr_bspattern_free(0, &table, &error);
+  mb_pr_bspattern_free(0, &all, &error);
 }
 
 TEST(MbProcessBsPatternTest, StateCheck) {

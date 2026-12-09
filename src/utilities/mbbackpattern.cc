@@ -293,7 +293,7 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 							(*nbeams_used)++;
 						}
 					}
-					else {
+					else if (theta >= pattern->incidence_min && theta < pattern->incidence_max) {
 						mb_pr_bspattern_add(verbose, pattern, rad_sector[i], rad_frequency[i], rad_pulse_length[i],
 						                    rad_rx_angle[i], amp[i] - mb_pr_gsab(pattern->gsab, theta), &rad_error);
 					}
@@ -430,9 +430,24 @@ int main(int argc, char **argv) {
 	}
 	pattern.sonar_calibration =
 	    npings_state[MBBP_PINGS_CALIBRATED] > 0 ? MB_PR_BSPATTERN_SONARCAL_APPLIED : MB_PR_BSPATTERN_SONARCAL_NONE;
+
+	/* leave out the sparse swath edge, for the fit and for the table */
+	if (mb_pr_bspattern_incidence_range(verbose, MBBP_FIT_NBINS, MBBP_FIT_DANGLE, fit_count, min_count,
+	                                    MB_PR_BSPATTERN_EDGE_FRACTION, &pattern.incidence_min, &pattern.incidence_max,
+	                                    &error) != MB_SUCCESS) {
+		fprintf(stderr, "\nNot enough data to fit the seafloor angular response (%ld beams)\n", nbeams);
+		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+		exit(MB_ERROR_NOT_ENOUGH_DATA);
+	}
 	double angle[MBBP_FIT_NBINS], level[MBBP_FIT_NBINS], weight[MBBP_FIT_NBINS];
 	int nfit = 0;
+	long nedge = 0;
 	for (int i = 0; i < MBBP_FIT_NBINS; i++) {
+		const double angle_lo = i * MBBP_FIT_DANGLE;
+		if (angle_lo < pattern.incidence_min - 0.001 || angle_lo > pattern.incidence_max - 0.001) {
+			nedge += fit_count[i];
+			continue;
+		}
 		if (fit_count[i] >= MAX(min_count, 1)) {
 			angle[nfit] = (i + 0.5) * MBBP_FIT_DANGLE;
 			level[nfit] = fit_sum[i] / fit_count[i];
@@ -456,7 +471,9 @@ int main(int argc, char **argv) {
 	pattern.bslevel_slope = bslevel_settings[1];
 	pattern.bslevel_lambert = bslevel_settings[2];
 	if (verbose > 0) {
-		fprintf(stderr, "\n%ld beams, GSAB fit over %d incidence angle bins: rms %.2f dB\n", nbeams, nfit, pattern.gsab_rms);
+		fprintf(stderr, "\n%ld beams, GSAB fit over %d incidence angle bins: rms %.2f dB\n", nbeams - nedge, nfit, pattern.gsab_rms);
+		fprintf(stderr, "  incidence angles %.1f to %.1f deg used; %ld beams beyond them (swath edge) left out\n",
+		        pattern.incidence_min, pattern.incidence_max, nedge);
 		fprintf(stderr, "  specular A %.2f dB, B %.2f deg; Lambert C %.2f dB, D %.2f; transitory E %.2f dB, F %.2f deg%s\n",
 		        10.0 * log10(pattern.gsab[0]), pattern.gsab[1], 10.0 * log10(pattern.gsab[2]), pattern.gsab[3],
 		        10.0 * log10(pattern.gsab[4]), pattern.gsab[5],
@@ -477,9 +494,12 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 		exit(error);
 	}
-	if (verbose > 0)
+	if (verbose > 0) {
+		fprintf(stderr, "%ld beams more than %.0f dB from the fitted curve left out of the table\n", pattern.noutliers,
+		        pattern.outlier_limit);
 		fprintf(stderr, "%d keys written to %s (mean residual removed: %.2f dB)\n", pattern.nkeys, output_file,
 		        pattern.offset);
+	}
 	mb_pr_bspattern_free(verbose, &pattern, &error);
 
 	exit(MB_ERROR_NO_ERROR);

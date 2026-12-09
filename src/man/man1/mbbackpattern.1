@@ -56,16 +56,27 @@ are kept at or above \-100 dB; a term at that limit is one the data do not need
 the two Gaussians come out with the same width (within 5 %) they are merged into
 the specular term, which gives the four-parameter form of the model (equation 2
 of Lamarche et al., 2011), and E is set to \-100 dB. The fit
-uses the mean levels in dB of the incidence angle bins, averaged over both sides
-of the swath, and the straight line from the sonar to each sounding for the
+uses the mean levels in dB of 0.5 degree incidence angle bins, averaged over both sides
+of the swath, within the range of incidence angles that the reference data sample
+well: starting from the bin with the most beams, the range extends over the
+neighbouring bins while each holds at least 10 % of the median number of beams per
+bin. This leaves out the swath edge, where only some pings reach and the few
+beams can lie far below the seafloor response (on the EM124 test lines up to 20 dB);
+those beams are not used for the table either, so the edge is not taken for beam
+pattern. The range is written to the table (incidence_range). The fit uses and the straight line from the sonar to each sounding for the
 incidence angle. This smooth curve stands for the angular response of the
 seafloor; as Fonseca et al. (2025) note, GSAB parameters fitted to data from a
 sonar that is not calibrated are not absolute levels.
 In a second pass the residuals of the beams against it are averaged per key and
 bin of the beam angle relative to the receive array; steps at transmit sector
 boundaries and other sonar artefacts that the smooth curve cannot follow end up
-in these residuals. The overall mean residual is removed, so that the table does
-not change the mean level.
+in these residuals. Beams more than 15 dB from the fitted curve are left out of
+the table (outlier_limit in the table, which also gives their number): such
+levels are not beam pattern but noise or false detections, such as the weak
+soundings at the outer edge of some pings, and in a bin where they mix with normal
+beams their mean would shift the correction of all of that bin's beams (by up to
+16 dB on the EM124 test lines). The overall mean residual is removed, so that the
+table does not change the mean level.
 
 By default a key is a transmit sector together with its centre frequency (rounded
 to 100 Hz) and pulse length (rounded to 0.1 ms), so that each sonar mode gets its
