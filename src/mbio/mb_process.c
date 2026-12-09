@@ -5509,6 +5509,8 @@ int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, in
 	pattern->incidence_max = 90.0;
 	pattern->outlier_limit = MB_PR_BSPATTERN_OUTLIER_LIMIT;
 	pattern->noutliers = 0;
+	pattern->half_rms = -1.0;
+	pattern->parity_rms = -1.0;
 	*error = MB_ERROR_NO_ERROR;
 	return (MB_SUCCESS);
 }
@@ -5575,6 +5577,49 @@ int mb_pr_bspattern_finish(int verbose, struct mb_pr_bspattern_struct *pattern, 
 	return (MB_SUCCESS);
 }
 /*--------------------------------------------------------------------*/
+/* Difference of two finished tables over the bins with a value in both (same key
+   and angle): rms about its mean, as the overall mean is removed from each table. */
+int mb_pr_bspattern_compare(int verbose, const struct mb_pr_bspattern_struct *table_a,
+                            const struct mb_pr_bspattern_struct *table_b, int *nbins, double *rms, int *error) {
+	*nbins = 0;
+	*rms = 0.0;
+	double sum = 0.0;
+	double sum2 = 0.0;
+	if (table_a->nbins == table_b->nbins && table_a->dangle == table_b->dangle) {
+		for (int k = 0; k < table_a->nkeys; k++) {
+			const int kb = mb_pr_bspattern_find(table_b, table_a->key[k].sector, table_a->key[k].frequency,
+			                                    table_a->key[k].pulse_length);
+			if (kb < 0)
+				continue;
+			for (int i = 0; i < table_a->nbins; i++)
+				if (isfinite(table_a->key[k].sum[i]) && isfinite(table_b->key[kb].sum[i])) {
+					const double d = table_a->key[k].sum[i] - table_b->key[kb].sum[i];
+					sum += d;
+					sum2 += d * d;
+					(*nbins)++;
+				}
+		}
+	}
+	if (*nbins < 2) {
+		*error = MB_ERROR_NOT_ENOUGH_DATA;
+		return (MB_FAILURE);
+	}
+	const double mean = sum / *nbins;
+	*rms = sqrt(MAX(sum2 / *nbins - mean * mean, 0.0));
+	if (verbose >= 2)
+		fprintf(stderr, "dbg2  MBIO function <%s> completed: nbins:%d rms:%f\n", __func__, *nbins, *rms);
+	*error = MB_ERROR_NO_ERROR;
+	return (MB_SUCCESS);
+}
+/*--------------------------------------------------------------------*/
+/* Change of the table within the reference data: the difference of the half tables
+   beyond the sampling noise (dB rms), -1 if not computed. */
+double mb_pr_bspattern_change(const struct mb_pr_bspattern_struct *pattern) {
+	if (pattern->half_rms < 0.0 || pattern->parity_rms < 0.0)
+		return (-1.0);
+	return (sqrt(MAX(pattern->half_rms * pattern->half_rms - pattern->parity_rms * pattern->parity_rms, 0.0)));
+}
+/*--------------------------------------------------------------------*/
 int mb_pr_bspattern_write(int verbose, const char *file, const char *program, struct mb_pr_bspattern_struct *pattern,
                           int *error) {
 	FILE *fp = fopen(file, "w");
@@ -5599,6 +5644,11 @@ int mb_pr_bspattern_write(int verbose, const char *file, const char *program, st
 	fprintf(fp, "# incidence_range: %.2f %.2f\n", pattern->incidence_min, pattern->incidence_max);
 	fprintf(fp, "## Beams further than this from the fitted curve (dB) left out of the table: %ld\n", pattern->noutliers);
 	fprintf(fp, "# outlier_limit: %.2f\n", pattern->outlier_limit);
+	if (pattern->half_rms >= 0.0 && pattern->parity_rms >= 0.0) {
+		fprintf(fp, "## Tables from the first and second half of the reference pings differ by (dB rms), and from the\n");
+		fprintf(fp, "## odd and even pings (noise): change within the reference data %.2f dB\n", mb_pr_bspattern_change(pattern));
+		fprintf(fp, "# half_difference: %.2f %.2f\n", pattern->half_rms, pattern->parity_rms);
+	}
 	fprintf(fp, "## GSAB (Lamarche et al., 2011): A (dB) B (deg) C (dB) D E (dB) F (deg)\n");
 	fprintf(fp, "# gsab: %.4f %.4f %.4f %.4f %.4f %.4f\n", 10.0 * log10(pattern->gsab[0]), pattern->gsab[1],
 	        10.0 * log10(pattern->gsab[2]), pattern->gsab[3], 10.0 * log10(pattern->gsab[4]), pattern->gsab[5]);
@@ -5641,6 +5691,7 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	int sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
 	double incidence_range[2] = {0.0, 90.0};
 	double outlier_limit = 0.0;
+	double half_difference[2] = {-1.0, -1.0};
 	double gsab[MB_PR_GSAB_NPAR] = {-999.0, 1.0, -999.0, 0.0, -999.0, 1.0}; /* A, C, E in dB */
 	double gsab_rms = 0.0, offset = 0.0;
 	char line[MB_PATH_MAXLINE];
@@ -5663,6 +5714,8 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 			sscanf(line + 20, "%d", &sonar_calibration);
 		else if (strncmp(line, "# outlier_limit:", 16) == 0)
 			sscanf(line + 16, "%lf", &outlier_limit);
+		else if (strncmp(line, "# half_difference:", 18) == 0)
+			sscanf(line + 18, "%lf %lf", &half_difference[0], &half_difference[1]);
 		else if (strncmp(line, "# incidence_range:", 18) == 0)
 			sscanf(line + 18, "%lf %lf", &incidence_range[0], &incidence_range[1]);
 		else if (strncmp(line, "# gsab:", 7) == 0)
@@ -5715,6 +5768,8 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	pattern->incidence_min = incidence_range[0];
 	pattern->incidence_max = incidence_range[1];
 	pattern->outlier_limit = outlier_limit;
+	pattern->half_rms = half_difference[0];
+	pattern->parity_rms = half_difference[1];
 	pattern->gsab[0] = pow(10.0, gsab[0] / 10.0);
 	pattern->gsab[1] = gsab[1];
 	pattern->gsab[2] = pow(10.0, gsab[2] / 10.0);

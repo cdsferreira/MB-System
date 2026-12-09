@@ -74,11 +74,22 @@ constexpr int MBBP_FIT_NBINS = 180;
 #define MBBP_PINGS_CALIBRATED 1   /* with the sonar's own calibration (MB_RADIO_CALIBRATION) */
 #define MBBP_PINGS_CORRECTED 2    /* already corrected with a beam pattern table: not used */
 
+/* check tables made in pass 1: from the first and second half of the reference
+   pings (a change of the seafloor or of the sonar within the reference data), and
+   from the odd and even pings (sampling noise) */
+#define MBBP_CHECK_FIRST 0
+#define MBBP_CHECK_SECOND 1
+#define MBBP_CHECK_ODD 2
+#define MBBP_CHECK_EVEN 3
+#define MBBP_CHECKS 4
+
 /* one pass over the input files: pass 0 sums levels against incidence angle,
-   pass 1 adds the residuals against the GSAB fit to the pattern table */
+   pass 1 adds the residuals against the GSAB fit to the pattern table and to the
+   check tables (ping_index counts the pings used, npings_half is half of them) */
 static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int format_in, double *fit_sum,
                               int *fit_count, struct mb_pr_bspattern_struct *pattern, int *bslevel_settings,
-                              long *nbeams_used, long *npings_state, int *error) {
+                              long *nbeams_used, long *npings_state, struct mb_pr_bspattern_struct *check,
+                              long npings_half, long *ping_index, int *error) {
 	int format = format_in;
 	if (format == 0)
 		mb_get_format(verbose, (char *)read_file, nullptr, &format, error);
@@ -230,6 +241,9 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 				npings_file[ping_state]++;
 				if (ping_state == MBBP_PINGS_CORRECTED)
 					continue;
+				const long iping = (*ping_index)++;
+				const int check_half = iping < npings_half ? MBBP_CHECK_FIRST : MBBP_CHECK_SECOND;
+				const int check_parity = iping % 2 == 1 ? MBBP_CHECK_ODD : MBBP_CHECK_EVEN;
 
 				/* seafloor geometry */
 				int ndepths = 0;
@@ -294,8 +308,13 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 						}
 					}
 					else if (theta >= pattern->incidence_min && theta < pattern->incidence_max) {
+						const double residual = amp[i] - mb_pr_gsab(pattern->gsab, theta);
 						mb_pr_bspattern_add(verbose, pattern, rad_sector[i], rad_frequency[i], rad_pulse_length[i],
-						                    rad_rx_angle[i], amp[i] - mb_pr_gsab(pattern->gsab, theta), &rad_error);
+						                    rad_rx_angle[i], residual, &rad_error);
+						mb_pr_bspattern_add(verbose, &check[check_half], rad_sector[i], rad_frequency[i],
+						                    rad_pulse_length[i], rad_rx_angle[i], residual, &rad_error);
+						mb_pr_bspattern_add(verbose, &check[check_parity], rad_sector[i], rad_frequency[i],
+						                    rad_pulse_length[i], rad_rx_angle[i], residual, &rad_error);
 					}
 				}
 			}
@@ -412,8 +431,12 @@ int main(int argc, char **argv) {
 	long npings_state[3] = {0, 0, 0};
 
 	/* pass 1: seafloor angular response of the reference data */
+	struct mb_pr_bspattern_struct check[MBBP_CHECKS];
+	for (int c = 0; c < MBBP_CHECKS; c++)
+		mb_pr_bspattern_init(verbose, &check[c], key_mode, dangle, min_count, &error);
+	long ping_index = 0;
 	if (mbbackpattern_pass(verbose, 0, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams,
-	                       npings_state, &error) != MB_SUCCESS) {
+	                       npings_state, check, 0, &ping_index, &error) != MB_SUCCESS) {
 		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 		exit(error != MB_ERROR_NO_ERROR ? error : MB_ERROR_BAD_FORMAT);
 	}
@@ -486,9 +509,41 @@ int main(int argc, char **argv) {
 	}
 
 	/* pass 2: residuals per transmit sector and beam angle */
+	const long npings_used = ping_index; /* pings used, counted in pass 0 */
+	ping_index = 0;
 	mbbackpattern_pass(verbose, 1, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams,
-	                   npings_state, &error);
+	                   npings_state, check, npings_used / 2, &ping_index, &error);
 	mb_pr_bspattern_finish(verbose, &pattern, &error);
+
+	/* does the table change within the reference data? */
+	for (int c = 0; c < MBBP_CHECKS; c++)
+		mb_pr_bspattern_finish(verbose, &check[c], &error);
+	int nbins_half = 0;
+	int nbins_parity = 0;
+	if (mb_pr_bspattern_compare(verbose, &check[MBBP_CHECK_FIRST], &check[MBBP_CHECK_SECOND], &nbins_half,
+	                            &pattern.half_rms, &error) != MB_SUCCESS ||
+	    mb_pr_bspattern_compare(verbose, &check[MBBP_CHECK_ODD], &check[MBBP_CHECK_EVEN], &nbins_parity,
+	                            &pattern.parity_rms, &error) != MB_SUCCESS) {
+		pattern.half_rms = -1.0;
+		pattern.parity_rms = -1.0;
+	}
+	for (int c = 0; c < MBBP_CHECKS; c++)
+		mb_pr_bspattern_free(verbose, &check[c], &error);
+	const double change = mb_pr_bspattern_change(&pattern);
+	if (verbose > 0) {
+		if (change >= 0.0)
+			fprintf(stderr, "Tables from the first and second half of the pings differ by %.2f dB rms (%d bins), from the "
+			                "odd and even pings by %.2f dB (%d bins): change %.2f dB\n",
+			        pattern.half_rms, nbins_half, pattern.parity_rms, nbins_parity, change);
+		else
+			fprintf(stderr, "Too few pings to compare tables from the two halves of the reference data\n");
+	}
+	if (change > MB_PR_BSPATTERN_CHANGE_LIMIT)
+		fprintf(stderr,
+		        "\nWarning: the table from the first half of the reference pings differs from the table from the\n"
+		        "second half by %.2f dB rms beyond the sampling noise. The seafloor (or the sonar) changes within\n"
+		        "the reference data, and the table holds some of that change: check it on other lines before use.\n",
+		        change);
 	if (mb_pr_bspattern_write(verbose, output_file, program_name, &pattern, &error) != MB_SUCCESS) {
 		fprintf(stderr, "\nUnable to write beam pattern table: %s\n", output_file);
 		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);

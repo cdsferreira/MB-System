@@ -1287,6 +1287,8 @@ int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level,
                                                count mark the swath edge (mbbackpattern) */
 #define MB_PR_BSPATTERN_OUTLIER_LIMIT 15.0 /* beams further than this (dB) from the fitted seafloor
                                                response are not used in the table */
+#define MB_PR_BSPATTERN_CHANGE_LIMIT 1.0  /* warn when the half tables differ by more than this (dB rms)
+                                               beyond the sampling noise */
 #define MB_PR_BSPATTERN_SONARCAL_UNKNOWN -1 /* manufacturer calibration of the reference data not recorded */
 #define MB_PR_BSPATTERN_SONARCAL_NONE 0     /* reference data without manufacturer calibration */
 #define MB_PR_BSPATTERN_SONARCAL_APPLIED 1  /* reference data with manufacturer calibration (MB_RADIO_CALIBRATION) */
@@ -1310,6 +1312,10 @@ struct mb_pr_bspattern_struct {
   double incidence_max;         /*   range, without the sparse swath edge */
   double outlier_limit;         /* residuals (dB) further from the fitted curve are not added (0: no limit) */
   long noutliers;               /* beams not added because of outlier_limit */
+  double half_rms;              /* rms difference (dB) of tables from the first and the second half of the
+                                   reference pings (-1: not computed) */
+  double parity_rms;            /* rms difference (dB) of tables from the odd and the even pings: the sampling
+                                   noise of half_rms (-1: not computed) */
   double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals
                                    (A, C, E linear here, in dB in the table file) */
   double gsab_rms;
@@ -1323,6 +1329,9 @@ struct mb_pr_bspattern_struct {
 };
 int mb_pr_bspattern_incidence_range(int verbose, int nbins, double dangle, const int *count, int min_count,
                                     double fraction, double *angle_min, double *angle_max, int *error);
+int mb_pr_bspattern_compare(int verbose, const struct mb_pr_bspattern_struct *table_a,
+                            const struct mb_pr_bspattern_struct *table_b, int *nbins, double *rms, int *error);
+double mb_pr_bspattern_change(const struct mb_pr_bspattern_struct *pattern);
 int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, int key_mode, double dangle, int min_count,
                          int *error);
 int mb_pr_bspattern_free(int verbose, struct mb_pr_bspattern_struct *pattern, int *error);

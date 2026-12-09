@@ -63,8 +63,9 @@ neighbouring bins while each holds at least 10 % of the median number of beams p
 bin. This leaves out the swath edge, where only some pings reach and the few
 beams can lie far below the seafloor response (on the EM124 test lines up to 20 dB);
 those beams are not used for the table either, so the edge is not taken for beam
-pattern. The range is written to the table (incidence_range). The fit uses and the straight line from the sonar to each sounding for the
-incidence angle. This smooth curve stands for the angular response of the
+pattern. The range is written to the table (incidence_range). The incidence angles come from
+the straight line from the sonar to each sounding, and from the seafloor slope
+across track when the backscatter level reduction uses it (BSLEVELSLOPE). This smooth curve stands for the angular response of the
 seafloor; as Fonseca et al. (2025) note, GSAB parameters fitted to data from a
 sonar that is not calibrated are not absolute levels.
 In a second pass the residuals of the beams against it are averaged per key and
@@ -108,8 +109,26 @@ from each group), and records the state in the table. \fBmbprocess\fP and
 used as reference data and are not corrected again.
 
 The reference lines should cover homogeneous seafloor with all the sonar modes
-and angles to be corrected. The swath bathymetry gives the incidence angles; a
-topography grid named in a parameter file is not used by \fBmbbackpattern\fP.
+and angles to be corrected. A part of the seafloor is seen by only some beams of
+a line (a bright patch to port only by the port beams), so changes of the seafloor
+within the reference data can enter the table as beam pattern, and such a table
+does not suit other lines. To show this, \fBmbbackpattern\fP also makes tables
+from the first and from the second half of the reference pings, and from the odd
+and from the even pings, and compares each pair over the bins with a value in both
+(rms of the difference about its mean). The odd and even pings see the same
+seafloor, so their difference is the sampling noise; the difference of the two
+halves beyond it is the change of the table within the reference data. Both rms
+values are written to the table (half_difference), and when the change exceeds
+1 dB \fBmbbackpattern\fP warns: check the table on other lines (for example the
+level steps at the sector boundaries, or overlapping lines) before using it,
+or take reference lines over more uniform seafloor or from more headings. On
+EM124 test data the change was 0.5 to 0.6 dB for long transit lines over uniform
+deep-sea plains and for a pair of lines whose table worked as well on the other
+line as on its own, and 1.4 to 2.2 dB for reference data whose tables did not
+suit the other lines. The change is also large when the sonar settings or
+behaviour change within the reference data. The swath bathymetry gives the
+incidence angles; a topography grid named in a parameter file is not used by
+\fBmbbackpattern\fP.
 The comment lines starting with "## fit:" in the table list the binned levels,
 the fitted curve and the number of beams per incidence angle bin.
 
@@ -170,7 +189,8 @@ Sets the output table file [input name with the suffix ".bsp"].
 .TP
 .B \-V
 Causes \fBmbbackpattern\fP to print the beams used per file, the
-fitted GSAB parameters and the number of keys written.
+fitted GSAB parameters, the beams left out, the comparison of the half tables
+and the number of keys written.
 
 .SH EXAMPLES
 To make a beam pattern table from the reference lines in the datalist

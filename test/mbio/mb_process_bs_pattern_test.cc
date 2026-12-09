@@ -163,6 +163,10 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
   EXPECT_DOUBLE_EQ(90.0, p.table.incidence_max);
   p.table.incidence_min = 3.5;
   p.table.incidence_max = 53.5;
+  EXPECT_DOUBLE_EQ(-1.0, p.table.half_rms);
+  EXPECT_DOUBLE_EQ(-1.0, mb_pr_bspattern_change(&p.table));
+  p.table.half_rms = 1.25;
+  p.table.parity_rms = 0.75;
   int error;
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_write(0, file.c_str(), "test", &p.table, &error));
   {
@@ -185,6 +189,9 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
   EXPECT_DOUBLE_EQ(3.5, read.incidence_min);
   EXPECT_DOUBLE_EQ(53.5, read.incidence_max);
   EXPECT_DOUBLE_EQ(MB_PR_BSPATTERN_OUTLIER_LIMIT, read.outlier_limit);
+  EXPECT_DOUBLE_EQ(1.25, read.half_rms);
+  EXPECT_DOUBLE_EQ(0.75, read.parity_rms);
+  EXPECT_DOUBLE_EQ(1.0, mb_pr_bspattern_change(&read));
   for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
     EXPECT_NEAR(gsab[i], read.gsab[i], 1e-6 * gsab[i]) << "parameter " << i;
   EXPECT_DOUBLE_EQ(2.0, read.dangle);
@@ -288,6 +295,52 @@ TEST(MbProcessBsPatternTest, OutlierLimit) {
   EXPECT_EQ(180, all.key[0].count[144]);
   mb_pr_bspattern_free(0, &table, &error);
   mb_pr_bspattern_free(0, &all, &error);
+}
+
+TEST(MbProcessBsPatternTest, CompareTables) {
+  // two tables over the same keys: b is a shifted by 3 dB, plus +-1 dB alternating
+  // in one key; a third key exists only in b
+  mb_pr_bspattern_struct a, b;
+  int error;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_init(0, &a, MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 1, &error));
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_init(0, &b, MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 1, &error));
+  for (int sector = 1; sector <= 2; sector++)
+    for (int j = 0; j < 10; j++) {
+      const double angle = -20.0 + 4.0 * j + sector;
+      const double residual = 0.3 * j - sector;
+      mb_pr_bspattern_add(0, &a, sector, 12000.0, 0.01, angle, residual, &error);
+      const double extra = sector == 2 ? (j % 2 == 0 ? 1.0 : -1.0) : 0.0;
+      mb_pr_bspattern_add(0, &b, sector, 12000.0, 0.01, angle, residual + 3.0 + extra, &error);
+    }
+  mb_pr_bspattern_add(0, &b, 3, 12000.0, 0.01, 10.0, 5.0, &error);
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_finish(0, &a, &error));
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_finish(0, &b, &error));
+  int nbins;
+  double rms;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_compare(0, &a, &a, &nbins, &rms, &error));
+  EXPECT_EQ(20, nbins);
+  EXPECT_NEAR(0.0, rms, 1e-12);
+  // the constant shift is removed; the alternating part of 10 of 20 bins remains
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_compare(0, &a, &b, &nbins, &rms, &error));
+  EXPECT_EQ(20, nbins);
+  EXPECT_NEAR(sqrt(0.5), rms, 1e-9);
+  // no common bins
+  mb_pr_bspattern_struct c;
+  ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_init(0, &c, MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 1, &error));
+  mb_pr_bspattern_add(0, &c, 7, 12000.0, 0.01, 10.0, 1.0, &error);
+  mb_pr_bspattern_finish(0, &c, &error);
+  EXPECT_EQ(MB_FAILURE, mb_pr_bspattern_compare(0, &a, &c, &nbins, &rms, &error));
+  EXPECT_EQ(MB_ERROR_NOT_ENOUGH_DATA, error);
+  EXPECT_EQ(0, nbins);
+  // the change beyond the noise
+  a.half_rms = 1.3;
+  a.parity_rms = 0.5;
+  EXPECT_NEAR(1.2, mb_pr_bspattern_change(&a), 1e-12);
+  a.half_rms = 0.4;
+  EXPECT_DOUBLE_EQ(0.0, mb_pr_bspattern_change(&a));
+  mb_pr_bspattern_free(0, &a, &error);
+  mb_pr_bspattern_free(0, &b, &error);
+  mb_pr_bspattern_free(0, &c, &error);
 }
 
 TEST(MbProcessBsPatternTest, StateCheck) {
