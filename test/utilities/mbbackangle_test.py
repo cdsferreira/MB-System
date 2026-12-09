@@ -36,6 +36,7 @@ class MbbackangleTest(unittest.TestCase):
     self.assertIn('Version', output)
     self.assertIn('reads a swath sonar data file', output)
     self.assertIn('tables containing the average amplitude', output)
+    self.assertIn('--response=file {-Ofile}', output)
 
   def testHelpVerbose2(self):
     cmd = [self.cmd, '-h', '-V', '-V']
