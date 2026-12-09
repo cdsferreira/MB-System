@@ -1,4 +1,4 @@
-.TH mbbackara 1 "9 December 2026" "MB-System 5.0" "MB-System 5.0"
+.TH mbbackara 1 "10 December 2026" "MB-System 5.0" "MB-System 5.0"
 .SH NAME
 \fBmbbackara\fP \- Computes Angular Range Analysis parameters of seafloor
 patches from backscatter angular responses, and groups the patches into
@@ -13,6 +13,12 @@ Version 5.0
 --input=file {-Ifile}
 .br
 [--average=db|linear {-Mdb|linear}
+.br
+--correction=file {-Ffile}
+.br
+--correction-blend=confidence|none {-Uconfidence|none}
+.br
+--correction-response=file {-Qfile}
 .br
 --data-kind=kind {-Akind}
 .br
@@ -35,6 +41,8 @@ Version 5.0
 --theme-grid=file {-Gfile}
 .br
 --theme-response=file {-Efile}
+.br
+--theme-smooth=neighbours {-Sneighbours}
 .br
 --themes=k {-Kk}
 .br
@@ -130,6 +138,38 @@ lies within the theme distance (Thiessen polygons); other cells are empty.
 The resolution of the grid is that of the patches: about one swath width
 along track and half a swath across.
 
+By default each patch then takes the majority theme of itself and its six
+nearest patches, from any line and either side (\fB\-\-theme\-smooth\fP;
+one pass over the k-means themes; on a tie a patch keeps its own theme if
+that is among the most frequent, else the lowest of them). This removes most
+single patches whose theme differs from all their neighbours, so that
+overlapping lines over the same seafloor fall in the same theme more often.
+The theme responses, the theme grid and the correction file use the smoothed
+themes; the output file gives both.
+
+With \fB\-\-correction\fP the program writes a theme correction file for
+\fBmbprocess\fP (parameter file keywords AMPCORRTHEMEFILE and
+SSCORRTHEMEFILE), for an angle correction that follows the seafloor type,
+meant for habitat mapping. It holds, for each theme, an angle table for beam
+amplitude and one for sidescan, and names two grids written next to it:
+\fIfile\fP_theme.grd, the theme grid, and \fIfile\fP_conf.grd, the
+confidence of each cell: the share of the cell's nearest patches (as many as
+for the smoothing) that belong to the cell's theme. Deep inside a theme it is
+1; near a boundary between themes it falls to about one half or less.
+\fBmbprocess\fP looks up each sample's position in both grids and corrects
+it with the theme's table, blended with the AMPCORRFILE or SSCORRFILE table
+of the parameter file in proportion to the confidence; samples outside the
+grid get the usual correction.
+
+The themes are always found from the input (ARA needs values with Lambert's
+law removed), but the tables are made from \fB\-\-correction\-response\fP,
+a response file of the same windows at the level used for processing
+(normally \fBmbbackangle \-\-response\-only\fP without
+\fB\-\-remove\-lambert\fP, with the same \fB\-P\fP). Each patch's
+window is found there by swath file and window number, and the program stops
+if one is missing. The sidescan tables use the sidescan bins of the same
+windows, grouped by the themes of the chosen data kind.
+
 
 David W. Caress
 .br
@@ -151,6 +191,21 @@ Christian dos Santos Ferreira
 Means of the values in dB (\fBdb\fP, the default, as in the papers), or
 of the linear intensities, given in dB (\fBlinear\fP). Slopes and intercepts
 are fitted to the bin means of the chosen kind.
+.TP
+.B \-\-correction=file \-Ffile
+With \fB\-\-themes\fP, writes the theme correction file \fIfile\fP and
+its grids \fIfile\fP_theme.grd and \fIfile\fP_conf.grd; see DESCRIPTION
+and THEME CORRECTION FILE.
+.TP
+.B \-\-correction\-blend=confidence|none \-Uconfidence|none
+The blend weight of the theme tables: the confidence of each cell (the
+default), or 1 in every cell with a theme (\fBnone\fP: the theme tables
+alone).
+.TP
+.B \-\-correction\-response=file \-Qfile
+The angular response file from which the tables of the correction file are
+made; it must hold the windows of the input. The option may be repeated.
+Default: the input files.
 .TP
 .B \-\-data\-kind=kind \-Akind
 Use the beam amplitude windows (\fIkind\fP = 1, the default) or the
@@ -203,6 +258,12 @@ With \fB\-\-themes\fP, writes the theme grid to \fIfile\fP.
 With \fB\-\-themes\fP, the file for the angular responses of the themes.
 Default: the output file with "_themes.bar" appended.
 .TP
+.B \-\-theme\-smooth=neighbours \-Sneighbours
+Each patch takes the majority theme of itself and its \fIneighbours\fP
+nearest patches (0 to 100; 0 keeps the k-means themes). Default: 6. The same
+number of nearest patches gives the confidence of the correction file (at
+least one). Smoothing needs the pairwise distances (up to 50000 patches).
+.TP
 .B \-\-themes=k \-Kk
 Groups the patches into \fIk\fP acoustic themes (2 to 50); see
 DESCRIPTION.
@@ -223,8 +284,20 @@ starboard), time (seconds since 1970), depth (m), across-track distance (m,
 positive to starboard), across-track seafloor slope of the window (degrees),
 level state of the values (as in the response file), swath file, window
 number, and the twelve parameters in the order given in DESCRIPTION, and
-with \fB\-\-themes\fP the theme number. Means and intercepts are in dB,
+with \fB\-\-themes\fP the theme number (after smoothing) and the k-means
+theme number (before it). Means and intercepts are in dB,
 slopes in dB per degree, angles in degrees.
+
+.SH THEME CORRECTION FILE
+A text file. Lines beginning with "##" are comments. Then "# themes:",
+"# theme grid:" and "# confidence grid:" (paths relative to the correction
+file), "# blend:" and "# level_state:" (of the correction response). Then one
+table per theme and data kind: "# theme:", "# data:" (beam amplitude or
+sidescan), "# patches:" (port and starboard), "# nangles:", and that many
+lines of angle (degrees from the vertical, negative to port), mean (dB),
+standard deviation (dB) and count, ending with a line "#". Angles without
+values are left out; \fBmbprocess\fP interpolates between the listed angles
+as it does for the tables of \fBmbbackangle\fP.
 
 .SH EXAMPLES
 Suppose the files of a survey are listed in datalist.mb\-1, with parameter
@@ -244,6 +317,26 @@ ARA parameters of the themes themselves:
  	mbbackara \-I survey.bar \-O survey.ara \-K5 \-G themes.grd
 .br
  	mbbackara \-I survey.ara_themes.bar \-O themes.ara
+
+A theme correction for habitat mapping: the themes from a response with
+Lambert's law removed, the tables from a response of the same windows at the
+level of the parameter files, then the correction switched on (the survey
+table in AMPCORRFILE and SSCORRFILE stays: it is blended in where the theme
+is uncertain):
+.br
+ 	mbbackangle \-I datalist.mb\-1 \-A1 \-A2 \-P25 \-N161/80
+.br
+ 		\-\-response=own.bar \-\-response\-only
+.br
+ 	mbbackara \-I survey.bar \-K5 \-\-correction=themes.btc
+.br
+ 		\-\-correction\-response=own.bar
+.br
+ 	mbset \-I datalist.mb\-1 \-PAMPCORRTHEMEFILE:themes.btc
+.br
+ 		\-PSSCORRTHEMEFILE:themes.btc
+.br
+ 	mbprocess \-I datalist.mb\-1
 
 .SH REFERENCES
 Fonseca, L. and L. Mayer, 2007, Remote estimation of surficial seafloor

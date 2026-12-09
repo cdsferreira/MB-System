@@ -20,13 +20,13 @@ def level(angle, offset):
   return offset - 30.0
 
 
-def window(label, data, offset):
+def window(label, data, offset, lon=10.0, half=0.001, state='0x3f'):
   lines = ['# window: %s' % label, '# data: %s' % data, '# file: synthetic.mb261', '# pings: 25',
            '# time: 2026/12/09 00:00:00.000000     1796774400.000000',
-           '# position: 10.00000000 54.00000000', '# heading: 90.00', '# depth: 100.00',
-           '# slope: 0.000 0.000', '# level_state: 0x3f', '# bslevel: 1 1 1', '# bspattern: 0 none',
-           '# side: port 10.00000000 54.00100000 100.00 -80.00 2400',
-           '# side: starboard 10.00000000 53.99900000 100.00 80.00 2400']
+           '# position: %.8f 54.00000000' % lon, '# heading: 90.00', '# depth: 100.00',
+           '# slope: 0.000 0.000', '# level_state: %s' % state, '# bslevel: 1 1 1', '# bspattern: 0 none',
+           '# side: port %.8f %.8f 100.00 -80.00 2400' % (lon, 54.0 + half),
+           '# side: starboard %.8f %.8f 100.00 80.00 2400' % (lon, 54.0 - half)]
   for angle in list(range(-84, 0)) + list(range(1, 85)):
     value = level(angle, offset)
     lines.append('%7.2f %8d %9.3f %9.3f %8.3f' % (angle, 10, value + 1.0, value, 2.0))
@@ -83,7 +83,9 @@ class MbbackaraTest(unittest.TestCase):
                    '--ranges=near/far/outer/max {-Rnear/far/outer/max}', '--trend=all|robust {-Tall|robust}',
                    '--theme-cell=metres {-Dmetres}', '--theme-distance=metres {-Lmetres}',
                    '--theme-grid=file {-Gfile}', '--theme-response=file {-Efile}', '--themes=k {-Kk}',
-                   '--verbose {-V}'):
+                   '--theme-smooth=neighbours {-Sneighbours}', '--correction=file {-Ffile}',
+                   '--correction-blend=confidence|none {-Uconfidence|none}',
+                   '--correction-response=file {-Qfile}', '--verbose {-V}'):
       self.assertIn(option, output)
 
   def testBadRanges(self):
@@ -137,9 +139,11 @@ class MbbackaraTest(unittest.TestCase):
       f.write('\n'.join(lines) + '\n')
     out = os.path.join(self.tmp.name, 'four.ara')
     themes = os.path.join(self.tmp.name, 'four_themes.bar')
-    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-E', themes], stderr=subprocess.STDOUT)
+    # all windows at one place: no smoothing (-S0), so the themes are the k-means themes
+    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-S0', '-E', themes], stderr=subprocess.STDOUT)
     rows = self.read(out)
     self.assertEqual(['1', '1', '1', '1', '2', '2', '2', '2'], [r['theme'] for r in rows])
+    self.assertEqual([r['theme'] for r in rows], [r['theme_kmeans'] for r in rows])
     with open(out) as f:
       header = f.read()
     self.assertIn('## Themes:               2', header)
@@ -168,6 +172,103 @@ class MbbackaraTest(unittest.TestCase):
     except subprocess.CalledProcessError as e:
       raised = True
       self.assertIn(b'need --themes=k', e.output)
+    self.assertTrue(raised)
+
+  def nine(self, offset_add=0.0, skip=None, state='0x3f'):
+    """Nine windows along a line (0.005 deg apart), sides 0.04 deg apart: windows 0-3 and 6
+    bright (+3 dB), 4, 5, 7 and 8 dark; window 6 is a bright patch among dark neighbours."""
+    lines = ['## Angular response file format: 1.1']
+    for i in range(9):
+      if i == skip:
+        continue
+      bright = i < 4 or i == 6
+      lines += window(str(i), 'beam amplitude', (3.0 if bright else 0.0) + offset_add, lon=10.0 + 0.005 * i,
+                      half=0.02, state=state)
+      lines += window(str(i), 'sidescan', (3.0 if bright else 0.0) + offset_add + 50.0, lon=10.0 + 0.005 * i,
+                      half=0.02, state=state)
+    return lines
+
+  def write(self, name, lines):
+    path = os.path.join(self.tmp.name, name)
+    with open(path, 'w') as f:
+      f.write('\n'.join(lines) + '\n')
+    return path
+
+  def read_tables(self, path):
+    tables, cur = {}, None
+    with open(path) as f:
+      for line in f:
+        if line.startswith('# theme:'):
+          theme = int(line.split(':')[1])
+        elif line.startswith('# data:'):
+          cur = (theme, line.split(':', 1)[1].strip())
+          tables[cur] = {'rows': []}
+        elif line.startswith('# patches:') and cur:
+          tables[cur]['patches'] = line.split(':', 1)[1].split()
+        elif cur and line.strip() and not line.startswith('#'):
+          tables[cur]['rows'].append([float(v) for v in line.split()])
+    return tables
+
+  def testSmoothingAndCorrection(self):
+    bar = self.write('nine.bar', self.nine())
+    own = self.write('own.bar', self.nine(offset_add=10.0, state='0x147'))
+    out = os.path.join(self.tmp.name, 'nine.ara')
+    btc = os.path.join(self.tmp.name, 'nine.btc')
+    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-S2', '--correction=' + btc,
+                             '--correction-response=' + own], stderr=subprocess.STDOUT)
+    rows = self.read(out)
+    # k-means: the bright windows are theme 2; smoothing over the two nearest patches of the
+    # same side turns window 6 dark (theme 1)
+    kmeans = ['2' if (int(r['window']) < 4 or r['window'] == '6') else '1' for r in rows]
+    self.assertEqual(kmeans, [r['theme_kmeans'] for r in rows])
+    self.assertEqual(['2' if int(r['window']) < 4 else '1' for r in rows], [r['theme'] for r in rows])
+    with open(out) as f:
+      self.assertIn('2 patches changed', f.read())
+    # the correction file: tables from the second response (+10 dB), by the smoothed themes
+    with open(btc) as f:
+      text = f.read()
+    for line in ('# themes: 2', '# theme grid: nine.btc_theme.grd', '# confidence grid: nine.btc_conf.grd',
+                 '# blend: confidence', '# level_state: 0x147'):
+      self.assertIn(line, text)
+    self.assertTrue(os.path.exists(btc + '_theme.grd'))
+    self.assertTrue(os.path.exists(btc + '_conf.grd'))
+    tables = self.read_tables(btc)
+    self.assertEqual({(1, 'beam amplitude'), (1, 'sidescan'), (2, 'beam amplitude'), (2, 'sidescan')}, set(tables))
+    self.assertEqual(['5', '5'], tables[(1, 'beam amplitude')]['patches'])
+    self.assertEqual(['4', '4'], tables[(2, 'beam amplitude')]['patches'])
+    # theme 1 = windows 4-8, whose values in the second response include the bright window 6:
+    # mean offset 10 + 3/5 dB, pooled sd sqrt(2^2 + variance of the window means, 1.44)
+    first = tables[(1, 'beam amplitude')]['rows'][0]
+    self.assertEqual([-84.0, round(level(-84, 10.6), 3), round(5.44 ** 0.5, 3), 50.0], [round(v, 3) for v in first])
+    first = tables[(2, 'sidescan')]['rows'][0]
+    self.assertAlmostEqual(level(-84, 63.0), first[1], places=3)
+    self.assertEqual(168, len(tables[(2, 'sidescan')]['rows']))
+    # the theme tables alone
+    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-S2', '-F', btc, '-Q', own, '-Unone'],
+                            stderr=subprocess.STDOUT)
+    with open(btc) as f:
+      self.assertIn('# blend: none', f.read())
+
+  def testCorrectionResponseMismatch(self):
+    bar = self.write('nine.bar', self.nine())
+    own = self.write('own.bar', self.nine(skip=3))
+    raised = False
+    try:
+      subprocess.check_output([self.cmd, '-I', bar, '-O', os.path.join(self.tmp.name, 'n.ara'), '-K2',
+                               '--correction=' + os.path.join(self.tmp.name, 'n.btc'), '--correction-response=' + own],
+                              stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as e:
+      raised = True
+      self.assertIn(b'lacks window 3', e.output)
+    self.assertTrue(raised)
+
+  def testCorrectionResponseNeedsCorrection(self):
+    raised = False
+    try:
+      subprocess.check_output([self.cmd, '-I', self.bar, '-K2', '-Q', self.bar], stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as e:
+      raised = True
+      self.assertIn(b'needs --correction', e.output)
     self.assertTrue(raised)
 
   def testMinCount(self):
