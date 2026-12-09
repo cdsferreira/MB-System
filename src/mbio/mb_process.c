@@ -286,6 +286,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	process->mbp_ampcorr_slope = MBP_AMPCORR_IGNORESLOPE;
 	process->mbp_ampcorr_refmin = 0.0;
 	process->mbp_ampcorr_refmax = 0.0;
+	process->mbp_ampcorr_themefile[0] = '\0';
 
 	/* sidescan correction */
 	process->mbp_sscorr_mode = MBP_SSCORR_OFF;
@@ -295,6 +296,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	process->mbp_sscorr_slope = MBP_SSCORR_IGNORESLOPE;
 	process->mbp_sscorr_refmin = 0.0;
 	process->mbp_sscorr_refmax = 0.0;
+	process->mbp_sscorr_themefile[0] = '\0';
 
 	/* amplitude and sidescan correction */
 	process->mbp_ampsscorr_topofile[0] = '\0';
@@ -762,6 +764,9 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				else if (strncmp(buffer, "AMPCORRREFERENCE", 16) == 0) {
 					sscanf(buffer, "%s %lf/%lf", dummy, &process->mbp_ampcorr_refmin, &process->mbp_ampcorr_refmax);
 				}
+				else if (strncmp(buffer, "AMPCORRTHEMEFILE", 16) == 0) {
+					sscanf(buffer, "%1023s %1023s", dummy, process->mbp_ampcorr_themefile);
+				}
 
 				/* sidescan correction */
 				else if (strncmp(buffer, "SSCORRMODE", 10) == 0) {
@@ -787,6 +792,9 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 				else if (strncmp(buffer, "SSCORRREFERENCE", 15) == 0) {
 					sscanf(buffer, "%s %lf/%lf", dummy, &process->mbp_sscorr_refmin, &process->mbp_sscorr_refmax);
+				}
+				else if (strncmp(buffer, "SSCORRTHEMEFILE", 15) == 0) {
+					sscanf(buffer, "%1023s %1023s", dummy, process->mbp_sscorr_themefile);
 				}
 
 				/* amplitude/sidescan topography correction */
@@ -1090,6 +1098,16 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 			strcpy(process->mbp_ampsscorr_topofile, dummy);
 		}
 
+		/* reset theme correction files */
+		if ((lastslash = strrchr(process->mbp_ampcorr_themefile, '/')) != NULL && strlen(lastslash) > 1) {
+			strcpy(dummy, &(lastslash[1]));
+			strcpy(process->mbp_ampcorr_themefile, dummy);
+		}
+		if ((lastslash = strrchr(process->mbp_sscorr_themefile, '/')) != NULL && strlen(lastslash) > 1) {
+			strcpy(dummy, &(lastslash[1]));
+			strcpy(process->mbp_sscorr_themefile, dummy);
+		}
+
 		/* reset bspattern file */
 		if ((lastslash = strrchr(process->mbp_bspattern_file, '/')) != NULL && strlen(lastslash) > 1) {
 			strcpy(dummy, &(lastslash[1]));
@@ -1187,6 +1205,22 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 		strcat(process->mbp_sscorrfile, dummy);
 	}
 
+	/* reset theme correction files */
+	if (len > 1 && strlen(process->mbp_ampcorr_themefile) > 1 && process->mbp_ampcorr_themefile[0] != '/' &&
+	    process->mbp_ampcorr_themefile[1] != ':') {
+		strcpy(dummy, process->mbp_ampcorr_themefile);
+		strncpy(process->mbp_ampcorr_themefile, process->mbp_ifile, len);
+		process->mbp_ampcorr_themefile[len] = '\0';
+		strcat(process->mbp_ampcorr_themefile, dummy);
+	}
+	if (len > 1 && strlen(process->mbp_sscorr_themefile) > 1 && process->mbp_sscorr_themefile[0] != '/' &&
+	    process->mbp_sscorr_themefile[1] != ':') {
+		strcpy(dummy, process->mbp_sscorr_themefile);
+		strncpy(process->mbp_sscorr_themefile, process->mbp_ifile, len);
+		process->mbp_sscorr_themefile[len] = '\0';
+		strcat(process->mbp_sscorr_themefile, dummy);
+	}
+
 	/* reset mbp_ampsscorr_topo file */
 	if (len > 1 && strlen(process->mbp_ampsscorr_topofile) > 1 && process->mbp_ampsscorr_topofile[0] != '/' &&
 	    process->mbp_ampsscorr_topofile[1] != ':') {
@@ -1217,6 +1251,8 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	mb_get_shortest_path(verbose, process->mbp_ampcorrfile, error);
 	mb_get_shortest_path(verbose, process->mbp_sscorrfile, error);
 	mb_get_shortest_path(verbose, process->mbp_ampsscorr_topofile, error);
+	mb_get_shortest_path(verbose, process->mbp_ampcorr_themefile, error);
+	mb_get_shortest_path(verbose, process->mbp_sscorr_themefile, error);
 	mb_get_shortest_path(verbose, process->mbp_bspattern_file, error);
 
 	/* update bathymetry recalculation mode */
@@ -1727,6 +1763,11 @@ int mb_pr_writepar(int verbose, char *file, struct mb_process_struct *process, i
 		fprintf(fp, "AMPCORRSLOPE %d\n", process->mbp_ampcorr_slope);
 		if (process->mbp_ampcorr_refmax > process->mbp_ampcorr_refmin)
 			fprintf(fp, "AMPCORRREFERENCE %f/%f\n", process->mbp_ampcorr_refmin, process->mbp_ampcorr_refmax);
+		if (strlen(process->mbp_ampcorr_themefile) > 0) {
+			strcpy(relative_path, process->mbp_ampcorr_themefile);
+			status = mb_get_relative_path(verbose, relative_path, pwd, error);
+			fprintf(fp, "AMPCORRTHEMEFILE %s\n", relative_path);
+		}
 
 		/* sidescan correction */
 		fprintf(fp, "##\n## Sidescan Correction:\n");
@@ -1740,6 +1781,11 @@ int mb_pr_writepar(int verbose, char *file, struct mb_process_struct *process, i
 		fprintf(fp, "SSCORRSLOPE %d\n", process->mbp_sscorr_slope);
 		if (process->mbp_sscorr_refmax > process->mbp_sscorr_refmin)
 			fprintf(fp, "SSCORRREFERENCE %f/%f\n", process->mbp_sscorr_refmin, process->mbp_sscorr_refmax);
+		if (strlen(process->mbp_sscorr_themefile) > 0) {
+			strcpy(relative_path, process->mbp_sscorr_themefile);
+			status = mb_get_relative_path(verbose, relative_path, pwd, error);
+			fprintf(fp, "SSCORRTHEMEFILE %s\n", relative_path);
+		}
 
 		/* amplitude/sidescan topography correction */
 		strcpy(relative_path, process->mbp_ampsscorr_topofile);
@@ -1947,6 +1993,8 @@ int mb_pr_compare(int verbose, struct mb_process_struct *process1,
 	if (process1->mbp_sscorr_refmin != process2->mbp_sscorr_refmin) (*num_difference)++;
 	if (process1->mbp_sscorr_refmax != process2->mbp_sscorr_refmax) (*num_difference)++;
 	if (strncmp(process1->mbp_ampsscorr_topofile, process2->mbp_ampsscorr_topofile, MBP_FILENAMESIZE) != 0) (*num_difference)++;
+	if (strncmp(process1->mbp_ampcorr_themefile, process2->mbp_ampcorr_themefile, MBP_FILENAMESIZE) != 0) (*num_difference)++;
+	if (strncmp(process1->mbp_sscorr_themefile, process2->mbp_sscorr_themefile, MBP_FILENAMESIZE) != 0) (*num_difference)++;
 	if (process1->mbp_bslevel_mode != process2->mbp_bslevel_mode) (*num_difference)++;
 	if (process1->mbp_bslevel_slope != process2->mbp_bslevel_slope) (*num_difference)++;
 	if (process1->mbp_bslevel_beamwidth_along != process2->mbp_bslevel_beamwidth_along) (*num_difference)++;

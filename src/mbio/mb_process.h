@@ -993,6 +993,7 @@ struct mb_process_struct {
   int mbp_ampcorr_slope;
   double mbp_ampcorr_refmin;  /* reference interval (deg, both sides); used instead of */
   double mbp_ampcorr_refmax;  /* mbp_ampcorr_angle when refmax > refmin (AMPCORRREFERENCE) */
+  char mbp_ampcorr_themefile[MBP_FILENAMESIZE]; /* theme correction file (AMPCORRTHEMEFILE, mbbackara) */
 
   /* sidescan correction */
   int mbp_sscorr_mode;
@@ -1003,6 +1004,7 @@ struct mb_process_struct {
   int mbp_sscorr_slope;
   double mbp_sscorr_refmin;   /* reference interval (deg, both sides); used instead of */
   double mbp_sscorr_refmax;   /* mbp_sscorr_angle when refmax > refmin (SSCORRREFERENCE) */
+  char mbp_sscorr_themefile[MBP_FILENAMESIZE];  /* theme correction file (SSCORRTHEMEFILE, mbbackara) */
 
   /* amplitude and sidescan correction */
   char mbp_ampsscorr_topofile[MBP_FILENAMESIZE];
