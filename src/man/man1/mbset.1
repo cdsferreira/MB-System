@@ -594,6 +594,9 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
           2: topography grid (AMPSSCORRTOPOFILE),
              slope ignored
           3: slopes from the topography grid
+        With BSLEVELMODE 1, mbprocess warns when the grazing
+        angle corrections (AMPCORRSLOPE, SSCORRSLOPE) use
+        another mode.
    BSLEVELBEAMWIDTH along/across
         sets the transmit (along track) and receive (across
         track) beamwidths (deg); 0 takes them from the

@@ -81,7 +81,11 @@ If a swath file's parameter file asks \fBmbprocess\fP to reduce the
 amplitude and sidescan to backscattering strength (BSLEVELMODE 1, see
 \fBmbprocess\fP), \fBmbbackangle\fP applies the same reduction, with the
 same seafloor, beamwidths and Lambert setting, before it builds the tables,
-so that the tables describe the values they will correct.
+so that the tables describe the values they will correct. The grazing
+angles of the tables still follow the \fB\-Q\fP and \fB\-T\fP options;
+a warning is given when they differ from the reduction's seafloor
+(BSLEVELSLOPE), since values are then reduced and corrected at
+different angles.
 
 The correction tables are read and interpolated according to ping time
 by \fBmbprocess\fP. The correction value for each amplitude or sidescan

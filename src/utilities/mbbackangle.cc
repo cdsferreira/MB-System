@@ -1525,6 +1525,14 @@ int main(int argc, char **argv) {
 					fprintf(stderr, "  beam pattern calibration on (%s)\n", bs_pattern_file);
 			}
 
+			/* the backscatter level reduction computes its angles with BSLEVELSLOPE;
+			   warn when the tables are made with another seafloor (-Q, -T) */
+			if (bs_level_on && bs_process.mbp_bslevel_slope != amp_corr_slope)
+				fprintf(stderr,
+				        "\nWarning: the slope correction %d of the command line (-Q, -T) differs from BSLEVELSLOPE %d\n"
+				        "in the parameter file of %s: values are reduced and corrected at different grazing angles\n",
+				        amp_corr_slope, bs_process.mbp_bslevel_slope, swathfile);
+
 	  		/* Deal with esf file if avialable */
 	  		if (status == MB_SUCCESS) {
 	  			mb_path esffile;

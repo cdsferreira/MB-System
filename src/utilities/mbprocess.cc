@@ -6249,6 +6249,21 @@ int main(int argc, char **argv) {
     struct mb_process_struct *process = &processPars[n_thread_set];
     status = mb_pr_readpar(verbose, mbp_ifile, false, process, &error);
 
+    /* with the backscatter level reduction on, warn when the grazing angle corrections
+       use another seafloor than the reduction (BSLEVELSLOPE) */
+    if (status == MB_SUCCESS && process->mbp_bslevel_mode == MBP_BSLEVEL_ON) {
+      if (process->mbp_ampcorr_mode == MBP_AMPCORR_ON && process->mbp_ampcorr_slope != process->mbp_bslevel_slope) {
+        fprintf(stderr, "\nWarning: AMPCORRSLOPE %d differs from BSLEVELSLOPE %d for %s;\n"
+                "amplitudes are reduced and corrected at different grazing angles\n",
+                process->mbp_ampcorr_slope, process->mbp_bslevel_slope, mbp_ifile);
+      }
+      if (process->mbp_sscorr_mode == MBP_SSCORR_ON && process->mbp_sscorr_slope != process->mbp_bslevel_slope) {
+        fprintf(stderr, "\nWarning: SSCORRSLOPE %d differs from BSLEVELSLOPE %d for %s;\n"
+                "sidescan values are reduced and corrected at different grazing angles\n",
+                process->mbp_sscorr_slope, process->mbp_bslevel_slope, mbp_ifile);
+      }
+    }
+
     /* set strip_comments */
     process->mbp_strip_comments = strip_comments;
 
