@@ -95,11 +95,12 @@ constexpr char help_message[] =
 constexpr char usage_message_old[] =
     "mbbackangle -Ifile "
     "[-Akind -Bmode[/beamwidth/depression] -Fformat -Ggridmode/angle/min/max/n_columns/n_rows "
-    "-Nnangles/angle_max -Oresponsefile -Ppings -Q -Rrefangle -S -Ttopogridfile -Zaltitude -V -H]";
+    "-Mmode -Nnangles/angle_max -Oresponsefile -Ppings -Q -Rrefangle -S -Ttopogridfile -Zaltitude -V -H]";
 constexpr char usage_message[] =
     "mbbackangle\n"
     "\t--altitude=altitude {-Zaltitude}\n"
     "\t--angle-bins=nangles/angle_max {-Nnangles/angle_max}\n"
+    "\t--average=db|linear {-Mdb|linear}\n"
     "\t--beam-pattern-mode=mode[/beamwidth/depression] {-Bmode[/beamwidth/depression]}\n"
     "\t--data-kind=kind {-Akind}\n"
     "\t--dump-output {-D}\n"
@@ -118,7 +119,7 @@ constexpr char usage_message[] =
 
 /*--------------------------------------------------------------------*/
 int output_table(int verbose, FILE *tfp, int ntable, int nping, double time_d, int nangles, double angle_max, double dangle,
-                 bool symmetry, int *nmean, double *mean, double *sigma, int *error) {
+                 bool symmetry, int *nmean, double *mean, double *sigma, const double *lin, int *error) {
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBBACKANGLE function <%s> called\n", __func__);
 		fprintf(stderr, "dbg2  Input arguments:\n");
@@ -161,21 +162,30 @@ int output_table(int verbose, FILE *tfp, int ntable, int nping, double time_d, i
 		double sum = 0.0;
 		double sumsq = 0.0;
 		double sumn = 0.0;
+		double sumlin = 0.0;
 		for (int ii = i0; ii <= i1; ii++) {
 			sum += mean[ii];
 			sumsq += sigma[ii];
 			sumn += nmean[ii];
+			if (lin != nullptr)
+				sumlin += lin[ii];
 			if (symmetry) {
 				const int jj = nangles - ii - 1;
 				sum += mean[jj];
 				sumsq += sigma[jj];
 				sumn += nmean[jj];
+				if (lin != nullptr)
+					sumlin += lin[jj];
 			}
 		}
 		double asigma = 0.0;
 		if (sumn > 0.0) {
 			amean = sum / sumn;
 			asigma = sqrt((sumsq / sumn) - amean * amean);
+			/* linear averaging: the mean of the intensities, in dB; the standard
+			   deviation stays that of the dB values */
+			if (lin != nullptr && sumlin > 0.0)
+				amean = 10.0 * log10(sumlin / sumn);
 		}
 		fprintf(tfp, "%7.4f %12.4f %12.4f\n", angle, amean, asigma);
 	}
@@ -197,7 +207,7 @@ int output_table(int verbose, FILE *tfp, int ntable, int nping, double time_d, i
 /*--------------------------------------------------------------------*/
 int output_model(int verbose, FILE *tfp, double beamwidth, double depression, double ref_angle, int ntable, int nping,
                  double time_d, double altitude, int nangles, double angle_max, double dangle, bool symmetry, int *nmean,
-                 double *mean, double *sigma, int *error) {
+                 double *mean, double *sigma, const double *lin, int *error) {
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBBACKANGLE function <%s> called\n", __func__);
 		fprintf(stderr, "dbg2  Input arguments:\n");
@@ -227,6 +237,7 @@ int output_model(int verbose, FILE *tfp, double beamwidth, double depression, do
 	double sum = 0.0;
 	double sumsq = 0.0;
 	double sumn = 0.0;
+	double sumlin = 0.0;
 	for (int ii = i0; ii <= i1; ii++) {
 		sum += mean[ii];
 		sumsq += sigma[ii];
@@ -235,11 +246,15 @@ int output_model(int verbose, FILE *tfp, double beamwidth, double depression, do
 		sum += mean[jj];
 		sumsq += sigma[jj];
 		sumn += nmean[jj];
+		if (lin != nullptr)
+			sumlin += lin[ii] + lin[jj];
 	}
 	double asigma = 0.0;
 	if (sumn > 0.0) {
 		ref_amp = sum / sumn;
 		asigma = sqrt((sumsq / sumn) - ref_amp * ref_amp);
+		if (lin != nullptr && sumlin > 0.0)
+			ref_amp = 10.0 * log10(sumlin / sumn);
 	}
 
 	/* get model that combines gaussian with 1/r
@@ -551,6 +566,8 @@ int main(int argc, char **argv) {
 	double altitude_default = 0.0;
 	bool skip_existing = false;
 	mb_path response_file = "";
+	bool average_linear = false; /* table values from the mean of the linear intensities */
+	bool average_error = false;
 
 	int error = MB_ERROR_NO_ERROR;
   char user[256], host[256], date[32];
@@ -566,6 +583,7 @@ int main(int argc, char **argv) {
 		                                  {"help", no_argument, nullptr, 0},
 		                                  {"input", required_argument, nullptr, 0},
 		                                  {"angle-bins", required_argument, nullptr, 0},
+		                                  {"average", required_argument, nullptr, 0},
 		                                  {"pings-average", required_argument, nullptr, 0},
 		                                  {"response", required_argument, nullptr, 0},
 		                                  {"slope-correction", no_argument, nullptr, 0},
@@ -581,7 +599,7 @@ int main(int argc, char **argv) {
 		int option_index;
 		bool help = false;
 
-		while ((c = getopt_long(argc, argv, "A:a:B:b:CcDdF:f:G:g:HhI:i:N:n:O:o:P:p:QqR:r:SsT:t:VvZ:z:", options, &option_index)) != -1)
+		while ((c = getopt_long(argc, argv, "A:a:B:b:CcDdF:f:G:g:HhI:i:M:m:N:n:O:o:P:p:QqR:r:SsT:t:VvZ:z:", options, &option_index)) != -1)
 		{
 			switch (c) {
 			case 0:
@@ -667,6 +685,14 @@ int main(int argc, char **argv) {
 				}
 				else if (strcmp("skip-existing", options[option_index].name) == 0) {
 					skip_existing = true;
+				}
+				else if (strcmp("average", options[option_index].name) == 0) {
+					if (strcmp(optarg, "linear") == 0)
+						average_linear = true;
+					else if (strcmp(optarg, "db") == 0)
+						average_linear = false;
+					else
+						average_error = true;
 				}
 				else if (strcmp("response", options[option_index].name) == 0) {
 					sscanf(optarg, "%1023s", response_file);  // MB_PATH_MAXLINE - 1
@@ -768,6 +794,15 @@ int main(int argc, char **argv) {
 			case 'n':
 				sscanf(optarg, "%d/%lf", &nangles, &angle_max);
 				break;
+			case 'M':
+			case 'm':
+				if (strcmp(optarg, "linear") == 0)
+					average_linear = true;
+				else if (strcmp(optarg, "db") == 0)
+					average_linear = false;
+				else
+					average_error = true;
+				break;
 			case 'O':
 			case 'o':
 				sscanf(optarg, "%1023s", response_file);  // MB_PATH_MAXLINE - 1
@@ -804,6 +839,11 @@ int main(int argc, char **argv) {
 			case '?':
 				errflg = true;
 			}
+		}
+
+		if (average_error) {
+			fprintf(stderr, "\nThe averaging (--average, -M) must be db or linear\n");
+			errflg = true;
 		}
 
 		if (errflg) {
@@ -908,6 +948,14 @@ int main(int argc, char **argv) {
 	int *nmeantotss = nullptr;
 	double *meantotss = nullptr;
 	double *sigmatotss = nullptr;
+	double *linamp = nullptr;    /* sums of the linear intensities 10^(value/10) */
+	double *lintotamp = nullptr;
+	double *linss = nullptr;
+	double *lintotss = nullptr;
+	bool linear_amp = false;     /* linear averaging of the current file's tables */
+	bool linear_ss = false;
+	bool linear_amp_tot = average_linear; /* linear averaging of the total tables (all files) */
+	bool linear_ss_tot = average_linear;
 	double time_d_totavg;
 	double altitude_totavg;
 	int amp_corr_type;
@@ -1040,6 +1088,10 @@ int main(int argc, char **argv) {
 			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&meantotamp, &error);
 		if (error == MB_ERROR_NO_ERROR)
 			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&sigmatotamp, &error);
+		if (error == MB_ERROR_NO_ERROR)
+			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&linamp, &error);
+		if (error == MB_ERROR_NO_ERROR)
+			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&lintotamp, &error);
 	}
 	if (sidescan_on) {
 		if (error == MB_ERROR_NO_ERROR)
@@ -1054,6 +1106,10 @@ int main(int argc, char **argv) {
 			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&meantotss, &error);
 		if (error == MB_ERROR_NO_ERROR)
 			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&sigmatotss, &error);
+		if (error == MB_ERROR_NO_ERROR)
+			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&linss, &error);
+		if (error == MB_ERROR_NO_ERROR)
+			/* status = */ mb_mallocd(verbose, __FILE__, __LINE__, nangles * sizeof(double), (void **)&lintotss, &error);
 	}
 
 	/* if error initializing memory then quit */
@@ -1108,6 +1164,8 @@ int main(int argc, char **argv) {
 			nmeantotamp[i] = 0;
 			meantotamp[i] = 0.0;
 			sigmatotamp[i] = 0.0;
+			linamp[i] = 0.0;
+			lintotamp[i] = 0.0;
 		}
 	if (sidescan_on)
 		for (int i = 0; i < nangles; i++) {
@@ -1117,6 +1175,8 @@ int main(int argc, char **argv) {
 			nmeantotss[i] = 0;
 			meantotss[i] = 0.0;
 			sigmatotss[i] = 0.0;
+			linss[i] = 0.0;
+			lintotss[i] = 0.0;
 		}
 
 	/* get topography grid if specified */
@@ -1394,6 +1454,9 @@ int main(int argc, char **argv) {
 				amp_corr_type = MBP_AMPCORR_DIVISION;
 		  	else
 				amp_corr_type = MBP_AMPCORR_SUBTRACTION;
+			if (average_linear && ((amplitude_on && amp_corr_type == MBP_AMPCORR_DIVISION) ||
+			                       (sidescan_on && ss_corr_type == MBP_SSCORR_DIVISION)))
+				fprintf(stderr, "\nWarning: %s holds linear values; they are averaged as they are, not as intensities\n", swathfile);
 
 			/* allocate memory for data arrays */
 			if (error == MB_ERROR_NO_ERROR)
@@ -1604,6 +1667,8 @@ int main(int argc, char **argv) {
 					fprintf(atfp, "## Default altitude:      %f\n", altitude_default);
 					fprintf(atfp, "## Slope correction:      %d\n", amp_corr_slope);
 					fprintf(atfp, "## Data type:             beam amplitude\n");
+					if (average_linear && amp_corr_type != MBP_AMPCORR_DIVISION)
+						fprintf(atfp, "## Averaging:             linear (10 log10 of the mean of 10^(value/10))\n");
 				}
 
 				if (sidescan_on) {
@@ -1620,6 +1685,8 @@ int main(int argc, char **argv) {
 					fprintf(stfp, "## Default altitude:      %f\n", altitude_default);
 					fprintf(stfp, "## Slope Correction:      %d\n", ss_corr_slope);
 					fprintf(stfp, "## Data type:             sidescan\n");
+					if (average_linear && ss_corr_type != MBP_SSCORR_DIVISION)
+						fprintf(stfp, "## Averaging:             linear (10 log10 of the mean of 10^(value/10))\n");
 				}
 			}
 
@@ -1732,24 +1799,29 @@ int main(int argc, char **argv) {
 					/* write out tables */
 					time_d_avg /= navg;
 					altitude_avg /= navg;
+					/* linear averaging only of values in dB */
+					linear_amp = average_linear && amp_corr_type != MBP_AMPCORR_DIVISION;
+					linear_ss = average_linear && ss_corr_type != MBP_SSCORR_DIVISION;
 					if (beammode == MBBACKANGLE_BEAMPATTERN_EMPIRICAL) {
 						if (amplitude_on) {
 							output_table(verbose, atfp, ntable, navg, time_d_avg, nangles, angle_max, dangle, symmetry, nmeanamp,
-							             meanamp, sigmaamp, &error);
+							             meanamp, sigmaamp, linear_amp ? linamp : nullptr, &error);
 					  }
 						if (sidescan_on) {
 							output_table(verbose, stfp, ntable, navg, time_d_avg, nangles, angle_max, dangle, symmetry, nmeanss,
-							             meanss, sigmass, &error);
+							             meanss, sigmass, linear_ss ? linss : nullptr, &error);
 					  }
 					}
 					else if (beammode == MBBACKANGLE_BEAMPATTERN_SIDESCAN) {
 						if (amplitude_on) {
 							output_model(verbose, atfp, ssbeamwidth, ssdepression, ref_angle, ntable, navg, time_d_avg, altitude_avg,
-							             nangles, angle_max, dangle, symmetry, nmeanamp, meanamp, sigmaamp, &error);
+							             nangles, angle_max, dangle, symmetry, nmeanamp, meanamp, sigmaamp,
+							             linear_amp ? linamp : nullptr, &error);
 					  }
 						if (sidescan_on) {
 							output_model(verbose, stfp, ssbeamwidth, ssdepression, ref_angle, ntable, navg, time_d_avg, altitude_avg,
-							             nangles, angle_max, dangle, symmetry, nmeanss, meanss, sigmass, &error);
+							             nangles, angle_max, dangle, symmetry, nmeanss, meanss, sigmass,
+							             linear_ss ? linss : nullptr, &error);
 					  }
 					}
 					if (response_on) {
@@ -1774,6 +1846,7 @@ int main(int argc, char **argv) {
 							nmeanamp[i] = 0;
 							meanamp[i] = 0.0;
 							sigmaamp[i] = 0.0;
+							linamp[i] = 0.0;
 						}
 	        		}
 					if (sidescan_on) {
@@ -1781,6 +1854,7 @@ int main(int argc, char **argv) {
 							nmeanss[i] = 0;
 							meanss[i] = 0.0;
 							sigmass[i] = 0.0;
+							linss[i] = 0.0;
 						}
 	        		}
 				}
@@ -1910,6 +1984,11 @@ int main(int argc, char **argv) {
 										meantotamp[j] += amp[i];
 										sigmatotamp[j] += amp[i] * amp[i];
 										nmeantotamp[j]++;
+										if (average_linear) {
+											const double intensity = pow(10.0, 0.1 * amp[i]);
+											linamp[j] += intensity;
+											lintotamp[j] += intensity;
+										}
 									}
 
 									/* load amplitude into grid */
@@ -2004,6 +2083,11 @@ int main(int argc, char **argv) {
 										meantotss[j] += ss[i];
 										sigmatotss[j] += ss[i] * ss[i];
 										nmeantotss[j]++;
+										if (average_linear) {
+											const double intensity = pow(10.0, 0.1 * ss[i]);
+											linss[j] += intensity;
+											lintotss[j] += intensity;
+										}
 									}
 
 									/* load amplitude into grid */
@@ -2040,6 +2124,10 @@ int main(int argc, char **argv) {
 			if (!dump && sidescan_on)
 				fclose(stfp);
 			ntabletot += ntable;
+			if (amplitude_on && amp_corr_type == MBP_AMPCORR_DIVISION)
+				linear_amp_tot = false;
+			if (sidescan_on && ss_corr_type == MBP_SSCORR_DIVISION)
+				linear_ss_tot = false;
 			nrectot += nrec;
 			namptot += namp;
 			nsstot += nss;
@@ -2198,13 +2286,16 @@ int main(int argc, char **argv) {
 		fprintf(atfp, "## Default altitude:      %f\n", altitude_default);
 		fprintf(atfp, "## Slope correction:      %d\n", amp_corr_slope);
 		fprintf(atfp, "## Data type:             beam amplitude\n");
+		if (linear_amp_tot)
+			fprintf(atfp, "## Averaging:             linear (10 log10 of the mean of 10^(value/10))\n");
 		if (beammode == MBBACKANGLE_BEAMPATTERN_EMPIRICAL) {
 			output_table(verbose, atfp, 0, ntotavg, time_d_totavg, nangles, angle_max, dangle, symmetry, nmeantotamp, meantotamp,
-			             sigmatotamp, &error);
+			             sigmatotamp, linear_amp_tot ? lintotamp : nullptr, &error);
     }
 		else if (beammode == MBBACKANGLE_BEAMPATTERN_SIDESCAN) {
 			output_model(verbose, atfp, ssbeamwidth, ssdepression, ref_angle, 0, ntotavg, time_d_totavg, altitude_totavg, nangles,
-			             angle_max, dangle, symmetry, nmeantotamp, meantotamp, sigmatotamp, &error);
+			             angle_max, dangle, symmetry, nmeantotamp, meantotamp, sigmatotamp,
+			             linear_amp_tot ? lintotamp : nullptr, &error);
     }
 		fclose(atfp);
 	}
@@ -2230,13 +2321,16 @@ int main(int argc, char **argv) {
 		fprintf(stfp, "## Default altitude:      %f\n", altitude_default);
 		fprintf(stfp, "## Slope Correction:      %d\n", ss_corr_slope);
 		fprintf(stfp, "## Data type:             sidescan\n");
+		if (linear_ss_tot)
+			fprintf(stfp, "## Averaging:             linear (10 log10 of the mean of 10^(value/10))\n");
 		if (beammode == MBBACKANGLE_BEAMPATTERN_EMPIRICAL) {
 			output_table(verbose, stfp, 0, ntotavg, time_d_totavg, nangles, angle_max, dangle, symmetry, nmeantotss, meantotss,
-			             sigmatotss, &error);
+			             sigmatotss, linear_ss_tot ? lintotss : nullptr, &error);
     }
 		else if (beammode == MBBACKANGLE_BEAMPATTERN_SIDESCAN) {
 			output_model(verbose, stfp, ssbeamwidth, ssdepression, ref_angle, 0, ntotavg, time_d_totavg, altitude_totavg, nangles,
-			             angle_max, dangle, symmetry, nmeantotss, meantotss, sigmatotss, &error);
+			             angle_max, dangle, symmetry, nmeantotss, meantotss, sigmatotss,
+			             linear_ss_tot ? lintotss : nullptr, &error);
     }
 		fclose(stfp);
 	}
@@ -2277,6 +2371,8 @@ int main(int argc, char **argv) {
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&nmeantotamp, &error);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&meantotamp, &error);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&sigmatotamp, &error);
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&linamp, &error);
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&lintotamp, &error);
 		if (gridamp) {
 			mb_freed(verbose, __FILE__, __LINE__, (void **)&gridamphist, &error);
 		}
@@ -2288,6 +2384,8 @@ int main(int argc, char **argv) {
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&nmeantotss, &error);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&meantotss, &error);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&sigmatotss, &error);
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&linss, &error);
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&lintotss, &error);
 		if (gridss) {
 			mb_freed(verbose, __FILE__, __LINE__, (void **)&gridsshist, &error);
 		}

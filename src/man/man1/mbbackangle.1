@@ -29,6 +29,8 @@ Version 5.0
 .br
 --angle-bins=nangles/angle_max {-Nnangles/angle_max}
 .br
+--average=db|linear {-Mdb|linear}
+.br
 --response=file {-Ofile}
 .br
 --pings-average=pings {-Ppings}
@@ -236,6 +238,18 @@ corresponding to the average of the ping times used for
 each table. A table may be output averaged over a lesser number
 of beams if a time gap is encountered in the data, and also at
 the end of the file. Default: \fIpings\fP = 50.
+.TP
+.B \-\-average=db|linear \-Mdb|linear
+Sets how the values of an angle bin are averaged into the table. With
+\fBdb\fP (the default, and the behaviour of earlier versions) the
+values in dB are averaged. With \fBlinear\fP the table value is the
+mean of the linear intensities 10^(value/10), given in dB, which is
+what a mean backscattering strength is; for speckle the dB mean lies
+up to 2.5 dB below it, by an amount that can change with the angle.
+The standard deviation in the table stays that of the dB values.
+Tables made with \fBlinear\fP carry the comment line "## Averaging:
+linear". Values of formats stored as linear amplitudes are averaged as
+they are in either case.
 .TP
 .B \-\-response=file \-Ofile
 Writes the angular response of the data to \fIfile\fP (suggested
