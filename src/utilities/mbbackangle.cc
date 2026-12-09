@@ -1470,7 +1470,8 @@ int main(int argc, char **argv) {
 							                    rad_rx_angle, rad_ss_mean, pixels_ss, ss, ssacrosstrack, ssalongtrack,
 							                    &amp_state_new, &ss_state_new, &namp_reduced, &nss_reduced, &rad_error);
 						}
-						if (bs_pattern_on) {
+						/* as mbprocess: not to pings whose manufacturer calibration differs from the table's */
+						if (bs_pattern_on && mb_pr_bspattern_state_ok(bs_pattern, amp_state)) {
 							int namp_corrected, nss_corrected;
 							mb_pr_bspattern_apply(verbose, bs_pattern, beams_bath, beamflag, bathacrosstrack, amp, rad_sector,
 							                      rad_frequency, rad_pulse_length, rad_rx_angle, pixels_ss, ss, ssacrosstrack,

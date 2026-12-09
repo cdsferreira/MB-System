@@ -651,6 +651,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   struct mb_pr_bspattern_struct *bspattern = nullptr;
   int bspattern_namp_total = 0;
   int bspattern_nss_total = 0;
+  int bspattern_nping_skipped = 0;
+  int bspattern_sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
   double slope;
   double bathy;
   double altitude_use;
@@ -2671,6 +2673,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           bspattern->bslevel_lambert != process->mbp_bslevel_lambert)))
       fprintf(stderr, "\nWarning: beam pattern table <%s> was made with other backscatter level settings (BSLEVEL)\n",
               process->mbp_bspattern_file);
+    bspattern_sonar_calibration = bspattern->sonar_calibration;
     if (verbose >= 1)
       fprintf(stderr, "\n%d beam pattern keys read from %s\n", bspattern->nkeys, process->mbp_bspattern_file);
   }
@@ -5316,14 +5319,17 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         /* subtract the residual beam pattern per transmit sector and beam angle */
         int namp_corrected = 0;
         int nss_corrected = 0;
-        if (bspattern != nullptr) {
+        if (bspattern != nullptr && !mb_pr_bspattern_state_ok(bspattern, amp_state)) {
+          bspattern_nping_skipped++;
+        }
+        else if (bspattern != nullptr) {
           mb_pr_bspattern_apply(verbose, bspattern, nbath, beamflag, bathacrosstrack, amp, rad_sector, rad_frequency,
                                 rad_pulse_length, rad_rx_angle, nss, ss, ssacrosstrack, &namp_corrected,
                                 &nss_corrected, &rad_error);
           if (namp_corrected > 0)
-            amp_state_new |= MB_RADIO_CALIBRATION;
+            amp_state_new |= MB_RADIO_BEAM_PATTERN;
           if (nss_corrected > 0)
-            ss_state_new |= MB_RADIO_CALIBRATION;
+            ss_state_new |= MB_RADIO_BEAM_PATTERN;
           bspattern_namp_total += namp_corrected;
           bspattern_nss_total += nss_corrected;
         }
@@ -5944,6 +5950,12 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       fprintf(stderr, "%d amplitude and %d sidescan values corrected for the beam pattern\n", bspattern_namp_total,
               bspattern_nss_total);
   }
+  if (bspattern_nping_skipped > 0)
+    fprintf(stderr,
+            "\nWarning: beam pattern table not applied to %d pings, which were already corrected with a table or whose\n"
+            "manufacturer calibration (%s in the table's reference data) differs\n",
+            bspattern_nping_skipped,
+            bspattern_sonar_calibration == MB_PR_BSPATTERN_SONARCAL_APPLIED ? "applied" : "not applied");
 
 }
 /*--------------------------------------------------------------------*/

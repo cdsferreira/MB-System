@@ -5004,7 +5004,7 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
 	*nss_reduced = 0;
 	*amp_state_new = amp_state;
 	*ss_state_new = ss_state;
-	const int keep = MB_RADIO_SOURCE_LEVEL | MB_RADIO_RX_SENSITIVITY | MB_RADIO_CALIBRATION;
+	const int keep = MB_RADIO_SOURCE_LEVEL | MB_RADIO_RX_SENSITIVITY | MB_RADIO_CALIBRATION | MB_RADIO_BEAM_PATTERN;
 	const int gain_flat = MB_RADIO_RANGE_LOSS | MB_RADIO_AREA_FLAT;
 	const bool amp_has_gain = (amp_state & gain_flat) == gain_flat && !(amp_state & MB_RADIO_AREA_TRUE);
 	const bool ss_has_gain = (ss_state & gain_flat) == gain_flat && !(ss_state & MB_RADIO_AREA_TRUE);
@@ -5433,6 +5433,7 @@ int mb_pr_bspattern_init(int verbose, struct mb_pr_bspattern_struct *pattern, in
 	pattern->dangle = dangle > 0.0 ? dangle : 1.0;
 	pattern->nbins = (int)(180.0 / pattern->dangle + 0.5) + 1;
 	pattern->min_count = min_count;
+	pattern->sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
 	*error = MB_ERROR_NO_ERROR;
 	return (MB_SUCCESS);
 }
@@ -5511,6 +5512,8 @@ int mb_pr_bspattern_write(int verbose, const char *file, const char *program, st
 	fprintf(fp, "# dangle: %f\n", pattern->dangle);
 	fprintf(fp, "# min_count: %d\n", pattern->min_count);
 	fprintf(fp, "# bslevel: %d %d %d\n", pattern->bslevel_mode, pattern->bslevel_slope, pattern->bslevel_lambert);
+	fprintf(fp, "## Manufacturer calibration in the reference data: 0 none, 1 applied, -1 not known\n");
+	fprintf(fp, "# sonar_calibration: %d\n", pattern->sonar_calibration);
 	fprintf(fp, "## GSAB (Lamarche et al., 2011): A (dB) B (deg) C (dB) D E (dB) F (deg)\n");
 	fprintf(fp, "# gsab: %.4f %.4f %.4f %.4f %.4f %.4f\n", 10.0 * log10(pattern->gsab[0]), pattern->gsab[1],
 	        10.0 * log10(pattern->gsab[2]), pattern->gsab[3], 10.0 * log10(pattern->gsab[4]), pattern->gsab[5]);
@@ -5550,6 +5553,7 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	double dangle = 1.0;
 	int min_count = 0;
 	int bslevel[3] = {0, 0, 0};
+	int sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
 	double gsab[MB_PR_GSAB_NPAR] = {-999.0, 1.0, -999.0, 0.0, -999.0, 1.0}; /* A, C, E in dB */
 	double gsab_rms = 0.0, offset = 0.0;
 	char line[MB_PATH_MAXLINE];
@@ -5568,6 +5572,8 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 			sscanf(line + 12, "%d", &min_count);
 		else if (strncmp(line, "# bslevel:", 10) == 0)
 			sscanf(line + 10, "%d %d %d", &bslevel[0], &bslevel[1], &bslevel[2]);
+		else if (strncmp(line, "# sonar_calibration:", 20) == 0)
+			sscanf(line + 20, "%d", &sonar_calibration);
 		else if (strncmp(line, "# gsab:", 7) == 0)
 			sscanf(line + 7, "%lf %lf %lf %lf %lf %lf", &gsab[0], &gsab[1], &gsab[2], &gsab[3], &gsab[4], &gsab[5]);
 		else if (strncmp(line, "# gsab_rms:", 11) == 0)
@@ -5614,6 +5620,7 @@ int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_s
 	pattern->bslevel_mode = bslevel[0];
 	pattern->bslevel_slope = bslevel[1];
 	pattern->bslevel_lambert = bslevel[2];
+	pattern->sonar_calibration = sonar_calibration;
 	pattern->gsab[0] = pow(10.0, gsab[0] / 10.0);
 	pattern->gsab[1] = gsab[1];
 	pattern->gsab[2] = pow(10.0, gsab[2] / 10.0);
@@ -5677,6 +5684,21 @@ int mb_pr_bspattern_get(int verbose, const struct mb_pr_bspattern_struct *patter
 /* Subtract the beam pattern residuals from the amplitudes of usable beams and
    from sidescan pixels (using the beam nearest across track); beams and pixels
    whose key or angle the table does not cover are left unchanged. */
+/* Whether the table may be applied to a ping with beam amplitude level state
+   amp_state: not when the table was already applied (MB_RADIO_BEAM_PATTERN), and
+   not when the ping's manufacturer calibration (MB_RADIO_CALIBRATION) differs
+   from that of the reference data, since the table then holds the difference
+   between the two calibrations as well. Tables that do not record the
+   reference data's calibration are applied to any ping not yet corrected. */
+int mb_pr_bspattern_state_ok(const struct mb_pr_bspattern_struct *pattern, int amp_state) {
+	if (amp_state & MB_RADIO_BEAM_PATTERN)
+		return (0);
+	if (pattern->sonar_calibration == MB_PR_BSPATTERN_SONARCAL_UNKNOWN || (amp_state & MB_RADIO_UNKNOWN))
+		return (1);
+	const int calibrated = (amp_state & MB_RADIO_CALIBRATION) ? MB_PR_BSPATTERN_SONARCAL_APPLIED : MB_PR_BSPATTERN_SONARCAL_NONE;
+	return (calibrated == pattern->sonar_calibration ? 1 : 0);
+}
+/*--------------------------------------------------------------------*/
 int mb_pr_bspattern_apply(int verbose, const struct mb_pr_bspattern_struct *pattern, int nbeams, const char *beamflag,
                           const double *bathacrosstrack, double *amp, const int *sector, const double *frequency,
                           const double *pulse_length, const double *rx_angle, int npixels, double *ss,

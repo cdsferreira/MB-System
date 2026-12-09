@@ -157,6 +157,8 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
                                         pow(10.0, -16.6 / 10.0), 16.6};
   for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
     p.table.gsab[i] = gsab[i];
+  EXPECT_EQ(MB_PR_BSPATTERN_SONARCAL_UNKNOWN, p.table.sonar_calibration);
+  p.table.sonar_calibration = MB_PR_BSPATTERN_SONARCAL_APPLIED;
   int error;
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_write(0, file.c_str(), "test", &p.table, &error));
   {
@@ -175,6 +177,7 @@ TEST(MbProcessBsPatternTest, AngleKeyAndRoundTrip) {
   ASSERT_EQ(MB_SUCCESS, mb_pr_bspattern_read(0, file.c_str(), &read, &error));
   remove(file.c_str());
   EXPECT_EQ(MB_PR_BSPATTERN_KEY_ANGLE, read.key_mode);
+  EXPECT_EQ(MB_PR_BSPATTERN_SONARCAL_APPLIED, read.sonar_calibration);
   for (int i = 0; i < MB_PR_GSAB_NPAR; i++)
     EXPECT_NEAR(gsab[i], read.gsab[i], 1e-6 * gsab[i]) << "parameter " << i;
   EXPECT_DOUBLE_EQ(2.0, read.dangle);
@@ -215,6 +218,37 @@ TEST(MbProcessBsPatternTest, ApplyBeamsAndPixels) {
   EXPECT_NEAR(-25.0 - (1.0 - mean), ss[0], 1e-9);
   EXPECT_DOUBLE_EQ(MB_SIDESCAN_NULL, ss[1]);
   EXPECT_NEAR(-25.0 - (2.0 - mean), ss[2], 1e-9);
+}
+
+TEST(MbProcessBsPatternTest, StateCheck) {
+  Pattern p(MB_PR_BSPATTERN_KEY_SECTOR, 1.0, 5);
+  const int sonar = MB_RADIO_SOURCE_LEVEL | MB_RADIO_RX_SENSITIVITY | MB_RADIO_RANGE_LOSS;
+
+  // a table that does not record the reference data's calibration (made
+  // before it was recorded) is applied to any ping not yet corrected
+  p.table.sonar_calibration = MB_PR_BSPATTERN_SONARCAL_UNKNOWN;
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar));
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_CALIBRATION));
+  EXPECT_EQ(0, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_BEAM_PATTERN));
+
+  // reference data without the sonar's calibration
+  p.table.sonar_calibration = MB_PR_BSPATTERN_SONARCAL_NONE;
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar));
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_AREA_TRUE));
+  EXPECT_EQ(0, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_CALIBRATION));
+  EXPECT_EQ(0, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_BEAM_PATTERN));
+
+  // reference data with it
+  p.table.sonar_calibration = MB_PR_BSPATTERN_SONARCAL_APPLIED;
+  EXPECT_EQ(0, mb_pr_bspattern_state_ok(&p.table, sonar));
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_CALIBRATION));
+  EXPECT_EQ(0, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_CALIBRATION | MB_RADIO_BEAM_PATTERN));
+
+  // a level state the format does not record cannot be checked
+  EXPECT_EQ(1, mb_pr_bspattern_state_ok(&p.table, sonar | MB_RADIO_UNKNOWN));
+
+  // the new bit lies above the 8 bits of the older states
+  EXPECT_EQ(0, MB_RADIO_BEAM_PATTERN & 0xff);
 }
 
 }  // namespace

@@ -81,7 +81,20 @@ backscatter level reduction and before the grazing angle tables of
 nearest across track; \fBmbbackangle\fP applies it in the same way when it makes
 those tables. Beams whose key or angle the table does not cover are left
 unchanged. The table records the backscatter level settings it was made with,
-and \fBmbprocess\fP warns when a file uses other settings.
+and \fBmbprocess\fP warns when a file uses other settings. Corrected values are
+marked with the level state \fBMB_RADIO_BEAM_PATTERN\fP (see
+\fBmb_extract_radiometry\fP in \fBmbio\fP(3)).
+
+Some sonars apply a calibration of their own to the backscatter (for Kongsberg
+EM systems, a calibration file loaded in the acquisition software, which the
+\fBmbinfo \-\-backscatter\fP report lists as "calibration"). Such a calibration
+changes the levels per sector and mode, so the table depends on whether the
+reference data carry it. \fBmbbackpattern\fP notes the files whose pings carry
+it, stops when the reference data mix pings with and without it (make one table
+from each group), and records the state in the table. \fBmbprocess\fP and
+\fBmbbackangle\fP then leave pings with the other state uncorrected, and
+\fBmbprocess\fP reports how many. Pings already corrected with a table are not
+used as reference data and are not corrected again.
 
 The reference lines should cover homogeneous seafloor with all the sonar modes
 and angles to be corrected. The swath bathymetry gives the incidence angles; a

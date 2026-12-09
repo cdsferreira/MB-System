@@ -1283,6 +1283,9 @@ int mb_pr_fit_gsab(int verbose, int n, const double *angle, const double *level,
 #define MB_PR_BSPATTERN_FIT_MAX 180
 #define MB_PR_BSPATTERN_KEY_SECTOR 0  /* keyed on transmit sector, frequency and pulse length */
 #define MB_PR_BSPATTERN_KEY_ANGLE 1   /* one key: receive angle only */
+#define MB_PR_BSPATTERN_SONARCAL_UNKNOWN -1 /* manufacturer calibration of the reference data not recorded */
+#define MB_PR_BSPATTERN_SONARCAL_NONE 0     /* reference data without manufacturer calibration */
+#define MB_PR_BSPATTERN_SONARCAL_APPLIED 1  /* reference data with manufacturer calibration (MB_RADIO_CALIBRATION) */
 struct mb_pr_bspattern_key_struct {
   int sector;                   /* transmit sector, -1 for the angle-only key */
   double frequency;             /* centre frequency (Hz), rounded to 100 Hz */
@@ -1298,6 +1301,7 @@ struct mb_pr_bspattern_struct {
   int bslevel_mode;             /* backscatter level reduction the table was made with */
   int bslevel_slope;
   int bslevel_lambert;
+  int sonar_calibration;        /* MB_PR_BSPATTERN_SONARCAL_*: manufacturer calibration of the reference data */
   double gsab[MB_PR_GSAB_NPAR]; /* seafloor angular response removed before taking residuals
                                    (A, C, E linear here, in dB in the table file) */
   double gsab_rms;
@@ -1320,6 +1324,7 @@ int mb_pr_bspattern_write(int verbose, const char *file, const char *program, st
 int mb_pr_bspattern_read(int verbose, const char *file, struct mb_pr_bspattern_struct *pattern, int *error);
 int mb_pr_bspattern_get(int verbose, const struct mb_pr_bspattern_struct *pattern, int sector, double frequency,
                         double pulse_length, double rx_angle, double *residual, int *error);
+int mb_pr_bspattern_state_ok(const struct mb_pr_bspattern_struct *pattern, int amp_state);
 int mb_pr_bspattern_apply(int verbose, const struct mb_pr_bspattern_struct *pattern, int nbeams, const char *beamflag,
                           const double *bathacrosstrack, double *amp, const int *sector, const double *frequency,
                           const double *pulse_length, const double *rx_angle, int npixels, double *ss,

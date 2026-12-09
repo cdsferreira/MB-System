@@ -660,7 +660,10 @@ The \fBmbprocess\fP commands found in parameter files are:
         subtracts the residual beam pattern per transmit
         sector and beam angle, made by mbbackpattern,
         after the level reduction and before the
-        grazing angle tables [0]
+        grazing angle tables; pings whose sonar
+        calibration differs from that of the table's
+        reference data, or that were already
+        corrected, are left unchanged [0]
           0: off
           1: on
    BSPATTERNFILE filename

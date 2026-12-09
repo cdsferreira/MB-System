@@ -69,11 +69,16 @@ constexpr double MBBP_FIT_DANGLE = 0.5;
 constexpr int MBBP_FIT_NBINS = 180;
 
 /*--------------------------------------------------------------------*/
+/* pings counted by level state in pass 0 */
+#define MBBP_PINGS_UNCALIBRATED 0 /* without the sonar's own calibration */
+#define MBBP_PINGS_CALIBRATED 1   /* with the sonar's own calibration (MB_RADIO_CALIBRATION) */
+#define MBBP_PINGS_CORRECTED 2    /* already corrected with a beam pattern table: not used */
+
 /* one pass over the input files: pass 0 sums levels against incidence angle,
    pass 1 adds the residuals against the GSAB fit to the pattern table */
 static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int format_in, double *fit_sum,
                               int *fit_count, struct mb_pr_bspattern_struct *pattern, int *bslevel_settings,
-                              long *nbeams_used, int *error) {
+                              long *nbeams_used, long *npings_state, int *error) {
 	int format = format_in;
 	if (format == 0)
 		mb_get_format(verbose, (char *)read_file, nullptr, &format, error);
@@ -184,6 +189,7 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 			int time_i[7];
 			double time_d, navlon, navlat, speed, heading, distance, altitude, sensordepth;
 			char comment[MB_COMMENT_MAXLINE];
+			long npings_file[3] = {0, 0, 0};
 			while (*error <= MB_ERROR_NO_ERROR) {
 				int pings_read;
 				mb_get(verbose, mbio_ptr, &kind, &pings_read, time_i, &time_d, &navlon, &navlat, &speed, &heading, &distance,
@@ -215,6 +221,15 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 					}
 					continue;
 				}
+
+				/* a table is made from data of one calibration state, and never from
+				   data already corrected with a table */
+				const int ping_state = (amp_state & MB_RADIO_BEAM_PATTERN) ? MBBP_PINGS_CORRECTED
+				                       : (amp_state & MB_RADIO_CALIBRATION) ? MBBP_PINGS_CALIBRATED
+				                                                            : MBBP_PINGS_UNCALIBRATED;
+				npings_file[ping_state]++;
+				if (ping_state == MBBP_PINGS_CORRECTED)
+					continue;
 
 				/* seafloor geometry */
 				int ndepths = 0;
@@ -289,6 +304,16 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 			if (verbose > 0 && pass == 0)
 				fprintf(stderr, "processing swath file: %s %d: %d records, %ld beams used\n", swathfile, format, nrecords,
 				        *nbeams_used - nbeams_start);
+			if (pass == 0) {
+				for (int i = 0; i < 3; i++)
+					npings_state[i] += npings_file[i];
+				if (npings_file[MBBP_PINGS_CALIBRATED] > 0)
+					fprintf(stderr, "Note: %s: %ld pings carry the sonar's own backscatter calibration\n", swathfile,
+					        npings_file[MBBP_PINGS_CALIBRATED]);
+				if (npings_file[MBBP_PINGS_CORRECTED] > 0)
+					fprintf(stderr, "Note: %s: %ld pings already corrected with a beam pattern table are not used\n",
+					        swathfile, npings_file[MBBP_PINGS_CORRECTED]);
+			}
 		}
 
 		if (read_datalist)
@@ -384,13 +409,27 @@ int main(int argc, char **argv) {
 	mb_pr_bspattern_init(verbose, &pattern, key_mode, dangle, min_count, &error);
 	int bslevel_settings[4] = {0, 0, 0, 0};
 	long nbeams = 0;
+	long npings_state[3] = {0, 0, 0};
 
 	/* pass 1: seafloor angular response of the reference data */
-	if (mbbackpattern_pass(verbose, 0, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams, &error) !=
-	    MB_SUCCESS) {
+	if (mbbackpattern_pass(verbose, 0, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams,
+	                       npings_state, &error) != MB_SUCCESS) {
 		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 		exit(error != MB_ERROR_NO_ERROR ? error : MB_ERROR_BAD_FORMAT);
 	}
+
+	/* the sonar's own calibration changes the levels per sector: the reference
+	   data must all have it or all lack it */
+	if (npings_state[MBBP_PINGS_CALIBRATED] > 0 && npings_state[MBBP_PINGS_UNCALIBRATED] > 0) {
+		fprintf(stderr,
+		        "\nThe reference data mix %ld pings with and %ld pings without the sonar's own backscatter calibration.\n"
+		        "Make one table from each group (the notes above name the files with calibration).\n",
+		        npings_state[MBBP_PINGS_CALIBRATED], npings_state[MBBP_PINGS_UNCALIBRATED]);
+		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+		exit(MB_ERROR_BAD_PARAMETER);
+	}
+	pattern.sonar_calibration =
+	    npings_state[MBBP_PINGS_CALIBRATED] > 0 ? MB_PR_BSPATTERN_SONARCAL_APPLIED : MB_PR_BSPATTERN_SONARCAL_NONE;
 	double angle[MBBP_FIT_NBINS], level[MBBP_FIT_NBINS], weight[MBBP_FIT_NBINS];
 	int nfit = 0;
 	for (int i = 0; i < MBBP_FIT_NBINS; i++) {
@@ -430,7 +469,8 @@ int main(int argc, char **argv) {
 	}
 
 	/* pass 2: residuals per transmit sector and beam angle */
-	mbbackpattern_pass(verbose, 1, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams, &error);
+	mbbackpattern_pass(verbose, 1, read_file, format, fit_sum, fit_count, &pattern, bslevel_settings, &nbeams,
+	                   npings_state, &error);
 	mb_pr_bspattern_finish(verbose, &pattern, &error);
 	if (mb_pr_bspattern_write(verbose, output_file, program_name, &pattern, &error) != MB_SUCCESS) {
 		fprintf(stderr, "\nUnable to write beam pattern table: %s\n", output_file);
