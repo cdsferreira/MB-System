@@ -54,6 +54,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cinttypes>
 #include <getopt.h>
 #include <map>
 #include <string>
@@ -493,6 +494,40 @@ static const char *mbba_basename(const char *path) {
 		if (*p == '/' || *p == '\\')
 			base = p + 1;
 	return (base);
+}
+
+/*--------------------------------------------------------------------*/
+/* The grid check of a theme correction file: a 64-bit FNV-1a hash of the grid size and of
+   each cell's theme (0 without one) and confidence (in millionths, -1 without one), so that
+   mbprocess can tell whether the grids it reads are the ones the file was written with.
+   mbprocess.cc computes the same value (mbprocess_theme_grid_check): keep the two identical. */
+static uint64_t mbba_grid_check(int n_columns, int n_rows, const float *theme, const float *confidence) {
+	uint64_t hash = 14695981039346656037ULL;
+	auto add = [&hash](int64_t v) {
+		for (int b = 0; b < 8; b++) {
+			hash ^= (uint64_t)((v >> (8 * b)) & 0xff);
+			hash *= 1099511628211ULL;
+		}
+	};
+	add(n_columns);
+	add(n_rows);
+	const size_t ncells = (size_t)n_columns * n_rows;
+	for (size_t k = 0; k < ncells; k++) {
+		const float t = theme[k];
+		const float c = confidence[k];
+		add(std::isfinite(t) && t > -1.0e6f ? (int64_t)lround(t) : 0);
+		add(std::isfinite(c) && c > -1.0e6f ? (int64_t)lround(1.0e6 * c) : -1);
+	}
+	return (hash);
+}
+
+/*--------------------------------------------------------------------*/
+/* Replaces a file by a newly written one (rename() does not replace on Windows). */
+static bool mbba_replace(const char *from, const char *to) {
+#ifdef _WIN32
+	remove(to);
+#endif
+	return (rename(from, to) == 0);
 }
 
 /*--------------------------------------------------------------------*/
@@ -941,6 +976,53 @@ int main(int argc, char **argv) {
 			fprintf(stderr, "Warning: more than %d patches: the themes are not smoothed\n", (int)MBBA_NEAREST_MAX);
 	}
 
+	/* the correction response(s), read and checked against the patches before anything is
+	   written, so that a bad correction response leaves earlier output untouched */
+	std::vector<struct mbba_window> cwindows;
+	const char *kinds[2] = {"beam amplitude", "sidescan"};
+	std::vector<const struct mbba_window *> source[2];
+	int nfound[2] = {0, 0};
+	std::string level;
+	bool level_mixed = false;
+	const int dself = data_kind == 1 ? 0 : 1;
+	if (nthemes > 0 && strlen(correction_file) > 0) {
+		int ncold = 0;
+		for (const std::string &input : correction_inputs)
+			if (!mbba_read(input.c_str(), cwindows, &ncold)) {
+				fprintf(stderr, "\nUnable to read angular response file %s\n", input.c_str());
+				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+				exit(MB_ERROR_OPEN_FAIL);
+			}
+		std::map<std::string, const struct mbba_window *> lookup;
+		for (const struct mbba_window &w : cwindows)
+			lookup[w.file + "\t" + w.label + "\t" + w.data] = &w;
+		for (int d = 0; d < 2; d++) {
+			source[d].resize(patches.size(), nullptr);
+			for (size_t i = 0; i < patches.size(); i++) {
+				const auto it = lookup.find(patches[i].window->file + "\t" + patches[i].window->label + "\t" + kinds[d]);
+				if (it == lookup.end())
+					continue;
+				source[d][i] = it->second;
+				nfound[d]++;
+				if (level.empty())
+					level = it->second->level_state;
+				else if (it->second->level_state != level)
+					level_mixed = true;
+			}
+		}
+		if (nfound[dself] < (int)patches.size()) {
+			for (size_t i = 0; i < patches.size(); i++)
+				if (source[dself][i] == nullptr) {
+					fprintf(stderr, "\nThe correction response lacks window %s of file %s (%s): it must hold the same\n"
+					        "windows as the input (mbbackangle with the same pings, -P)\n",
+					        patches[i].window->label.c_str(), patches[i].window->file.c_str(), data_name);
+					break;
+				}
+			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+			exit(MB_ERROR_BAD_DATA);
+		}
+	}
+
 	/* the patch table */
 	FILE *ofp = fopen(output_file, "w");
 	if (ofp == nullptr) {
@@ -1123,6 +1205,16 @@ int main(int argc, char **argv) {
 		snprintf(correction_theme_grid, sizeof(correction_theme_grid), "%.1000s_theme.grd", correction_file);
 		snprintf(correction_confidence_grid, sizeof(correction_confidence_grid), "%.1000s_conf.grd", correction_file);
 	}
+	/* the correction file and its grids are written under these names and renamed together
+	   at the end, so that a failure leaves an earlier set whole */
+	mb_path correction_tmp = "", correction_theme_grid_tmp = "", correction_confidence_grid_tmp = "";
+	if (strlen(correction_file) > 0) {
+		snprintf(correction_tmp, sizeof(correction_tmp), "%.1000s.tmp", correction_file);
+		snprintf(correction_theme_grid_tmp, sizeof(correction_theme_grid_tmp), "%.1000s_theme.tmp.grd", correction_file);
+		snprintf(correction_confidence_grid_tmp, sizeof(correction_confidence_grid_tmp), "%.1000s_conf.tmp.grd",
+		         correction_file);
+	}
+	uint64_t grid_check = 0;
 	int grid_columns = 0, grid_rows = 0;
 	double grid_cell = 0.0, grid_distance = 0.0;
 	if (nthemes > 0 && (strlen(theme_grid_file) > 0 || strlen(correction_file) > 0)) {
@@ -1265,23 +1357,29 @@ int main(int argc, char **argv) {
 				grid_ok = false;
 			}
 			if (grid_ok && want_confidence &&
-			    mb_write_gmt_grd(verbose, correction_theme_grid, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
+			    mb_write_gmt_grd(verbose, correction_theme_grid_tmp, grid, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax, 1.0,
 			                     (double)nthemes, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Theme",
 			                     "Acoustic themes (nearest ARA patch)", projection, argc, argv, &grid_error) != MB_SUCCESS) {
-				fprintf(stderr, "\nUnable to write the theme grid %s\n", correction_theme_grid);
+				fprintf(stderr, "\nUnable to write the theme grid %s\n", correction_theme_grid_tmp);
 				grid_ok = false;
 			}
 			if (grid_ok && want_confidence &&
-			    mb_write_gmt_grd(verbose, correction_confidence_grid, confidence, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax,
+			    mb_write_gmt_grd(verbose, correction_confidence_grid_tmp, confidence, nodata, n_columns, n_rows, xmin, xmax, ymin, ymax,
 			                     0.0, 1.0, dx, dy, "Longitude (degrees)", "Latitude (degrees)", "Confidence",
 			                     "Theme confidence (share of the nearest ARA patches in the cell's theme)", projection, argc,
 			                     argv, &grid_error) != MB_SUCCESS) {
-				fprintf(stderr, "\nUnable to write the confidence grid %s\n", correction_confidence_grid);
+				fprintf(stderr, "\nUnable to write the confidence grid %s\n", correction_confidence_grid_tmp);
 				grid_ok = false;
 			}
+			if (want_confidence)
+				grid_check = mbba_grid_check(n_columns, n_rows, grid, confidence);
 			mb_freed(verbose, __FILE__, __LINE__, (void **)&grid, &grid_error);
 			if (want_confidence)
 				mb_freed(verbose, __FILE__, __LINE__, (void **)&confidence, &grid_error);
+			if (!grid_ok && want_confidence) {
+				remove(correction_theme_grid_tmp);
+				remove(correction_confidence_grid_tmp);
+			}
 			if (!grid_ok) {
 				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 				exit(MB_ERROR_WRITE_FAIL);
@@ -1299,57 +1397,17 @@ int main(int argc, char **argv) {
 	   amplitude and sidescan, from the windows of the correction response(s) that match
 	   the patches (same file and window label) */
 	if (nthemes > 0 && strlen(correction_file) > 0) {
-		std::vector<struct mbba_window> cwindows;
-		int ncold = 0;
-		for (const std::string &input : correction_inputs)
-			if (!mbba_read(input.c_str(), cwindows, &ncold)) {
-				fprintf(stderr, "\nUnable to read angular response file %s\n", input.c_str());
-				fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-				exit(MB_ERROR_OPEN_FAIL);
-			}
-		std::map<std::string, const struct mbba_window *> lookup;
-		for (const struct mbba_window &w : cwindows)
-			lookup[w.file + "\t" + w.label + "\t" + w.data] = &w;
-		const char *kinds[2] = {"beam amplitude", "sidescan"};
-		std::vector<const struct mbba_window *> source[2];
-		int nfound[2] = {0, 0};
-		std::string level;
-		bool level_mixed = false;
-		for (int d = 0; d < 2; d++) {
-			source[d].resize(patches.size(), nullptr);
-			for (size_t i = 0; i < patches.size(); i++) {
-				const auto it = lookup.find(patches[i].window->file + "\t" + patches[i].window->label + "\t" + kinds[d]);
-				if (it == lookup.end())
-					continue;
-				source[d][i] = it->second;
-				nfound[d]++;
-				if (level.empty())
-					level = it->second->level_state;
-				else if (it->second->level_state != level)
-					level_mixed = true;
-			}
-		}
-		const int dself = data_kind == 1 ? 0 : 1;
-		if (nfound[dself] < (int)patches.size()) {
-			for (size_t i = 0; i < patches.size(); i++)
-				if (source[dself][i] == nullptr) {
-					fprintf(stderr, "\nThe correction response lacks window %s of file %s (%s): it must hold the same\n"
-					        "windows as the input (mbbackangle with the same pings, -P)\n",
-					        patches[i].window->label.c_str(), patches[i].window->file.c_str(), data_name);
-					break;
-				}
-			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-			exit(MB_ERROR_BAD_DATA);
-		}
-		FILE *cfp = fopen(correction_file, "w");
+		FILE *cfp = fopen(correction_tmp, "w");
 		if (cfp == nullptr) {
-			fprintf(stderr, "\nUnable to open output file %s\n", correction_file);
+			fprintf(stderr, "\nUnable to open output file %s\n", correction_tmp);
+			remove(correction_theme_grid_tmp);
+			remove(correction_confidence_grid_tmp);
 			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 			exit(MB_ERROR_OPEN_FAIL);
 		}
 		fprintf(cfp, "## Theme correction file generated by program %s\n", program_name);
 		fprintf(cfp, "## MB-system Version %s\n", MB_VERSION);
-		fprintf(cfp, "## Theme correction file format: 1.0\n");
+		fprintf(cfp, "## Theme correction file format: 1.1\n");
 		fprintf(cfp, "## ARA file:               %s\n", output_file);
 		for (const std::string &input : correction_inputs)
 			fprintf(cfp, "## Correction response:    %s\n", input.c_str());
@@ -1366,6 +1424,7 @@ int main(int argc, char **argv) {
 		fprintf(cfp, "# themes: %d\n", nthemes);
 		fprintf(cfp, "# theme grid: %s\n", mbba_basename(correction_theme_grid));
 		fprintf(cfp, "# confidence grid: %s\n", mbba_basename(correction_confidence_grid));
+		fprintf(cfp, "# grid check: %016" PRIx64 "\n", grid_check);
 		fprintf(cfp, "# blend: %s\n", correction_blend ? "confidence" : "none");
 		fprintf(cfp, "# level_state: %s%s\n", level.empty() ? "unknown" : level.c_str(), level_mixed ? " mixed" : "");
 		int ntables = 0;
@@ -1389,7 +1448,17 @@ int main(int argc, char **argv) {
 				fprintf(cfp, "#\n");
 				ntables++;
 			}
-		fclose(cfp);
+		const bool written = !ferror(cfp);
+		if (fclose(cfp) != 0 || !written || !mbba_replace(correction_theme_grid_tmp, correction_theme_grid) ||
+		    !mbba_replace(correction_confidence_grid_tmp, correction_confidence_grid) ||
+		    !mbba_replace(correction_tmp, correction_file)) {
+			fprintf(stderr, "\nUnable to write the theme correction file %s and its grids\n", correction_file);
+			remove(correction_tmp);
+			remove(correction_theme_grid_tmp);
+			remove(correction_confidence_grid_tmp);
+			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+			exit(MB_ERROR_WRITE_FAIL);
+		}
 		if (nfound[1 - dself] < (int)patches.size())
 			fprintf(stderr, "Warning: %d of %d patches have no %s window in the correction response\n",
 			        (int)patches.size() - nfound[1 - dself], (int)patches.size(), kinds[1 - dself]);

@@ -6,6 +6,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -257,6 +258,60 @@ class MbbackaraTest(unittest.TestCase):
                             stderr=subprocess.STDOUT)
     with open(btc) as f:
       self.assertIn('# blend: none', f.read())
+
+  def testCorrectionRerunFailureKeepsEarlierSet(self):
+    # A correction response that cannot be read is found before anything is written: a failed
+    # rerun under the same names leaves the earlier output whole, without temporary files.
+    bar = self.write('nine.bar', self.nine())
+    own = self.write('own.bar', self.nine(offset_add=10.0, state='0x147'))
+    out = os.path.join(self.tmp.name, 'nine.ara')
+    btc = os.path.join(self.tmp.name, 'nine.btc')
+    subprocess.check_output([self.cmd, '-I', bar, '-O', out, '-K2', '-S2', '--correction=' + btc,
+                             '--correction-response=' + own], stderr=subprocess.STDOUT)
+    with open(btc) as f:
+      text = f.read()
+    self.assertIn('## Theme correction file format: 1.1', text)
+    self.assertRegex(text, r'# grid check: [0-9a-f]{16}\n')
+    names = [out, btc, btc + '_theme.grd', btc + '_conf.grd']
+    def contents():
+      result = []
+      for name in names:
+        with open(name, 'rb') as f:
+          result.append(f.read())
+      return result
+    before = contents()
+    result = subprocess.run([self.cmd, '-I', bar, '-O', out, '-K2', '-S0', '--correction=' + btc,
+                             '--correction-response=' + os.path.join(self.tmp.name, 'missing.bar')],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    self.assertNotEqual(0, result.returncode)
+    self.assertIn(b'Unable to read angular response file', result.stdout)
+    self.assertEqual(before, contents())
+    self.assertEqual([], [f for f in os.listdir(self.tmp.name) if '.tmp' in f])
+
+  def testCorrectionGridCheck(self):
+    # mbprocess refuses the grids of another mbbackara run under the correction file's names.
+    bar = self.write('nine.bar', self.nine())
+    own = self.write('own.bar', self.nine(offset_add=10.0, state='0x147'))
+    sets = []
+    for name, smooth in (('a', '-S2'), ('b', '-S0')):
+      btc = os.path.join(self.tmp.name, name + '.btc')
+      subprocess.check_output([self.cmd, '-I', bar, '-O', os.path.join(self.tmp.name, name + '.ara'), '-K2', smooth,
+                               '--correction=' + btc, '--correction-response=' + own], stderr=subprocess.STDOUT)
+      sets.append(btc)
+    for suffix in ('_theme.grd', '_conf.grd'):
+      shutil.copy(sets[1] + suffix, sets[0] + suffix)
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       'testdata/mb58/0008_20111219_210356_METEOR_EM122.snipped.all')
+    swath = os.path.join(self.tmp.name, os.path.basename(src))
+    shutil.copy(src, swath)
+    bindir = os.path.dirname(os.path.abspath(self.cmd))
+    subprocess.check_output([os.path.join(bindir, 'mbset'), '-I' + swath, '-F58', '-PAMPCORRFILE:table.aga',
+                             '-PAMPCORRTHEMEFILE:' + sets[0]], stderr=subprocess.STDOUT, cwd=self.tmp.name)
+    result = subprocess.run([os.path.join(bindir, 'mbprocess'), '-I' + swath, '-F58'], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, cwd=self.tmp.name)
+    self.assertNotEqual(0, result.returncode)
+    self.assertIn(b'are not the ones theme correction file', result.stdout)
+    self.assertFalse(os.path.exists(swath + '.lck'))
 
   def testCorrectionResponseMismatch(self):
     bar = self.write('nine.bar', self.nine())

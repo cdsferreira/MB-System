@@ -552,8 +552,9 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
         acoustic theme with the AMPCORRFILE table by
         the cell's confidence w (0 to 1); elsewhere,
         and where w is 0, the correction is that of
-        the AMPCORRFILE table alone; written only when
-        set [not set]
+        the AMPCORRFILE table alone; grids that do
+        not match the file's grid check are refused;
+        written only when set [not set]
    AMPCORRSLOPE mode
         sets amplitude correction slope mode [0]
           0: local slope ignored in calculating correction
@@ -595,8 +596,9 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
         acoustic theme with the SSCORRFILE table by
         the cell's confidence w (0 to 1); elsewhere,
         and where w is 0, the correction is that of
-        the SSCORRFILE table alone; written only when
-        set [not set]
+        the SSCORRFILE table alone; grids that do
+        not match the file's grid check are refused;
+        written only when set [not set]
    SSCORRSLOPE mode
         sets sidescan correction slope mode [0]
           0: local slope ignored in calculating correction

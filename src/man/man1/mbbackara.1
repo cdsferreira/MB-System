@@ -296,15 +296,25 @@ theme number (before it). Means and intercepts are in dB,
 slopes in dB per degree, angles in degrees.
 
 .SH THEME CORRECTION FILE
-A text file. Lines beginning with "##" are comments. Then "# themes:",
-"# theme grid:" and "# confidence grid:" (paths relative to the correction
-file), "# blend:" and "# level_state:" (of the correction response). Then one
+A text file (format 1.1). Lines beginning with "##" are comments. Then
+"# themes:", "# theme grid:" and "# confidence grid:" (paths relative to the
+correction file), "# grid check:", "# blend:" and "# level_state:" (of the
+correction response). The grid check is a 64-bit hash of both grids' size and
+cell values; \fBmbprocess\fP refuses grids that do not match it, so a theme
+correction file is never used with grids of another run. Then one
 table per theme and data kind: "# theme:", "# data:" (beam amplitude or
 sidescan), "# patches:" (port and starboard), "# nangles:", and that many
 lines of angle (degrees from the vertical, negative to port), mean (dB),
 standard deviation (dB) and count, ending with a line "#". Angles without
 values are left out; \fBmbprocess\fP interpolates between the listed angles
 as it does for the tables of \fBmbbackangle\fP.
+
+The correction responses are read and checked before anything is written,
+so a missing or unmatched correction response leaves all earlier output
+unchanged. The correction file and its two grids are written under temporary
+names (with ".tmp") and renamed together at the end; if writing fails, an
+earlier set of the three stays whole. Files of format 1.0 (without the grid
+check) are still read by \fBmbprocess\fP, with a warning.
 
 .SH EXAMPLES
 Suppose the files of a survey are listed in datalist.mb\-1, with parameter

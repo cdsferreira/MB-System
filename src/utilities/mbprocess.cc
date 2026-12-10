@@ -46,6 +46,7 @@
  */
 
 #include <algorithm>
+#include <cinttypes>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -496,6 +497,29 @@ int mbprocess_save_edit(int verbose, FILE *esffp, double time_d, int beam, int a
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* The grid check of a theme correction file (format 1.1): a 64-bit FNV-1a hash of the grid
+   size and of each cell's theme (0 without one) and confidence (in millionths, -1 without
+   one). mbbackara.cc writes the same value (mbba_grid_check): keep the two identical. */
+uint64_t mbprocess_theme_grid_check(int n_columns, int n_rows, const float *theme, const float *confidence) {
+  uint64_t hash = 14695981039346656037ULL;
+  auto add = [&hash](int64_t v) {
+    for (int b = 0; b < 8; b++) {
+      hash ^= (uint64_t)((v >> (8 * b)) & 0xff);
+      hash *= 1099511628211ULL;
+    }
+  };
+  add(n_columns);
+  add(n_rows);
+  const size_t ncells = (size_t)n_columns * n_rows;
+  for (size_t k = 0; k < ncells; k++) {
+    const float t = theme[k];
+    const float c = confidence[k];
+    add(std::isfinite(t) && t > -1.0e6f ? (int64_t)lround(t) : 0);
+    add(std::isfinite(c) && c > -1.0e6f ? (int64_t)lround(1.0e6 * c) : -1);
+  }
+  return (hash);
+}
+/*--------------------------------------------------------------------*/
 /* Reads the tables of one data kind ("beam amplitude" or "sidescan") and the two grids
    of a theme correction file written by mbbackara --correction. */
 int mbprocess_read_theme(int verbose, const char *file, const char *data, struct mbprocess_theme_struct *theme,
@@ -512,11 +536,14 @@ int mbprocess_read_theme(int verbose, const char *file, const char *data, struct
   mb_path theme_grid = "";
   mb_path confidence_grid = "";
   bool format_seen = false;
+  double format_version = 0.0;
+  bool check_seen = false;
+  uint64_t grid_check = 0;
   int itheme = 0;
   bool in_table = false;
   while (fgets(line, sizeof(line), fp) != nullptr) {
     if (strncmp(line, "## Theme correction file format:", 32) == 0)
-      format_seen = true;
+      format_seen = sscanf(line + 32, "%lf", &format_version) == 1;
     else if (strncmp(line, "##", 2) == 0)
       continue;
     else if (strncmp(line, "# themes:", 9) == 0) {
@@ -531,6 +558,11 @@ int mbprocess_read_theme(int verbose, const char *file, const char *data, struct
       sscanf(line + 13, "%1023s", theme_grid);
     else if (strncmp(line, "# confidence grid:", 18) == 0)
       sscanf(line + 18, "%1023s", confidence_grid);
+    else if (strncmp(line, "# grid check:", 13) == 0) {
+      char *end = nullptr;
+      grid_check = strtoull(line + 13, &end, 16);
+      check_seen = end != line + 13;
+    }
     else if (strncmp(line, "# theme:", 8) == 0) {
       if (sscanf(line + 8, "%d", &itheme) != 1)
         itheme = 0;
@@ -560,8 +592,9 @@ int mbprocess_read_theme(int verbose, const char *file, const char *data, struct
   for (int t = 0; t < theme->nthemes; t++)
     if (!theme->value[t].empty())
       ntables++;
-  if (!format_seen || theme->nthemes == 0 || strlen(theme_grid) == 0 || strlen(confidence_grid) == 0) {
-    fprintf(stderr, "\nTheme correction file <%s> lacks its format line, theme count or grid names\n", file);
+  if (!format_seen || theme->nthemes == 0 || strlen(theme_grid) == 0 || strlen(confidence_grid) == 0 ||
+      (format_version >= 1.1 && !check_seen)) {
+    fprintf(stderr, "\nTheme correction file <%s> lacks its format line, theme count, grid names or grid check\n", file);
     *error = MB_ERROR_BAD_FORMAT;
     return (MB_FAILURE);
   }
@@ -608,6 +641,21 @@ int mbprocess_read_theme(int verbose, const char *file, const char *data, struct
     *error = MB_ERROR_BAD_DATA;
     return (MB_FAILURE);
   }
+  /* the grids must be the ones the file was written with (format 1.1 on) */
+  if (check_seen) {
+    const uint64_t check = mbprocess_theme_grid_check(n_columns[0], n_rows[0], grid[0], grid[1]);
+    if (check != grid_check) {
+      fprintf(stderr, "\nThe grids <%s> and <%s> are not the ones theme correction file <%s> was written with\n"
+              "(grid check %016" PRIx64 ", file %016" PRIx64 "): run mbbackara --correction again\n",
+              path[0], path[1], file, check, grid_check);
+      mb_freed(verbose, __FILE__, __LINE__, (void **)&grid[0], error);
+      mb_freed(verbose, __FILE__, __LINE__, (void **)&grid[1], error);
+      *error = MB_ERROR_BAD_DATA;
+      return (MB_FAILURE);
+    }
+  }
+  else
+    fprintf(stderr, "\nWarning: theme correction file <%s> (format %.1f) has no grid check\n", file, format_version);
   theme->n_columns = n_columns[0];
   theme->n_rows = n_rows[0];
   theme->xmin = xmin[0];
