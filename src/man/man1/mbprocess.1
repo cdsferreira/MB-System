@@ -692,7 +692,11 @@ The \fBmbprocess\fP commands found in parameter files are:
         removes the sonar's Lambert's law flattening from
         values carrying its angle model [0]; with the
         sonar's BSN, BSO and crossover angle (Kongsberg)
-        its normal incidence correction is removed too
+        its normal incidence correction is removed too.
+        Kongsberg kmall pings with lambertsLawApplied
+        record the model in their gain (TVG_dB), whose
+        removal takes it out; with 0 it is put back, so
+        both kinds of ping keep the flattening
           0: off, for imagery: angle tables then flatten
              what is left, while restoring the specular
              peak would leave part of it at nadir

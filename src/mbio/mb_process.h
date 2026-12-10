@@ -445,7 +445,8 @@
  *   BSLEVELLAMBERT boolean         # sets removal of the sonar's Lambert's law flattening from
  *                                  # values carrying the sonar's angle model, by adding
  *                                  # 20 log10(RI / R) (RI vertical range at nadir, R slant range) [0]
- *                                  #   0: off (Kongsberg kmall: TVG_dB taken to contain it); for
+ *                                  #   0: off (kmall pings with lambertsLawApplied hold it in
+ *                                  #      TVG_dB: it is put back after the gain is removed); for
  *                                  #      imagery, where angle tables flatten what is left
  *                                  #   1: on, for backscattering strength and the angular response
  *
