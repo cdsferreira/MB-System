@@ -981,6 +981,13 @@ int main(int argc, char **argv) {
 	double *rad_tvg = nullptr;
 	double *rad_ss_mean = nullptr;
 	double *rad_rx_angle = nullptr;
+	double *rad_absorption_use = nullptr;
+	/* CTD cast for the absorption of the level reduction (BSLEVELABSORPTION), kept while
+	   the files name the same cast */
+	struct mb_pr_ctd_struct bs_ctd;
+	memset(&bs_ctd, 0, sizeof(struct mb_pr_ctd_struct));
+	mb_path bs_ctd_file = "";
+	bool bs_ctd_on = false;
 
 	/* slope calculation variables */
 	int nsmooth = 5;
@@ -1643,7 +1650,7 @@ int main(int argc, char **argv) {
 				bs_error = MB_ERROR_NO_ERROR;
 				mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(int), (void **)&rad_sector, &bs_error);
 				double **rad_arrays[] = {&rad_frequency, &rad_pulse_length, &rad_absorption, &rad_source_level,
-				                         &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle};
+				                         &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_absorption_use};
 				for (double **rad_array : rad_arrays)
 					if (bs_error == MB_ERROR_NO_ERROR)
 						mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)rad_array, &bs_error);
@@ -1675,6 +1682,18 @@ int main(int argc, char **argv) {
 					}
 					snprintf(bs_pattern_file, sizeof(bs_pattern_file), "%s", bs_process.mbp_bspattern_file);
 				}
+				bs_ctd_on = bs_level_on && bs_process.mbp_bslevel_absorption == MBP_BSLEVEL_ON;
+				if (bs_ctd_on && (bs_ctd_file[0] == '\0' || strcmp(bs_process.mbp_bslevel_absorptionfile, bs_ctd_file) != 0)) {
+					mb_pr_ctd_free(verbose, &bs_ctd, &bs_error);
+					bs_ctd_file[0] = '\0';
+					if (mb_pr_ctd_read(verbose, bs_process.mbp_bslevel_absorptionfile, &bs_ctd, &bs_error) != MB_SUCCESS) {
+						fprintf(stderr, "\nUnable to read the CTD cast <%s> (BSLEVELABSORPTIONFILE)\n",
+						        bs_process.mbp_bslevel_absorptionfile);
+						fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+						exit(bs_error != MB_ERROR_NO_ERROR ? bs_error : MB_ERROR_BAD_FORMAT);
+					}
+					snprintf(bs_ctd_file, sizeof(bs_ctd_file), "%s", bs_process.mbp_bslevel_absorptionfile);
+				}
 				if ((bs_process.mbp_bslevel_slope == MBP_AMPCORR_USETOPO || bs_process.mbp_bslevel_slope == MBP_AMPCORR_USETOPOSLOPE) &&
 				    strlen(bs_process.mbp_ampsscorr_topofile) > 0 && strcmp(bs_process.mbp_ampsscorr_topofile, bs_grid.file) != 0) {
 					if (mbbackangle_read_bs_grid(verbose, bs_process.mbp_ampsscorr_topofile, lonflip, &bs_grid, &bs_error) != MB_SUCCESS) {
@@ -1687,6 +1706,8 @@ int main(int argc, char **argv) {
 					fprintf(stderr, "  backscatter level reduction on (BSLEVELSLOPE %d)\n", bs_process.mbp_bslevel_slope);
 				if (verbose > 0 && bs_pattern_on)
 					fprintf(stderr, "  beam pattern calibration on (%s)\n", bs_pattern_file);
+				if (verbose > 0 && bs_ctd_on)
+					fprintf(stderr, "  absorption from the CTD cast %s\n", bs_ctd_file);
 			}
 
 			/* the backscatter level reduction computes its angles with BSLEVELSLOPE;
@@ -1891,11 +1912,17 @@ int main(int argc, char **argv) {
 									beamwidth_along = data_ltrack;
 							}
 							int amp_state_new, ss_state_new, namp_reduced, nss_reduced;
+							if (bs_ctd_on) {
+								int nreplaced = 0;
+								mb_pr_ctd_absorption_beams(verbose, &bs_ctd, sensordepth, beams_bath, bath, rad_frequency,
+								                           rad_absorption, rad_absorption_use, &nreplaced, &rad_error);
+							}
 							mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
 							                    soundspeed > 0.0 ? soundspeed : 1500.0,
 							                    bs_process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
 							                    range_normal, amp_state, ss_state, beams_bath, beamflag,
-							                    bathacrosstrack, bathalongtrack, amp, rad_tvg, rad_absorption, rad_pulse_length,
+							                    bathacrosstrack, bathalongtrack, amp, rad_tvg, rad_absorption,
+							                    bs_ctd_on ? rad_absorption_use : nullptr, rad_pulse_length,
 							                    rad_rx_angle, rad_ss_mean, pixels_ss, ss, ssacrosstrack, ssalongtrack,
 							                    &amp_state_new, &ss_state_new, &namp_reduced, &nss_reduced, &rad_error);
 							ping_amp_state = amp_state_new;
@@ -2544,6 +2571,7 @@ int main(int argc, char **argv) {
 		mb_pr_bspattern_free(verbose, bs_pattern, &error);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_pattern, &error);
 	}
+	mb_pr_ctd_free(verbose, &bs_ctd, &error);
 
 	// status = MB_SUCCESS;
 

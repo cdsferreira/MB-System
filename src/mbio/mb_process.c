@@ -307,6 +307,8 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	process->mbp_bslevel_beamwidth_along = 0.0;
 	process->mbp_bslevel_beamwidth_across = 0.0;
 	process->mbp_bslevel_lambert = MBP_BSLEVEL_OFF;
+	process->mbp_bslevel_absorption = MBP_BSLEVEL_OFF;
+	process->mbp_bslevel_absorptionfile[0] = '\0';
 
 	/* backscatter beam pattern calibration */
 	process->mbp_bspattern_mode = MBP_BSPATTERN_OFF;
@@ -812,6 +814,13 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				else if (strncmp(buffer, "BSLEVELLAMBERT", 14) == 0) {
 					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_lambert);
 				}
+				/* BSLEVELABSORPTIONFILE before BSLEVELABSORPTION, which is its prefix */
+				else if (strncmp(buffer, "BSLEVELABSORPTIONFILE", 21) == 0) {
+					sscanf(buffer, "%s %1023s", dummy, process->mbp_bslevel_absorptionfile);
+				}
+				else if (strncmp(buffer, "BSLEVELABSORPTION", 17) == 0) {
+					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_absorption);
+				}
 				else if (strncmp(buffer, "BSPATTERNMODE", 13) == 0) {
 					sscanf(buffer, "%s %d", dummy, &process->mbp_bspattern_mode);
 				}
@@ -1113,6 +1122,12 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 			strcpy(dummy, &(lastslash[1]));
 			strcpy(process->mbp_bspattern_file, dummy);
 		}
+
+		/* reset CTD cast file */
+		if ((lastslash = strrchr(process->mbp_bslevel_absorptionfile, '/')) != NULL && strlen(lastslash) > 1) {
+			strcpy(dummy, &(lastslash[1]));
+			strcpy(process->mbp_bslevel_absorptionfile, dummy);
+		}
 	}
 
 	/* Now make filenames global if local */
@@ -1239,6 +1254,15 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 		strcat(process->mbp_bspattern_file, dummy);
 	}
 
+	/* reset CTD cast file */
+	if (len > 1 && strlen(process->mbp_bslevel_absorptionfile) > 1 && process->mbp_bslevel_absorptionfile[0] != '/' &&
+	    process->mbp_bslevel_absorptionfile[1] != ':') {
+		strcpy(dummy, process->mbp_bslevel_absorptionfile);
+		strncpy(process->mbp_bslevel_absorptionfile, process->mbp_ifile, len);
+		process->mbp_bslevel_absorptionfile[len] = '\0';
+		strcat(process->mbp_bslevel_absorptionfile, dummy);
+	}
+
 	/* make sure all global paths are as short as possible */
 	mb_get_shortest_path(verbose, process->mbp_navadjfile, error);
 	mb_get_shortest_path(verbose, process->mbp_navfile, error);
@@ -1254,6 +1278,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 	mb_get_shortest_path(verbose, process->mbp_ampcorr_themefile, error);
 	mb_get_shortest_path(verbose, process->mbp_sscorr_themefile, error);
 	mb_get_shortest_path(verbose, process->mbp_bspattern_file, error);
+	mb_get_shortest_path(verbose, process->mbp_bslevel_absorptionfile, error);
 
 	/* update bathymetry recalculation mode */
 	mb_pr_bathmode(verbose, process, error);
@@ -1367,6 +1392,8 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 		fprintf(stderr, "dbg2       mbp_bslevel_beamwidth:  %f/%f\n", process->mbp_bslevel_beamwidth_along,
 		        process->mbp_bslevel_beamwidth_across);
 		fprintf(stderr, "dbg2       mbp_bslevel_lambert:    %d\n", process->mbp_bslevel_lambert);
+		fprintf(stderr, "dbg2       mbp_bslevel_absorption: %d\n", process->mbp_bslevel_absorption);
+		fprintf(stderr, "dbg2       mbp_bslevel_absfile:    %s\n", process->mbp_bslevel_absorptionfile);
 		fprintf(stderr, "dbg2       mbp_bspattern_mode:     %d\n", process->mbp_bspattern_mode);
 		fprintf(stderr, "dbg2       mbp_bspattern_file:     %s\n", process->mbp_bspattern_file);
 		fprintf(stderr, "dbg2       mbp_ampsscorr_topofile: %s\n", process->mbp_ampsscorr_topofile);
@@ -1515,6 +1542,8 @@ int mb_pr_writepar(int verbose, char *file, struct mb_process_struct *process, i
 		fprintf(stderr, "dbg2       mbp_bslevel_beamwidth:  %f/%f\n", process->mbp_bslevel_beamwidth_along,
 		        process->mbp_bslevel_beamwidth_across);
 		fprintf(stderr, "dbg2       mbp_bslevel_lambert:    %d\n", process->mbp_bslevel_lambert);
+		fprintf(stderr, "dbg2       mbp_bslevel_absorption: %d\n", process->mbp_bslevel_absorption);
+		fprintf(stderr, "dbg2       mbp_bslevel_absfile:    %s\n", process->mbp_bslevel_absorptionfile);
 		fprintf(stderr, "dbg2       mbp_bspattern_mode:     %d\n", process->mbp_bspattern_mode);
 		fprintf(stderr, "dbg2       mbp_bspattern_file:     %s\n", process->mbp_bspattern_file);
 		fprintf(stderr, "dbg2       mbp_ampsscorr_topofile: %s\n", process->mbp_ampsscorr_topofile);
@@ -1801,6 +1830,13 @@ int mb_pr_writepar(int verbose, char *file, struct mb_process_struct *process, i
 			fprintf(fp, "BSLEVELBEAMWIDTH %f/%f\n", process->mbp_bslevel_beamwidth_along,
 			        process->mbp_bslevel_beamwidth_across);
 			fprintf(fp, "BSLEVELLAMBERT %d\n", process->mbp_bslevel_lambert);
+			if (process->mbp_bslevel_absorption != MBP_BSLEVEL_OFF ||
+			    strlen(process->mbp_bslevel_absorptionfile) > 0) {
+				fprintf(fp, "BSLEVELABSORPTION %d\n", process->mbp_bslevel_absorption);
+				strcpy(relative_path, process->mbp_bslevel_absorptionfile);
+				status = mb_get_relative_path(verbose, relative_path, pwd, error);
+				fprintf(fp, "BSLEVELABSORPTIONFILE %s\n", relative_path);
+			}
 		}
 
 		/* backscatter beam pattern calibration - written only when used or set */
@@ -2000,6 +2036,9 @@ int mb_pr_compare(int verbose, struct mb_process_struct *process1,
 	if (process1->mbp_bslevel_beamwidth_along != process2->mbp_bslevel_beamwidth_along) (*num_difference)++;
 	if (process1->mbp_bslevel_beamwidth_across != process2->mbp_bslevel_beamwidth_across) (*num_difference)++;
 	if (process1->mbp_bslevel_lambert != process2->mbp_bslevel_lambert) (*num_difference)++;
+	if (process1->mbp_bslevel_absorption != process2->mbp_bslevel_absorption) (*num_difference)++;
+	if (strncmp(process1->mbp_bslevel_absorptionfile, process2->mbp_bslevel_absorptionfile, MBP_FILENAMESIZE) != 0)
+		(*num_difference)++;
 	if (process1->mbp_bspattern_mode != process2->mbp_bspattern_mode) (*num_difference)++;
 	if (strncmp(process1->mbp_bspattern_file, process2->mbp_bspattern_file, MBP_FILENAMESIZE) != 0) (*num_difference)++;
 	if (process1->mbp_ssrecalc_mode != process2->mbp_ssrecalc_mode) (*num_difference)++;
@@ -5058,10 +5097,13 @@ struct mb_pr_angle_model {
    gain is Kongsberg's flat seafloor law 40 log R + 2 alpha R - 10 log A_flat, with
    A_flat for the angle acos(range_flat / R) from the vertical, as the sonar
    assumes; with the same range and absorption as the reduction this changes the
-   value by 10 log(A_flat / A_true). */
+   value by 10 log(A_flat / A_true). The sonar's gain holds the absorption it
+   logged (absorption); the range loss applied instead uses absorption_use when it
+   is finite (an absorption from a CTD cast), else the logged one. */
 static bool mb_pr_bs_level_one(int verbose, const struct mb_pr_bs_geometry_struct *geometry, double beamwidth_along,
                                double beamwidth_across, double soundspeed, double tvg, double range_flat,
-                               double absorption, double pulse_length, double rx_angle, double acrosstrack,
+                               double absorption, double absorption_use, double pulse_length, double rx_angle,
+                               double acrosstrack,
                                double alongtrack, const struct mb_pr_angle_model *model, double *value) {
 	if (!isfinite(*value) || !(isfinite(tvg) || range_flat > 0.0))
 		return false;
@@ -5088,8 +5130,9 @@ static bool mb_pr_bs_level_one(int verbose, const struct mb_pr_bs_geometry_struc
 		tvg = 40.0 * log10(range) + (isfinite(absorption) ? 2.0 * absorption * range / 1000.0 : 0.0) -
 		      10.0 * log10(area_flat);
 	}
-	*value = *value - tvg + 40.0 * log10(range) + (isfinite(absorption) ? 2.0 * absorption * range / 1000.0 : 0.0) -
-	         10.0 * log10(area);
+	const double absorption_loss = isfinite(absorption_use) ? absorption_use : absorption;
+	*value = *value - tvg + 40.0 * log10(range) +
+	         (isfinite(absorption_loss) ? 2.0 * absorption_loss * range / 1000.0 : 0.0) - 10.0 * log10(area);
 	/* the sonar's Lambert's law flattening, 20 log10(RI / R) with RI the vertical range at nadir */
 	if (model->range_nadir > 0.0)
 		*value += model->sign * 20.0 * log10(MIN(model->range_nadir / range, 1.0));
@@ -5125,6 +5168,9 @@ static bool mb_pr_bs_level_one(int verbose, const struct mb_pr_bs_geometry_struc
    lambertsLawApplied 0) are taken from the mean of the beam's sidescan samples
    (ss_mean) instead, which carry the gain. Sidescan pixels take tvg,
    absorption, pulse length and receive angle from the beam nearest across track.
+   absorption_use (NULL: none) gives per beam the absorption (dB/km) for the range
+   loss in place of the logged one, where it is finite (mb_pr_ctd_absorption_beams());
+   the logged absorption still rebuilds a gain the format does not record.
    When remove_lambert is set, values whose state has MB_RADIO_ANGLE_MODEL also
    lose the sonar's Lambert's law flattening: 20 log10(RI / R) is added, RI being
    the vertical range at nadir as the sonar uses it (Kongsberg EM technical note).
@@ -5154,10 +5200,10 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
                         double beamwidth_across, double soundspeed, bool remove_lambert, double bs_normal, double bs_oblique,
                         double crossover_angle, double range_normal, int amp_state, int ss_state, int nbeams,
                         const char *beamflag, const double *bathacrosstrack, const double *bathalongtrack, double *amp,
-                        const double *tvg, const double *absorption, const double *pulse_length, const double *rx_angle,
-                        const double *ss_mean, int npixels, double *ss, const double *ssacrosstrack,
-                        const double *ssalongtrack, int *amp_state_new, int *ss_state_new, int *namp_reduced,
-                        int *nss_reduced, int *error) {
+                        const double *tvg, const double *absorption, const double *absorption_use,
+                        const double *pulse_length, const double *rx_angle, const double *ss_mean, int npixels,
+                        double *ss, const double *ssacrosstrack, const double *ssalongtrack, int *amp_state_new,
+                        int *ss_state_new, int *namp_reduced, int *nss_reduced, int *error) {
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
 		fprintf(stderr, "dbg2  Input arguments:\n");
@@ -5242,7 +5288,8 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
 				continue;
 			double value = amp_has_gain ? amp[i] : ss_mean[i];
 			if (mb_pr_bs_level_one(verbose, geometry, beamwidth_along, beamwidth_across, soundspeed, tvg[i], range_flat,
-			                       absorption[i], pulse_length[i], rx_angle[i], bathacrosstrack[i], bathalongtrack[i],
+			                       absorption[i], absorption_use != NULL ? absorption_use[i] : NAN, pulse_length[i],
+			                       rx_angle[i], bathacrosstrack[i], bathalongtrack[i],
 			                       gain_has_model && isfinite(tvg[i]) ? gain_model : amp_model, &value)) {
 				amp[i] = value;
 				(*namp_reduced)++;
@@ -5272,7 +5319,9 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
 				continue;
 			double value = ss[j];
 			if (mb_pr_bs_level_one(verbose, geometry, beamwidth_along, beamwidth_across, soundspeed, tvg[inearest],
-			                       range_flat, absorption[inearest], pulse_length[inearest], rx_angle[inearest],
+			                       range_flat, absorption[inearest],
+			                       absorption_use != NULL ? absorption_use[inearest] : NAN, pulse_length[inearest],
+			                       rx_angle[inearest],
 			                       ssacrosstrack[j], ssalongtrack[j],
 			                       gain_has_model && isfinite(tvg[inearest]) ? gain_model : ss_model, &value)) {
 				ss[j] = value;
@@ -6379,5 +6428,203 @@ int mb_pr_unlockswathfile(int verbose, const char *file, int purpose, const char
 	}
 
 	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* Read a CTD cast for the absorption of the backscatter level reduction
+   (BSLEVELABSORPTIONFILE): lines of depth (m, positive down), temperature (deg C)
+   and salinity (psu), in any depth order; lines starting with '#' and blank lines
+   are skipped. The samples are sorted by depth. */
+int mb_pr_ctd_read(int verbose, const char *file, struct mb_pr_ctd_struct *ctd, int *error) {
+	if (verbose >= 2)
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called: file:%s\n", __func__, file);
+	memset(ctd, 0, sizeof(struct mb_pr_ctd_struct));
+	FILE *fp = fopen(file, "r");
+	if (fp == NULL) {
+		*error = MB_ERROR_OPEN_FAIL;
+		return (MB_FAILURE);
+	}
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+	int nalloc = 0;
+	char line[MB_PATH_MAXLINE];
+	while (status == MB_SUCCESS && fgets(line, sizeof(line), fp) != NULL) {
+		const char *start = line + strspn(line, " \t");
+		if (start[0] == '#' || start[0] == '\n' || start[0] == '\r' || start[0] == '\0')
+			continue;
+		double depth, temperature, salinity;
+		if (sscanf(start, "%lf %lf %lf", &depth, &temperature, &salinity) != 3 || !isfinite(depth) ||
+		    !isfinite(temperature) || !isfinite(salinity) || depth < -10.0 || depth > MB_PR_CTD_DEPTH_MAX ||
+		    temperature < -5.0 || temperature > 40.0 || salinity < 0.0 || salinity > 50.0) {
+			status = MB_FAILURE;
+			*error = MB_ERROR_BAD_FORMAT;
+			break;
+		}
+		if (ctd->nsamples >= nalloc) {
+			nalloc += 1024;
+			if (mb_reallocd(verbose, __FILE__, __LINE__, nalloc * sizeof(double), (void **)&ctd->depth, error) != MB_SUCCESS ||
+			    mb_reallocd(verbose, __FILE__, __LINE__, nalloc * sizeof(double), (void **)&ctd->temperature, error) !=
+			        MB_SUCCESS ||
+			    mb_reallocd(verbose, __FILE__, __LINE__, nalloc * sizeof(double), (void **)&ctd->salinity, error) !=
+			        MB_SUCCESS) {
+				status = MB_FAILURE;
+				break;
+			}
+		}
+		/* insert in depth order */
+		int k = ctd->nsamples;
+		while (k > 0 && ctd->depth[k - 1] > depth) {
+			ctd->depth[k] = ctd->depth[k - 1];
+			ctd->temperature[k] = ctd->temperature[k - 1];
+			ctd->salinity[k] = ctd->salinity[k - 1];
+			k--;
+		}
+		ctd->depth[k] = depth;
+		ctd->temperature[k] = temperature;
+		ctd->salinity[k] = salinity;
+		ctd->nsamples++;
+	}
+	fclose(fp);
+	if (status == MB_SUCCESS && ctd->nsamples < 1) {
+		status = MB_FAILURE;
+		*error = MB_ERROR_BAD_FORMAT;
+	}
+	if (status != MB_SUCCESS) {
+		int error_free = MB_ERROR_NO_ERROR;
+		mb_pr_ctd_free(verbose, ctd, &error_free);
+	}
+	if (verbose >= 2)
+		fprintf(stderr, "dbg2  MBIO function <%s> completed: nsamples:%d status:%d error:%d\n", __func__, ctd->nsamples,
+		        status, *error);
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+int mb_pr_ctd_free(int verbose, struct mb_pr_ctd_struct *ctd, int *error) {
+	if (ctd->depth != NULL)
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&ctd->depth, error);
+	if (ctd->temperature != NULL)
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&ctd->temperature, error);
+	if (ctd->salinity != NULL)
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&ctd->salinity, error);
+	for (int i = 0; i < MB_PR_CTD_NFREQ; i++)
+		if (ctd->table[i] != NULL)
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&ctd->table[i], error);
+	memset(ctd, 0, sizeof(struct mb_pr_ctd_struct));
+	*error = MB_ERROR_NO_ERROR;
+	return (MB_SUCCESS);
+}
+/*--------------------------------------------------------------------*/
+/* Absorption (dB/km, Francois and Garrison 1982 via mb_absorption(), pH 8) at a depth
+   of the cast: temperature and salinity interpolated linearly in depth, those of the
+   shallowest and deepest samples held above and below the cast. */
+static double mb_pr_ctd_alpha(int verbose, const struct mb_pr_ctd_struct *ctd, double frequency, double depth) {
+	double temperature = ctd->temperature[0];
+	double salinity = ctd->salinity[0];
+	const int n = ctd->nsamples;
+	if (depth >= ctd->depth[n - 1]) {
+		temperature = ctd->temperature[n - 1];
+		salinity = ctd->salinity[n - 1];
+	}
+	else if (depth > ctd->depth[0]) {
+		int lo = 0;
+		int hi = n - 1;
+		while (hi - lo > 1) {
+			const int mid = (lo + hi) / 2;
+			if (ctd->depth[mid] <= depth)
+				lo = mid;
+			else
+				hi = mid;
+		}
+		const double dz = ctd->depth[hi] - ctd->depth[lo];
+		const double f = dz > 0.0 ? (depth - ctd->depth[lo]) / dz : 0.0;
+		temperature = ctd->temperature[lo] + f * (ctd->temperature[hi] - ctd->temperature[lo]);
+		salinity = ctd->salinity[lo] + f * (ctd->salinity[hi] - ctd->salinity[lo]);
+	}
+	double alpha = NAN;
+	int error = MB_ERROR_NO_ERROR;
+	mb_absorption(verbose, 0.001 * frequency, temperature, salinity, MAX(depth, 0.0), 8.0, 0.0, &alpha, &error);
+	return (alpha);
+}
+/*--------------------------------------------------------------------*/
+/* Mean absorption (dB/km) of the cast at frequency (Hz) between two depths (m), from
+   the table of the frequency (made on first use; tables of frequencies within 0.1 %
+   are shared, and the oldest table is replaced when all MB_PR_CTD_NFREQ are in use). */
+int mb_pr_ctd_absorption(int verbose, struct mb_pr_ctd_struct *ctd, double frequency, double depth_top,
+                         double depth_bottom, double *absorption, int *error) {
+	*absorption = NAN;
+	*error = MB_ERROR_NO_ERROR;
+	if (ctd->nsamples < 1 || !isfinite(frequency) || frequency <= 0.0 || !isfinite(depth_top) || !isfinite(depth_bottom)) {
+		*error = MB_ERROR_BAD_PARAMETER;
+		return (MB_FAILURE);
+	}
+	const int ntable = (int)(MB_PR_CTD_DEPTH_MAX / MB_PR_CTD_DZ) + 1;
+	int itable = -1;
+	for (int i = 0; i < ctd->ntables && itable < 0; i++)
+		if (fabs(ctd->table_frequency[i] - frequency) <= 0.001 * frequency)
+			itable = i;
+	if (itable < 0) {
+		if (ctd->ntables < MB_PR_CTD_NFREQ) {
+			itable = ctd->ntables;
+			if (mb_mallocd(verbose, __FILE__, __LINE__, ntable * sizeof(double), (void **)&ctd->table[itable], error) !=
+			    MB_SUCCESS)
+				return (MB_FAILURE);
+			ctd->ntables++;
+		}
+		else {
+			itable = ctd->next_table;
+			ctd->next_table = (ctd->next_table + 1) % MB_PR_CTD_NFREQ;
+		}
+		ctd->table_frequency[itable] = frequency;
+		double *table = ctd->table[itable];
+		double alpha_last = mb_pr_ctd_alpha(verbose, ctd, frequency, 0.0);
+		table[0] = 0.0;
+		for (int k = 1; k < ntable; k++) {
+			const double alpha = mb_pr_ctd_alpha(verbose, ctd, frequency, k * MB_PR_CTD_DZ);
+			table[k] = table[k - 1] + 0.5 * (alpha_last + alpha) * MB_PR_CTD_DZ;
+			alpha_last = alpha;
+		}
+	}
+	const double *table = ctd->table[itable];
+	const double z1 = MAX(0.0, MIN(depth_top, depth_bottom));
+	const double z2 = MIN(MB_PR_CTD_DEPTH_MAX, MAX(depth_top, depth_bottom));
+	if (z2 - z1 < 0.5 * MB_PR_CTD_DZ) {
+		*absorption = mb_pr_ctd_alpha(verbose, ctd, frequency, 0.5 * (z1 + z2));
+	}
+	else {
+		double c[2];
+		const double z[2] = {z1, z2};
+		for (int j = 0; j < 2; j++) {
+			const int k = MIN((int)(z[j] / MB_PR_CTD_DZ), ntable - 2);
+			const double f = z[j] / MB_PR_CTD_DZ - k;
+			c[j] = table[k] + f * (table[k + 1] - table[k]);
+		}
+		*absorption = (c[1] - c[0]) / (z2 - z1);
+	}
+	return (MB_SUCCESS);
+}
+/*--------------------------------------------------------------------*/
+/* Absorption of the cast for the beams of one ping (absorption_use, dB/km): for each
+   beam with a logged absorption, a frequency and a depth (bath, m below the sea
+   surface) below the sonar (sensordepth), the mean absorption of the cast from the
+   sonar down to the beam's depth (a straight ray); NAN otherwise, which keeps the
+   logged absorption in mb_pr_get_bs_levels(). */
+int mb_pr_ctd_absorption_beams(int verbose, struct mb_pr_ctd_struct *ctd, double sensordepth, int nbeams,
+                               const double *bath, const double *frequency, const double *absorption,
+                               double *absorption_use, int *nreplaced, int *error) {
+	*nreplaced = 0;
+	*error = MB_ERROR_NO_ERROR;
+	for (int i = 0; i < nbeams; i++) {
+		absorption_use[i] = NAN;
+		if (isfinite(absorption[i]) && isfinite(frequency[i]) && frequency[i] > 0.0 && isfinite(bath[i]) &&
+		    isfinite(sensordepth) && bath[i] > sensordepth) {
+			int error_ctd = MB_ERROR_NO_ERROR;
+			if (mb_pr_ctd_absorption(verbose, ctd, frequency[i], sensordepth, bath[i], &absorption_use[i], &error_ctd) ==
+			        MB_SUCCESS &&
+			    isfinite(absorption_use[i]))
+				(*nreplaced)++;
+			else
+				absorption_use[i] = NAN;
+		}
+	}
+	return (MB_SUCCESS);
 }
 /*--------------------------------------------------------------------*/

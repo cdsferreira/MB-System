@@ -449,6 +449,14 @@
  *                                  #      TVG_dB: it is put back after the gain is removed); for
  *                                  #      imagery, where angle tables flatten what is left
  *                                  #   1: on, for backscattering strength and the angular response
+ *   BSLEVELABSORPTION mode         # sets the absorption of the range loss [0]
+ *                                  #   0: the absorption the sonar logged
+ *                                  #   1: Francois and Garrison (1982) absorption from the CTD
+ *                                  #      cast in BSLEVELABSORPTIONFILE, averaged in depth from
+ *                                  #      the sonar to each beam's depth (formats logging their
+ *                                  #      absorption: Kongsberg kmall, all)
+ *   BSLEVELABSORPTIONFILE filename # sets the CTD cast file: lines of depth (m, positive down),
+ *                                  # temperature (deg C) and salinity (psu); '#' starts a comment
  *
  * BACKSCATTER BEAM PATTERN CALIBRATION:
  *   BSPATTERNMODE boolean          # sets subtraction of the residual beam pattern per transmit
@@ -1016,6 +1024,8 @@ struct mb_process_struct {
   double mbp_bslevel_beamwidth_along;
   double mbp_bslevel_beamwidth_across;
   int mbp_bslevel_lambert;
+  int mbp_bslevel_absorption;
+  char mbp_bslevel_absorptionfile[MBP_FILENAMESIZE];  /* CTD cast (BSLEVELABSORPTIONFILE) */
 
   /* backscatter beam pattern calibration */
   int mbp_bspattern_mode;
@@ -1271,10 +1281,35 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
                         double beamwidth_across, double soundspeed, bool remove_lambert, double bs_normal, double bs_oblique,
                         double crossover_angle, double range_normal, int amp_state, int ss_state, int nbeams,
                         const char *beamflag, const double *bathacrosstrack, const double *bathalongtrack, double *amp,
-                        const double *tvg, const double *absorption, const double *pulse_length, const double *rx_angle,
-                        const double *ss_mean, int npixels, double *ss, const double *ssacrosstrack,
-                        const double *ssalongtrack, int *amp_state_new, int *ss_state_new, int *namp_reduced,
-                        int *nss_reduced, int *error);
+                        const double *tvg, const double *absorption, const double *absorption_use,
+                        const double *pulse_length, const double *rx_angle, const double *ss_mean, int npixels,
+                        double *ss, const double *ssacrosstrack, const double *ssalongtrack, int *amp_state_new,
+                        int *ss_state_new, int *namp_reduced, int *nss_reduced, int *error);
+
+/* Absorption from a CTD cast for the backscatter level reduction (BSLEVELABSORPTION 1):
+   the cast, and per frequency a table of the absorption integrated in depth from the
+   sea surface in steps of MB_PR_CTD_DZ m down to MB_PR_CTD_DEPTH_MAX m. One structure
+   per thread: the tables are made as frequencies are met. */
+#define MB_PR_CTD_NFREQ 16
+#define MB_PR_CTD_DZ 1.0
+#define MB_PR_CTD_DEPTH_MAX 12000.0
+struct mb_pr_ctd_struct {
+  int nsamples;
+  double *depth;          /* m, positive down, increasing */
+  double *temperature;    /* deg C */
+  double *salinity;       /* psu */
+  int ntables;
+  int next_table;         /* table to replace when all are in use */
+  double table_frequency[MB_PR_CTD_NFREQ];  /* Hz */
+  double *table[MB_PR_CTD_NFREQ];           /* (dB/km) m from the surface to k * MB_PR_CTD_DZ */
+};
+int mb_pr_ctd_read(int verbose, const char *file, struct mb_pr_ctd_struct *ctd, int *error);
+int mb_pr_ctd_free(int verbose, struct mb_pr_ctd_struct *ctd, int *error);
+int mb_pr_ctd_absorption(int verbose, struct mb_pr_ctd_struct *ctd, double frequency, double depth_top,
+                         double depth_bottom, double *absorption, int *error);
+int mb_pr_ctd_absorption_beams(int verbose, struct mb_pr_ctd_struct *ctd, double sensordepth, int nbeams,
+                               const double *bath, const double *frequency, const double *absorption,
+                               double *absorption_use, int *nreplaced, int *error);
 int mb_pr_get_bs_incidence(int verbose, const struct mb_pr_bs_geometry_struct *geometry, double acrosstrack,
                            double alongtrack, double *incidence_across, double *incidence_along, double *range,
                            int *error);

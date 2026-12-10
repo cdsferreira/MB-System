@@ -145,11 +145,11 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 			int *rad_sector = nullptr;
 			double *rad_frequency = nullptr, *rad_pulse_length = nullptr, *rad_absorption = nullptr,
 			       *rad_source_level = nullptr, *rad_receive_sensitivity = nullptr, *rad_tvg = nullptr,
-			       *rad_ss_mean = nullptr, *rad_rx_angle = nullptr;
+			       *rad_ss_mean = nullptr, *rad_rx_angle = nullptr, *rad_absorption_use = nullptr;
 			mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(char), (void **)&beamflag, error);
 			double **bath_arrays[] = {&bath, &bathacrosstrack, &bathalongtrack, &depths, &depthsmooth, &depthacrosstrack,
 			                          &rad_frequency, &rad_pulse_length, &rad_absorption, &rad_source_level,
-			                          &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle};
+			                          &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_absorption_use};
 			for (double **array : bath_arrays)
 				if (*error == MB_ERROR_NO_ERROR)
 					mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)array, error);
@@ -196,6 +196,18 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 				fprintf(stderr, "Note: %s uses the swath bathymetry, not the topography grid, in mbbackpattern\n",
 				        swathfile);
 
+			/* absorption from a CTD cast in place of the logged one (BSLEVELABSORPTION) */
+			struct mb_pr_ctd_struct ctd;
+			memset(&ctd, 0, sizeof(struct mb_pr_ctd_struct));
+			const bool ctd_on = bslevel_on && process.mbp_bslevel_absorption == MBP_BSLEVEL_ON;
+			if (ctd_on && mb_pr_ctd_read(verbose, process.mbp_bslevel_absorptionfile, &ctd, error) != MB_SUCCESS) {
+				fprintf(stderr, "\nUnable to read the CTD cast <%s> (BSLEVELABSORPTIONFILE) of %s\n",
+				        process.mbp_bslevel_absorptionfile, swathfile);
+				mb_close(verbose, &mbio_ptr, error);
+				*error = MB_ERROR_OPEN_FAIL;
+				return (MB_FAILURE);
+			}
+
 			int kind;
 			int time_i[7];
 			double time_d, navlon, navlat, speed, heading, distance, altitude, sensordepth;
@@ -228,6 +240,7 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 					if (rad_error == MB_ERROR_BAD_SYSTEM) {
 						fprintf(stderr, "\nFormat %d does not give the transmit sectors and beam angles needed\n", format);
 						mb_close(verbose, &mbio_ptr, error);
+						mb_pr_ctd_free(verbose, &ctd, error);
 						return (MB_FAILURE);
 					}
 					continue;
@@ -283,10 +296,15 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 							beamwidth_along = data_ltrack;
 					}
 					int amp_state_new, ss_state_new, namp_reduced, nss_reduced;
+					if (ctd_on) {
+						int nreplaced = 0;
+						mb_pr_ctd_absorption_beams(verbose, &ctd, sensordepth, beams_bath, bath, rad_frequency, rad_absorption,
+						                           rad_absorption_use, &nreplaced, &rad_error);
+					}
 					mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
 					                    soundspeed > 0.0 ? soundspeed : 1500.0, process.mbp_bslevel_lambert == MBP_BSLEVEL_ON,
 					                    bs_normal, bs_oblique, crossover_angle, range_normal, amp_state, ss_state, beams_bath, beamflag, bathacrosstrack, bathalongtrack, amp,
-					                    rad_tvg, rad_absorption, rad_pulse_length, rad_rx_angle, rad_ss_mean, 0, nullptr,
+					                    rad_tvg, rad_absorption, ctd_on ? rad_absorption_use : nullptr, rad_pulse_length, rad_rx_angle, rad_ss_mean, 0, nullptr,
 					                    nullptr, nullptr, &amp_state_new, &ss_state_new, &namp_reduced, &nss_reduced,
 					                    &rad_error);
 				}
@@ -319,6 +337,7 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 				}
 			}
 			mb_close(verbose, &mbio_ptr, error);
+			mb_pr_ctd_free(verbose, &ctd, error);
 			*error = MB_ERROR_NO_ERROR;
 			if (verbose > 0 && pass == 0)
 				fprintf(stderr, "processing swath file: %s %d: %d records, %ld beams used\n", swathfile, format, nrecords,
