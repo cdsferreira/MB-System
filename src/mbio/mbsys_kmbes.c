@@ -1253,8 +1253,13 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         // double mtodeglon, mtodeglat;
         // double headingx, headingy;
 
-        double ttime = mrz->sounding[i].twoWayTravelTime_sec
-                                  + mrz->sounding[i].twoWayTravelTimeCorrection_sec;
+        /* The sonar has already applied twoWayTravelTimeCorrection_sec to
+            twoWayTravelTime_sec (the KMALL format description calls it the
+            "Applied two way travel time correction"), just as the applied
+            beamAngleCorrection_deg is already contained in beamAngleReRx_deg,
+            so the travel time is used as recorded: adding the correction
+            again would count it twice. */
+        double ttime = mrz->sounding[i].twoWayTravelTime_sec;
 
         /* Each sounding's transmit sector fires at its own time relative to the ping
             header time (sectorTransmitDelay_sec), and its bottom return arrives
