@@ -1672,6 +1672,23 @@ int main(int argc, char **argv) {
 
   /* Do first pass through the data collecting ancillary data from the desired source records */
 
+  /* The sources not given on the command line are chosen for each file from its own format. The
+      second pass does not merge data into a file for which it has no source, and recalculates
+      bathymetry if requested by options or by the choice of the sources. */
+  const merge_t nav_mode_option = nav_mode;
+  const merge_t sensordepth_mode_option = sensordepth_mode;
+  const merge_t heading_mode_option = heading_mode;
+  const merge_t attitude_mode_option = attitude_mode;
+  const bool recalculate_bathymetry_option = preprocess_pars.recalculate_bathymetry;
+  struct file_sources {
+    bool no_nav;
+    bool no_sensordepth;
+    bool no_heading;
+    bool no_attitude;
+    bool recalculate_bathymetry;
+  };
+  std::map<std::string, file_sources> sources;
+
   /* files read, and where the samples of each start in the ancillary data tables */
   std::vector<std::string> input_files;
   std::vector<int> nav_starts;
@@ -1776,7 +1793,12 @@ int main(int argc, char **argv) {
 		else {
 	
 			/* if origin of the ancillary data has not been specified, figure out
-				 defaults based on the first file's format */
+				 defaults based on the file's format */
+			nav_mode = nav_mode_option;
+			sensordepth_mode = sensordepth_mode_option;
+			heading_mode = heading_mode_option;
+			attitude_mode = attitude_mode_option;
+			preprocess_pars.recalculate_bathymetry = recalculate_bathymetry_option;
 			if (nav_mode == MBPREPROCESS_MERGE_OFF) {
 				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
 					nav_mode = MBPREPROCESS_MERGE_ASYNC;
@@ -1877,9 +1899,13 @@ int main(int argc, char **argv) {
 				 bathymetry for pings without it, using the ancillary data read so far
 				 (with a file catalog these end before the ping). As with sources chosen
 				 by the --*-async options, recalculate it from the merged ancillary data. */
-			if (nav_async_reson7k3_auto || sensordepth_async_reson7k3_auto || heading_async_reson7k3_auto
-			    || attitude_async_reson7k3_auto)
+			if (iformat == MBF_RESON7K3 && (nav_async_reson7k3_auto || sensordepth_async_reson7k3_auto
+			                                || heading_async_reson7k3_auto || attitude_async_reson7k3_auto))
 				preprocess_pars.recalculate_bathymetry = true;
+
+			sources[ifile] = {nav_mode == MBPREPROCESS_MERGE_OFF, sensordepth_mode == MBPREPROCESS_MERGE_OFF,
+			                  heading_mode == MBPREPROCESS_MERGE_OFF, attitude_mode == MBPREPROCESS_MERGE_OFF,
+			                  preprocess_pars.recalculate_bathymetry};
 	
 			if (verbose > 0)
 				fprintf(stderr, "\nPass 1: Opening file %s %d\n", ifile, iformat);
@@ -2026,12 +2052,12 @@ int main(int argc, char **argv) {
 				}
 	
 				/* look for nav if not externally defined */
-				if (nav_async_kmall_auto) {
+				if (iformat == MBF_KEMKMALL && nav_async_kmall_auto) {
 					const int active_system = mbsys_kmbes_active_attitude_system(istore_ptr);
 					if (active_system > 0)
 						nav_async = active_system;
 				}
-				if (status == MB_SUCCESS && nav_async_reson7k3_auto)
+				if (status == MB_SUCCESS && iformat == MBF_RESON7K3 && nav_async_reson7k3_auto)
 					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_NAV_SOURCES, &nav_async, nav_starts.back(), &n_nav);
 				if (status == MB_SUCCESS && nav_mode == MBPREPROCESS_MERGE_ASYNC && kind == nav_async) {
 					/* extract nav data */
@@ -2071,7 +2097,7 @@ int main(int argc, char **argv) {
 				}
 	
 				/* look for sensordepth if not externally defined */
-				if (status == MB_SUCCESS && sensordepth_async_reson7k3_auto)
+				if (status == MB_SUCCESS && iformat == MBF_RESON7K3 && sensordepth_async_reson7k3_auto)
 					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_SENSORDEPTH_SOURCES, &sensordepth_async,
 					                         sensordepth_starts.back(), &n_sensordepth);
 				if (status == MB_SUCCESS && sensordepth_mode == MBPREPROCESS_MERGE_ASYNC && kind == sensordepth_async) {
@@ -2108,12 +2134,12 @@ int main(int argc, char **argv) {
 				}
 	
 				/* look for heading if not externally defined */
-				if (heading_async_kmall_auto) {
+				if (iformat == MBF_KEMKMALL && heading_async_kmall_auto) {
 					const int active_system = mbsys_kmbes_active_attitude_system(istore_ptr);
 					if (active_system > 0)
 						heading_async = active_system;
 				}
-				if (status == MB_SUCCESS && heading_async_reson7k3_auto)
+				if (status == MB_SUCCESS && iformat == MBF_RESON7K3 && heading_async_reson7k3_auto)
 					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_HEADING_SOURCES, &heading_async,
 					                         heading_starts.back(), &n_heading);
 				if (status == MB_SUCCESS && heading_mode == MBPREPROCESS_MERGE_ASYNC && kind == heading_async) {
@@ -2181,12 +2207,12 @@ int main(int argc, char **argv) {
 				}
 	
 				/* look for attitude if not externally defined */
-				if (attitude_async_kmall_auto) {
+				if (iformat == MBF_KEMKMALL && attitude_async_kmall_auto) {
 					const int active_system = mbsys_kmbes_active_attitude_system(istore_ptr);
 					if (active_system > 0)
 						attitude_async = active_system;
 				}
-				if (status == MB_SUCCESS && attitude_async_reson7k3_auto)
+				if (status == MB_SUCCESS && iformat == MBF_RESON7K3 && attitude_async_reson7k3_auto)
 					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES, &attitude_async,
 					                         attitude_starts.back(), &n_attitude);
 				if (status == MB_SUCCESS && attitude_mode == MBPREPROCESS_MERGE_ASYNC && kind == attitude_async) {
@@ -2270,6 +2296,10 @@ int main(int argc, char **argv) {
 				fprintf(stderr, "     %d att1 records\n", n_rf_att1);
 				fprintf(stderr, "     %d att2 records\n", n_rf_att2);
 				fprintf(stderr, "     %d att3 records\n", n_rf_att3);
+				if (iformat == MBF_RESON7K3 && (nav_async_reson7k3_auto || sensordepth_async_reson7k3_auto
+				                                || heading_async_reson7k3_auto || attitude_async_reson7k3_auto))
+					fprintf(stderr, "     record kinds chosen as sources: navigation:%d sensordepth:%d heading:%d attitude:%d\n",
+					        nav_async, sensordepth_async, heading_async, attitude_async);
 			}
 	
 			/* close the swath file */
@@ -2314,10 +2344,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "     %d altitude data (mode:%d)\n", n_altitude, altitude_mode);
     fprintf(stderr, "     %d attitude data (mode:%d)\n", n_attitude, attitude_mode);
     fprintf(stderr, "     %d time_latency data (mode:%d)\n", time_latency_num, time_latency_mode);
-    if (nav_async_reson7k3_auto || sensordepth_async_reson7k3_auto || heading_async_reson7k3_auto
-        || attitude_async_reson7k3_auto)
-      fprintf(stderr, "Record kinds chosen as sources: navigation:%d sensordepth:%d heading:%d attitude:%d\n",
-              nav_async, sensordepth_async, heading_async, attitude_async);
     fprintf(stderr, "-----------------------------------------------\n");
   }
 
@@ -2972,6 +2998,12 @@ int main(int argc, char **argv) {
   if (output_sensor_fnv && platform != nullptr)
     open_sensor_fnv_files();
 
+  /* numbers of merged data - a file only gets those for which it has a source */
+  const int n_nav_all = n_nav;
+  const int n_sensordepth_all = n_sensordepth;
+  const int n_heading_all = n_heading;
+  const int n_attitude_all = n_attitude;
+
   /* without a platform file the platform model of each kmall file is taken from the file itself */
   const int target_sensor_option = target_sensor;
   std::vector<double> platform_values_prior;
@@ -3073,6 +3105,13 @@ int main(int argc, char **argv) {
     else {
       if (verbose > 0)
         fprintf(stderr, "\nPass 2: Opening input file:  %s %d\n", ifile, iformat);
+
+      /* only use the ancillary data for which this file has a source */
+      n_nav = sources[ifile].no_nav ? 0 : n_nav_all;
+      n_sensordepth = sources[ifile].no_sensordepth ? 0 : n_sensordepth_all;
+      n_heading = sources[ifile].no_heading ? 0 : n_heading_all;
+      n_attitude = sources[ifile].no_attitude ? 0 : n_attitude_all;
+      preprocess_pars.recalculate_bathymetry = recalculate_bathymetry_option || sources[ifile].recalculate_bathymetry;
 
       /* the platform model of the file before does not apply to this one */
       if (!use_platform_file) {
@@ -3586,7 +3625,7 @@ int main(int argc, char **argv) {
           preprocess_pars.nav_time_d = nav_time_d;
           preprocess_pars.nav_lon = nav_navlon;
           preprocess_pars.nav_lat = nav_navlat;
-          preprocess_pars.nav_speed = nav_speed;
+          preprocess_pars.nav_speed = n_nav > 0 ? nav_speed : nullptr;
           preprocess_pars.n_sensordepth = n_sensordepth;
           preprocess_pars.sensordepth_time_d = sensordepth_time_d;
           preprocess_pars.sensordepth_sensordepth = sensordepth_sensordepth;
@@ -3875,6 +3914,14 @@ int main(int argc, char **argv) {
                 n_rf_data_missing, n_rf_data, ifile);
       }
 
+      /* warn about a kmall file without the installation parameters */
+      if (iformat == MBF_KEMKMALL && n_rf_data > 0 && platform == nullptr && !use_platform_file) {
+        fprintf(stderr, "\nWarning: no installation datagram (#IIP) was found in %s: its navigation, heading\n"
+                "and attitude data are used without sensor offsets and, if not chosen by options, from the first\n"
+                "motion system. Give the offsets with --platform-file, and the motion system that is active in\n"
+                "other files of the vessel with --nav-async, --heading-async and --attitude-async\n", ifile);
+      }
+
       /* output data counts */
       if (verbose > 0) {
         fprintf(stderr, "Pass 2: Records read from input file %d: %s\n", n_rt_files, ifile);
@@ -4052,7 +4099,7 @@ int main(int argc, char **argv) {
 
     /* figure out whether and what to read next */
     if (read_datalist) {
-      if (mb_datalist_read(verbose, datalist, ifile, dfile, &format, &file_weight, &error) == MB_SUCCESS)
+      if (mb_datalist_read(verbose, datalist, ifile, dfile, &iformat, &file_weight, &error) == MB_SUCCESS)
         read_data = true;
       else
         read_data = false;

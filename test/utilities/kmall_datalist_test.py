@@ -63,6 +63,11 @@ def with_wrong_times(data):
   return bytes(data)
 
 
+def without_installation(data):
+  """The KMALL file without its installation datagram (#IIP)."""
+  return b''.join(data[start:start + size] for start, size, kind, _ in datagrams(data) if kind != b'#IIP')
+
+
 def without_first_ping(mb261):
   """The datagrams of a format 261 file without those of its first ping."""
   first = min(time for _, _, kind, time in datagrams(mb261) if kind == b'#MRZ')
@@ -156,6 +161,31 @@ class KmallDatalistTest(unittest.TestCase):
     announced = [[line.split()[-1] for line in message.splitlines() if line.startswith('Platform model extracted')]
                  for message in messages]
     self.assertEqual(announced, [['first.kmall', 'other.kmall'], ['other.kmall', 'second.kmall']])
+
+  def testFileWithoutInstallation(self):
+    """A file without an installation datagram does not get the model of another file, and a warning names it."""
+    files = [('first.kmall', 261, self.kmall), ('second.kmall', 261, without_installation(later(self.kmall, 3600)))]
+    for messages in self.checkOrders(files, ((0, 1), (1, 0))):
+      self.assertRegex(messages, r'Warning: no installation datagram \(#IIP\) was found in second\.kmall')
+      self.assertEqual(messages.count('no installation datagram'), 1)
+
+  def testFormatOfEachFile(self):
+    """Each file is read in its own format, and gets the data of the sources that this format has."""
+    def read(*path):
+      with open(os.path.join(self.testdata, *path), 'rb') as f:
+        return f.read()
+
+    # format 71 has no sources of its own, so nothing of the other files may be merged into it
+    files = [('TN136HS.309.mb71', 71, read('mb71', 'TN136HS.309.snipped.mb71')),
+             ('0008_METEOR_EM122.all', 58, read('mb58', '0008_20111219_210356_METEOR_EM122.snipped.all')),
+             ('last.kmall', 261, self.kmall)]
+    orders = ((0, 1, 2), (2, 1, 0), (1, 2, 0))
+    self.checkOrders(files, orders)
+    outputs, _ = self.preprocess(files)
+    for file, navigation in ((files[0], 'TN136HS.309r.mb71.fnv'), (files[1], '0008_METEOR_EM122.mb59.fnv')):
+      alone, _ = self.preprocess([file])
+      self.assertEqual(len(alone[navigation].splitlines()), 3)
+      self.assertEqual(outputs.get(navigation), alone[navigation])
 
 
 if __name__ == '__main__':
