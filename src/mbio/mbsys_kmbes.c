@@ -1218,19 +1218,24 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         else if (rx_align.heading < -180.0)
           rx_align.heading += 360.0;
 
-        // handle reverse mounting of transmit array */
+        /* handle reverse mounting of transmit array - without the 180 degrees in the heading,
+            the roll and pitch offsets apply to axes that point the other way */
         if (tx_align.heading > 100.0 || tx_align.heading < -100.0) {
           tx_align.heading -= 180.0;
           if (tx_align.heading < 0.0)
             tx_align.heading += 360.0;
+          tx_align.roll = -tx_align.roll;
+          tx_align.pitch = -tx_align.pitch;
           tx_sign = -1.0;
         }
 
-        // handle reverse mounting of receive array */
+        // handle reverse mounting of receive array in the same way
         if (rx_align.heading > 100.0 || rx_align.heading < -100.0) {
           rx_align.heading -= 180.0;
           if (rx_align.heading < 0.0)
             rx_align.heading += 360.0;
+          rx_align.roll = -rx_align.roll;
+          rx_align.pitch = -rx_align.pitch;
           rx_sign = -1.0;
         }
 
