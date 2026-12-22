@@ -4487,18 +4487,21 @@ int mbsys_kmbes_makess(
 								}
 						}
 				}
-				qsort((char *)bathsort, nbathsort, sizeof(double), (void *)mb_double_compare);
-				double median_altitude = bathsort[nbathsort / 2];
-				double pixel_size_calc = 2 * tan(DTR * (*swath_width)) * median_altitude / pixels_per_swath;
-				pixel_size_calc = MAX(pixel_size_calc, median_altitude * tan(DTR * 0.1));
-				if ((*pixel_size) <= 0.0)
-						(*pixel_size) = pixel_size_calc;
-				else if (0.95 * (*pixel_size) > pixel_size_calc)
-						(*pixel_size) = 0.95 * (*pixel_size);
-				else if (1.05 * (*pixel_size) < pixel_size_calc)
-						(*pixel_size) = 1.05 * (*pixel_size);
-				else
-						(*pixel_size) = pixel_size_calc;
+				/* a ping without valid soundings keeps the pixel size of the ping before */
+				if (nbathsort > 0) {
+						qsort((char *)bathsort, nbathsort, sizeof(double), (void *)mb_double_compare);
+						double median_altitude = bathsort[nbathsort / 2];
+						double pixel_size_calc = 2 * tan(DTR * (*swath_width)) * median_altitude / pixels_per_swath;
+						pixel_size_calc = MAX(pixel_size_calc, median_altitude * tan(DTR * 0.1));
+						if ((*pixel_size) <= 0.0)
+								(*pixel_size) = pixel_size_calc;
+						else if (0.95 * (*pixel_size) > pixel_size_calc)
+								(*pixel_size) = 0.95 * (*pixel_size);
+						else if (1.05 * (*pixel_size) < pixel_size_calc)
+								(*pixel_size) = 1.05 * (*pixel_size);
+						else
+								(*pixel_size) = pixel_size_calc;
+				}
 		}
 		
 		/* loop over all sub-ping MRZ datagrams, binning into per-swath pixel strips */

@@ -81,6 +81,21 @@ def without_installation(data):
   return b''.join(data[start:start + size] for start, size, kind, _ in datagrams(data) if kind != b'#IIP')
 
 
+def with_rejected_ping(data, ping):
+  """The KMALL file with all soundings of one ping (0 or 1) marked as rejected by the sonar (detection type 2)."""
+  data = bytearray(data)
+  starts = sorted((time, start) for start, _, kind, time in datagrams(bytes(data)) if kind == b'#MRZ')
+  for _, start in starts[2 * ping:2 * ping + 2]:  # two swaths
+    info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+    size, (sectors, sector_size) = struct.unpack_from('<H', data, info)[0], struct.unpack_from('<2H', data, info + 92)
+    receiver = info + size + sectors * sector_size
+    size, soundings, _, sounding_size = struct.unpack_from('<4H', data, receiver)
+    extra, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
+    for i in range(soundings + extra):
+      data[receiver + size + classes * class_size + i * sounding_size + 3] = 2
+  return bytes(data)
+
+
 def without_first_ping(mb261):
   """The datagrams of a format 261 file without those of its first ping."""
   first = min(time for _, _, kind, time in datagrams(mb261) if kind == b'#MRZ')
@@ -181,6 +196,22 @@ class KmallDatalistTest(unittest.TestCase):
     for messages in self.checkOrders(files, ((0, 1), (1, 0))):
       self.assertRegex(messages, r'Warning: no installation datagram \(#IIP\) was found in second\.kmall')
       self.assertEqual(messages.count('no installation datagram'), 1)
+
+  def testPingWithoutValidSoundings(self):
+    """The sidescan pixel size (#XMS) is made from the depths of the ping. A ping without valid soundings keeps that
+    of the ping before, or has none yet, and does not take it from soundings left in memory by other pings or files."""
+    def pixel_sizes(*files):
+      mb261 = self.preprocess(files)[0]['last.mb261']
+      return [struct.unpack_from('<f', mb261, start + 24)[0] for start, _, kind, _ in datagrams(mb261) if kind == b'#XMS']
+
+    before = ('before.kmall', 261, self.kmall)
+    first, second = pixel_sizes(('last.kmall', 261, later(self.kmall, 3600)))
+    self.assertGreater(min(first, second), 1.0)
+    for ping, expected in ((0, [0.0, second]), (1, [first, first])):
+      last = ('last.kmall', 261, with_rejected_ping(later(self.kmall, 3600), ping))
+      with self.subTest(rejected_ping=ping):
+        self.assertEqual(pixel_sizes(last), expected)
+        self.assertEqual(pixel_sizes(before, last), expected)
 
   def testFormatOfEachFile(self):
     """Each file is read in its own format, and gets the data of the sources that this format has."""
