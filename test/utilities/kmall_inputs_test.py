@@ -27,6 +27,7 @@ HEADING, DEPTH, POSITION = 132, 140, 160
 
 Swath = collections.namedtuple('Swath', 'time heading depth latitude longitude')
 Ping = collections.namedtuple('Ping', 'time longitude latitude depth heading speed roll pitch heave')
+Beam = collections.namedtuple('Beam', 'time angle angle_forward')
 Sample = collections.namedtuple('Sample', 'time latitude longitude roll pitch heading heave')
 
 
@@ -68,6 +69,18 @@ def pings(data):
       info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
       values.append(Ping(time, *struct.unpack_from('<4d4f', data, info + 8)))
   return sorted(values)
+
+
+def beams(data):
+  """The travel times (s) and acrosstrack and alongtrack angles (degrees) that mbpreprocess stored (#XMT)."""
+  values = []
+  for start, _, kind, _ in datagrams(data):
+    if kind == b'#XMT':
+      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+      info_size, size = struct.unpack_from('<HH', data, info)
+      number, = struct.unpack_from('<i', data, info + 56)
+      values += [Beam(*struct.unpack_from('<4x3f', data, info + info_size + i * size)) for i in range(number)]
+  return values
 
 
 def interpolate(values, time):
@@ -166,6 +179,38 @@ class KmallInputsTest(unittest.TestCase):
         self.assertAlmostEqual(ping.roll, signs[0] * sample.roll + 0.28, delta=0.012)
         self.assertAlmostEqual(ping.pitch, signs[1] * sample.pitch - 0.14, delta=0.012)
 
+  def testSensordepthFile(self):
+    """A file with the true depth of the sonar at each moment changes nothing. The depth of the ship changes with the heave,
+    which was added a second time between the transmission and the echo."""
+    swath, = swaths(self.em712)
+    motion = samples(self.em712, 1)
+    draft = swath.depth - interpolate(motion, swath.time).heave
+    self.write('depth.txt', ''.join('%.6f %.4f\n' % (sample.time, draft + sample.heave) for sample in motion))
+    before, after = (beams(self.preprocess(self.em712, *options)[0])
+                     for options in ([], ['--sensordepth-file=depth.txt', '--sensordepth-file-format=1']))
+    self.assertEqual(len(before), len(after))
+    for beam, other in zip(before, after):
+      self.assertAlmostEqual(beam.time, other.time, delta=1e-6)
+      self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
+
+
+  def testSensordepthOfEachPing(self):
+    """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the
+    sonar: between them, and after the last one, the depth changes with the heave, and from one swath of a ping to the next
+    as the sonar logged it."""
+    expected, _ = self.preprocess(self.em304)
+    for name, step in (('ping', 2), ('swath', 1)):
+      with self.subTest(name=name):
+        self.write('depth.txt', ''.join('%.6f %.4f\n' % (swath.time, swath.depth) for swath in swaths(expected)[::step]))
+        output, _ = self.preprocess(self.em304, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1',
+                                    '--sensordepth-sensor=0')
+        self.assertEqual(len(swaths(output)), 4)
+        for swath, other in zip(swaths(output), swaths(expected)):
+          self.assertAlmostEqual(swath.depth, other.depth, delta=0.0002)
+        self.assertEqual(len(beams(output)), len(beams(expected)))
+        for beam, other in zip(beams(output), beams(expected)):
+          self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
+          self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
 
 if __name__ == '__main__':
   unittest.main()

@@ -508,6 +508,10 @@ the same as the survey sensor so that a null lever arm correction is made.
 .B --sensordepth-file=\fIFILE\fP
 Specifies an external time series file from which to merge sensor depth,
 replacing sensor depth data included in the data stream.
+For kmall data the values have to be the depth of the sensor at each moment, which
+changes with the heave: no heave is added to them. Only if they are more than 0.25 s apart,
+as in an fnv file with one value for each ping, the change of the depth between the ping and
+its echoes is taken from the heave of the motion sensor.
 By default \fBmbpreprocess\fP attempts to use sensor depth values included in the
 input data.
 .TP

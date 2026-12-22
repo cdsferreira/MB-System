@@ -131,9 +131,11 @@ class KmallDepthTest(unittest.TestCase):
     """The depth of an underwater vehicle is measured at its depth sensor, and the DPHI line of the installation text
     gives the place of this sensor. The sonar depth needs the lever arm from there to the transmit array, turned with
     roll and pitch. (Here the line is added to the data of the ship, and the depth of the sensor comes from a file.)"""
+    seconds = [v['time #MRZ'][0] for v in self.swaths.values()]
     with open(os.path.join(self.tmp.name, 'depth.txt'), 'w') as f:
-      for time_d in (0.0, 4.0e9):
-        f.write('%.1f 50.0\n' % time_d)
+      # a value every 0.1 s: with values far apart the second swath of a ping keeps the change that the sonar logged
+      for i in range(10 * (min(seconds) - 1), 10 * (max(seconds) + 2)):
+        f.write('%.1f 50.0\n' % (i / 10))
     swaths = []
     for name, sensor in (('without.kmall', b'DPHI:U=NOT_SET'), ('with.kmall', b'DPHI:X=-10.000;Y=2.000;Z=3.000;D=0.000;U=ACTIVE')):
       with open(os.path.join(self.tmp.name, name), 'wb') as f:

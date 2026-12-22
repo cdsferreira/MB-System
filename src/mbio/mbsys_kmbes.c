@@ -735,6 +735,20 @@ static bool mbsys_kmbes_samples_usable(const double *sample_time_d, int n, int j
 }
 
 /*--------------------------------------------------------------------*/
+/* Return true if the samples of the sensordepth array cannot show how the depth changes with
+    the heave at time_d, during a ping: they are too far apart, as those of an fnv file with
+    one for each ping, or time_d is before the first or after the last one. */
+static bool mbsys_kmbes_sensordepth_coarse(int verbose, const struct mb_preprocess_struct *pars, double time_d) {
+  const double gap_max = 0.25; /* s */
+  double sensordepth;
+  int jsensordepth = 0;
+  int interp_error = MB_ERROR_NO_ERROR;
+  mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1, pars->n_sensordepth, time_d,
+                   &sensordepth, &jsensordepth, &interp_error);
+  return !mbsys_kmbes_samples_usable(pars->sensordepth_time_d, pars->n_sensordepth, jsensordepth, time_d, gap_max);
+}
+
+/*--------------------------------------------------------------------*/
 /* Interpolate the heading array at time_d. Return false, with the heading left
     unchanged, if there is no heading array or if its samples cannot be used at
     time_d (see above). */
@@ -806,7 +820,8 @@ struct mbsys_kmbes_ping_state {
     orientation, relative to the position of the vessel reference point at the ping time
     (m; x north, y east, z down). It is made of the way of the vessel since the ping
     time, the lever arm of the array (zero without a platform model) and the change of
-    heave and sensordepth. */
+    the sensordepth or, without sensordepth array or if its samples are too far apart, of
+    the heave. */
 static mb_3D_vector mbsys_kmbes_array_position(int verbose, const struct mb_preprocess_struct *pars,
                                                struct mb_platform_struct *platform, int array,
                                                const struct mbsys_kmbes_ping_state *ping, double time_d,
@@ -835,7 +850,12 @@ static mb_3D_vector mbsys_kmbes_array_position(int verbose, const struct mb_prep
   if (pars->n_attitude > 0)
     mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude, time_d, &heave,
                      &jattitude, &error);
-  position.z = (depth - ping->depth) + (heave - ping->heave);
+  position.z = heave - ping->heave;
+
+  /* the sensordepth changes with the heave, so that the heave must not be added to it */
+  const bool heave_measured = heave != 0.0 || ping->heave != 0.0;
+  if (pars->n_sensordepth > 0 && (!heave_measured || !mbsys_kmbes_sensordepth_coarse(verbose, pars, time_d)))
+    position.z = depth - ping->depth;
 
   double lever_east;
   double lever_north;
@@ -1165,6 +1185,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     int jattitude = 0;
     int jsoundspeed = 0;
     double soundspeedsnellfactor = 1.0;
+    double sensordepth_change = 0.0;
 
     for(int imrz = 0; imrz < store->n_mrz_read; imrz++) {
       struct mbsys_kmbes_mrz *mrz = (struct mbsys_kmbes_mrz *)&store->mrz[imrz];
@@ -1369,6 +1390,11 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             sensordepth = target_depth;
           }
         }
+        /* if the samples are too far apart for the change by the heave from one swath of a ping
+            to the next, keep that which the sonar logged */
+        if (imrz > 0 && heave != 0.0 && mbsys_kmbes_sensordepth_coarse(verbose, pars, time_d))
+          sensordepth = mrz->pingInfo.txTransducerDepth_m + sensordepth_change;
+        sensordepth_change = sensordepth - mrz->pingInfo.txTransducerDepth_m;
         mrz->pingInfo.txTransducerDepth_m = sensordepth;
         xmt->xmtPingInfo.sensordepth = sensordepth;
       }
