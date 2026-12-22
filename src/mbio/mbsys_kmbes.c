@@ -2132,25 +2132,31 @@ int mbsys_kmbes_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, i
           sub-ping's own (preserved) frame here - the same function run with the
           reference and sub-ping frames swapped is its own exact inverse -
           rather than overwriting the sub-ping's pingInfo with the reference
-          ping's values and losing the distinction entirely. */
+          ping's values and losing the distinction entirely. Beams without a
+          detection are not reprojected, as in extract(). */
       const bool reproject_beams = (imrz != 0)
               && (xmt_i->xmtPingInfo.longitude != navlon || xmt_i->xmtPingInfo.latitude != navlat
-                  || mrz->pingInfo.headingVessel_deg != heading);
+                  || mrz->pingInfo.headingVessel_deg != xmt->xmtPingInfo.heading);
       if (imrz == 0) {
         /* leave the vessel reference point navigation as logged if the navigation and heading
-            are unchanged, so that data passed through unmodified are not altered at all */
-        if (xmt->xmtPingInfo.longitude != navlon || xmt->xmtPingInfo.latitude != navlat
-            || mrz->pingInfo.headingVessel_deg != heading) {
+            are unchanged, so that data passed through unmodified are not altered at all - the
+            heading is unchanged if it is that of the #MRZ datagram, as returned by
+            mbsys_kmbes_extract_nav(), or that of the #XMT datagram, which has more digits, as
+            returned by mbsys_kmbes_extract() */
+        const bool change_heading = (heading != mrz->pingInfo.headingVessel_deg && heading != xmt->xmtPingInfo.heading);
+        if (xmt->xmtPingInfo.longitude != navlon || xmt->xmtPingInfo.latitude != navlat || change_heading) {
           double dlon;
           double dlat;
           mb_platform_displacement_to_lonlat(navlat, heading, lever_across, lever_along, &dlon, &dlat);
           mrz->pingInfo.longitude_deg = navlon - dlon;
           mrz->pingInfo.latitude_deg = navlat - dlat;
         }
-        mrz->pingInfo.headingVessel_deg = heading;
+        if (change_heading) {
+          mrz->pingInfo.headingVessel_deg = heading;
+          xmt->xmtPingInfo.heading = heading;
+        }
         xmt->xmtPingInfo.longitude = navlon;
         xmt->xmtPingInfo.latitude = navlat;
-        xmt->xmtPingInfo.heading = heading;
         xmt->xmtPingInfo.speed = speed /  3.6;
       }
 
@@ -2162,9 +2168,10 @@ int mbsys_kmbes_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, i
 //        mrz->sounding[i].z_reRefPoint_m = bath[numSoundings]
 //                                - mrz->pingInfo.txTransducerDepth_m;
         mrz->sounding[i].beamflag = beamflag[numSoundings];
-        if (reproject_beams) {
+        if (reproject_beams && !mb_beam_check_flag_null(beamflag[numSoundings])
+            && mrz->sounding[i].twoWayTravelTime_sec > 0.0) {
           double acrosstrack_subping, alongtrack_subping;
-          mbsys_kmbes_reproject_beam_to_reference(navlon, navlat, heading,
+          mbsys_kmbes_reproject_beam_to_reference(navlon, navlat, xmt->xmtPingInfo.heading,
                                                    xmt_i->xmtPingInfo.longitude, xmt_i->xmtPingInfo.latitude,
                                                    mrz->pingInfo.headingVessel_deg,
                                                    bathacrosstrack[numSoundings], bathalongtrack[numSoundings],
@@ -3472,16 +3479,26 @@ int mbsys_kmbes_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int tim
 
   /* insert data in structure */
   if (store->kind == MB_DATA_DATA) {
-    bool change_timestamp = false;
-    unsigned int time_sec = (unsigned int)floor(time_d);
-    unsigned int time_nanosec = (unsigned int)((time_d - (double)time_sec) * 1.0e9);
-    if (store->time_d != time_d) {
+    /* The values passed in replace those of the reference sub-ping (imrz==0), which are the ones
+        returned by mbsys_kmbes_extract_nav(). The other sub-pings (dual swath etc.) have their own
+        distinct time, navigation, heading, speed, sonar depth and attitude, so each of these is
+        changed by the same amount as that of the reference sub-ping. Values that are not changed
+        are left as they are, so that data passed through unmodified are not altered at all. */
+    const double time_d_ref = store->time_d;
+    const double navlon_ref = store->xmt[0].xmtPingInfo.longitude;
+    const double navlat_ref = store->xmt[0].xmtPingInfo.latitude;
+    const double speed_ref = store->xmt[0].xmtPingInfo.speed;
+    const double heading_ref = store->mrz[0].pingInfo.headingVessel_deg;
+    const double draft_ref = store->mrz[0].pingInfo.txTransducerDepth_m;
+    const double roll_ref = store->xmt[0].xmtPingInfo.roll;
+    const double pitch_ref = store->xmt[0].xmtPingInfo.pitch;
+    const double heave_ref = store->xmt[0].xmtPingInfo.heave;
+    if (time_d != time_d_ref) {
       for (int i = 0; i < 7; i++)
         store->time_i[i] = time_i[i];
       store->time_d = time_d;
-      change_timestamp = true;
-      xms->header.time_sec = time_sec;
-      xms->header.time_nanosec = time_nanosec;
+      xms->header.time_sec = (unsigned int)floor(time_d);
+      xms->header.time_nanosec = (unsigned int)((time_d - (double)xms->header.time_sec) * 1.0e9);
     }
 
     /* loop over all sub-pings */
@@ -3489,33 +3506,55 @@ int mbsys_kmbes_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int tim
       struct mbsys_kmbes_mrz *mrz = (struct mbsys_kmbes_mrz *)&store->mrz[imrz];
       struct mbsys_kmbes_xmt *xmt = (struct mbsys_kmbes_xmt *)&store->xmt[imrz];
 
-      if (change_timestamp) {
-        mrz->header.time_sec = time_sec;
-        mrz->header.time_nanosec = time_nanosec;
-        xmt->header.time_sec = time_sec;
-        xmt->header.time_nanosec = time_nanosec;
+      if (time_d != time_d_ref) {
+        const double mrz_time_d = time_d + (((double)mrz->header.time_sec)
+                                            + MBSYS_KMBES_NANO * mrz->header.time_nanosec - time_d_ref);
+        mrz->header.time_sec = (unsigned int)floor(mrz_time_d);
+        mrz->header.time_nanosec = (unsigned int)((mrz_time_d - (double)mrz->header.time_sec) * 1.0e9);
+        xmt->header.time_sec = mrz->header.time_sec;
+        xmt->header.time_nanosec = mrz->header.time_nanosec;
       }
-      /* the navigation passed in is that of the sonar reference point, so the vessel reference
-          point navigation of the #MRZ datagram is displaced from it by the lever arm */
-      if (xmt->xmtPingInfo.longitude != navlon || xmt->xmtPingInfo.latitude != navlat
-          || mrz->pingInfo.headingVessel_deg != heading) {
+
+      /* The navigation passed in is that of the sonar reference point, so the vessel reference
+          point navigation of the #MRZ datagram is displaced from it by the lever arm. The differences
+          in longitude and heading between the sub-pings are taken the short way round. */
+      if (navlon != navlon_ref || navlat != navlat_ref || heading != heading_ref) {
+        double mrz_heading = heading + remainder(mrz->pingInfo.headingVessel_deg - heading_ref, 360.0);
+        if (mrz_heading < 0.0)
+          mrz_heading += 360.0;
+        else if (mrz_heading >= 360.0)
+          mrz_heading -= 360.0;
+        if (heading != heading_ref) {
+          mrz->pingInfo.headingVessel_deg = mrz_heading;
+          xmt->xmtPingInfo.heading = mrz_heading;
+        }
+        xmt->xmtPingInfo.longitude = navlon + remainder(xmt->xmtPingInfo.longitude - navlon_ref, 360.0);
+        xmt->xmtPingInfo.latitude = navlat + (xmt->xmtPingInfo.latitude - navlat_ref);
         double dlon;
         double dlat;
-        mb_platform_displacement_to_lonlat(navlat, heading, xmt->xmtPingInfo.lever_acrosstrack,
+        mb_platform_displacement_to_lonlat(xmt->xmtPingInfo.latitude, mrz_heading, xmt->xmtPingInfo.lever_acrosstrack,
                                            xmt->xmtPingInfo.lever_alongtrack, &dlon, &dlat);
-        mrz->pingInfo.longitude_deg = navlon - dlon;
-        mrz->pingInfo.latitude_deg = navlat - dlat;
+        mrz->pingInfo.longitude_deg = xmt->xmtPingInfo.longitude - dlon;
+        mrz->pingInfo.latitude_deg = xmt->xmtPingInfo.latitude - dlat;
       }
-      mrz->pingInfo.headingVessel_deg = heading;
-      xmt->xmtPingInfo.longitude = navlon;
-      xmt->xmtPingInfo.latitude = navlat;
-      xmt->xmtPingInfo.heading = heading;
-      xmt->xmtPingInfo.speed = speed /  3.6;
-      mrz->pingInfo.txTransducerDepth_m = draft - heave;
-      xmt->xmtPingInfo.sensordepth = draft - heave;
-      xmt->xmtPingInfo.roll = roll;
-      xmt->xmtPingInfo.pitch = pitch;
-      xmt->xmtPingInfo.heave = heave;
+
+      if (speed != 3.6 * speed_ref)
+        xmt->xmtPingInfo.speed = MAX(0.0, speed / 3.6 + (xmt->xmtPingInfo.speed - speed_ref));
+
+      /* the draft passed in is the depth of the transducer at the time of the ping, as returned by
+          mbsys_kmbes_extract_nav(), so the heave is already in it */
+      if (draft != draft_ref) {
+        const double sensordepth = draft + (mrz->pingInfo.txTransducerDepth_m - draft_ref);
+        mrz->pingInfo.txTransducerDepth_m = sensordepth;
+        xmt->xmtPingInfo.sensordepth = sensordepth;
+      }
+
+      if (roll != roll_ref)
+        xmt->xmtPingInfo.roll = roll + (xmt->xmtPingInfo.roll - roll_ref);
+      if (pitch != pitch_ref)
+        xmt->xmtPingInfo.pitch = pitch + (xmt->xmtPingInfo.pitch - pitch_ref);
+      if (heave != heave_ref)
+        xmt->xmtPingInfo.heave = heave + (xmt->xmtPingInfo.heave - heave_ref);
     }
   }
 

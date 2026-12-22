@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+
+# See README file for copying and redistribution conditions.
+
+"""Tests of the values stored with each swath of KMALL (format 261) data by mbprocess.
+
+The data are two dual swath pings of an EM304 on NOAA Ship Okeanos Explorer (cruise
+EX2101, public domain): whole datagrams copied unchanged from the original file. The two
+swaths of a ping have their own time, position, heading, speed, sonar depth and attitude,
+which mblist lists only for the first one, so the tests read them from the #MRZ and #XMT
+datagrams of the format 261 files.
+"""
+
+import lzma
+import math
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+
+KMALL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261', 'EX2101_0351_cut.kmall.xz')
+
+
+def datagrams(path):
+  """Type and bytes of each datagram of a KMALL or format 261 file."""
+  with open(path, 'rb') as f:
+    data = f.read()
+  i = 0
+  while i < len(data):
+    size = struct.unpack_from('<I', data, i)[0]
+    yield data[i + 4:i + 8].decode(), data[i:i + size]
+    i += size
+
+
+def read_swaths(path):
+  """The values of each swath, by ping counter and receiver fan: those of the ping, and under
+  'soundings' the depth, acrosstrack and alongtrack distance of each beam with a detection, under
+  'no detection' the distances of the others."""
+  swaths = {}
+  for kind, d in datagrams(path):
+    if kind not in ('#MRZ', '#XMT'):
+      continue
+    common, ping = struct.unpack_from('<HH', d, 24)
+    v = swaths.setdefault((ping, d[29]), {})
+    v['time ' + kind] = struct.unpack_from('<II', d, 12)
+    k = 24 + common
+    if kind == '#XMT':
+      for name, form, offset in (('longitude', 'd', 8), ('latitude', 'd', 16), ('sensordepth', 'd', 24), ('heading', 'd', 32),
+                                 ('speed', 'f', 40), ('roll', 'f', 44), ('pitch', 'f', 48), ('heave', 'f', 52)):
+        v[name] = struct.unpack_from('<' + form, d, k + offset)[0]
+      v['lever arm'] = struct.unpack_from('<ff', d, k + 60)
+      continue
+    size, nsectors, sector_size = struct.unpack_from('<H', d, k)[0], *struct.unpack_from('<HH', d, k + 92)
+    v['heading #MRZ'], v['sonar depth #MRZ'] = struct.unpack_from('<f', d, k + 96)[0], struct.unpack_from('<f', d, k + 104)[0]
+    v['latitude #MRZ'], v['longitude #MRZ'] = struct.unpack_from('<dd', d, k + 124)
+    k += size + nsectors * sector_size
+    size, nmain, _, sounding_size = struct.unpack_from('<HHHH', d, k)
+    nextra, nclasses, class_size = struct.unpack_from('<HHH', d, k + 26)
+    k += size + nclasses * class_size
+    v['soundings'], v['no detection'] = {}, []
+    for i in range(nmain + nextra):
+      s = k + i * sounding_size
+      if d[s + 11] != 1:  # beam flag: 1 is a beam without a detection
+        v['soundings'][i] = struct.unpack_from('<fff', d, s + 96)
+      else:
+        v['no detection'].append(struct.unpack_from('<ff', d, s + 100))
+  return swaths
+
+
+class KmallDepthTest(unittest.TestCase):
+
+  @classmethod
+  def setUpClass(cls):
+    cls.tmp = tempfile.TemporaryDirectory()
+    with lzma.open(KMALL) as f, open(os.path.join(cls.tmp.name, 'line.kmall'), 'wb') as g:
+      g.write(f.read())
+    cls.run_program('mbpreprocess', '--input=line.kmall', '--format=261')
+    cls.swaths = read_swaths(os.path.join(cls.tmp.name, 'line.mb261'))
+
+  @classmethod
+  def tearDownClass(cls):
+    cls.tmp.cleanup()
+
+  @classmethod
+  def run_program(cls, name, *args):
+    return subprocess.run([os.path.abspath('../../src/utilities/' + name)] + list(args), cwd=cls.tmp.name,
+                          check=True, capture_output=True, text=True).stdout
+
+  def process(self, name, *parameters):
+    """The swaths of file name processed by mbprocess, and the name of the output file."""
+    self.run_program('mbset', '-F261', '-I', name, *['-P' + p for p in parameters])
+    self.run_program('mbprocess', '-F261', '-I', name)
+    output = name.replace('.mb261', 'p.mb261')
+    return read_swaths(os.path.join(self.tmp.name, output)), output
+
+  def testData(self):
+    """The data show the faults tested here: the ship heaves, and the swaths of the second ping differ."""
+    self.assertEqual(sorted(self.swaths), [(507, 0), (507, 1), (508, 0), (508, 1)])
+    self.assertGreater(min(abs(v['heave']) for v in self.swaths.values()), 0.08)
+    for value in ('longitude', 'sensordepth', 'heading', 'speed', 'roll', 'pitch', 'heave'):
+      self.assertNotEqual(self.swaths[(508, 0)][value], self.swaths[(508, 1)][value], value)
+
+  def testNothingChanged(self):
+    """mbprocess without a correction leaves every value of both swaths as it is, once and again:
+    each run took the heave from the sonar depth and gave the second swath the values of the first."""
+    name = 'line.mb261'
+    for run in range(1, 4):
+      swaths, name = self.process(name, 'DRAFTMODE:1', 'DRAFTOFFSET:0.0')
+      self.assertEqual(sorted(swaths), sorted(self.swaths))
+      for key, before in self.swaths.items():
+        with self.subTest(run=run, ping=key[0], swath=key[1]):
+          after = swaths[key]
+          for value in before:
+            if value not in ('soundings', 'no detection'):
+              self.assertEqual(after[value], before[value], value)
+          # beams without a detection have no distance from the sonar
+          self.assertEqual(set(after['no detection']), {after['lever arm']})
+          self.assertEqual(sorted(after['soundings']), sorted(before['soundings']))
+          for beam, sounding in before['soundings'].items():
+            for new, old in zip(after['soundings'][beam], sounding):
+              self.assertAlmostEqual(new, old, delta=0.001)
+
+  def testCorrections(self):
+    """A sonar depth, heading and position correction changes both swaths by its amount, and nothing else."""
+    shutil.copy(os.path.join(self.tmp.name, 'line.mb261'), os.path.join(self.tmp.name, 'corrected.mb261'))
+    swaths, _ = self.process('corrected.mb261', 'DRAFTMODE:1', 'DRAFTOFFSET:2.0', 'HEADINGMODE:2', 'HEADINGOFFSET:10.0',
+                             'NAVSHIFTX:100.0', 'NAVSHIFTY:-50.0')
+    self.assertEqual(sorted(swaths), sorted(self.swaths))
+    metres = math.radians(1.0) * 6371000.0
+    for key, before in self.swaths.items():
+      with self.subTest(ping=key[0], swath=key[1]):
+        after = swaths[key]
+        for value in ('sensordepth', 'sonar depth #MRZ'):
+          self.assertAlmostEqual(after[value] - before[value], 2.0, places=5)
+        for value in ('heading', 'heading #MRZ'):
+          self.assertAlmostEqual(after[value] - before[value], 10.0, places=4)
+        east = (after['longitude'] - before['longitude']) * metres * math.cos(math.radians(before['latitude']))
+        north = (after['latitude'] - before['latitude']) * metres
+        self.assertAlmostEqual(east, 100.0, delta=1.0)  # the metre conversion here is that of a sphere
+        self.assertAlmostEqual(north, -50.0, delta=0.5)
+        for value in ('time #MRZ', 'time #XMT', 'speed', 'roll', 'pitch', 'heave'):
+          self.assertEqual(after[value], before[value], value)
+        for beam, sounding in before['soundings'].items():
+          depth, across, along = (new - old for new, old in zip(after['soundings'][beam], sounding))
+          self.assertAlmostEqual(depth, 2.0, delta=0.001)
+          self.assertLess(math.hypot(across, along), 0.1)  # the way between the swaths turns with the heading
+    # the second swath stays where it was beside the first
+    for value, places in (('longitude', 9), ('latitude', 9), ('heading', 4), ('sensordepth', 5)):
+      self.assertAlmostEqual(swaths[(508, 1)][value] - swaths[(508, 0)][value],
+                             self.swaths[(508, 1)][value] - self.swaths[(508, 0)][value], places=places)
+
+
+if __name__ == '__main__':
+  unittest.main()
