@@ -78,7 +78,7 @@ class KmallDatalistTest(unittest.TestCase):
     with lzma.open(os.path.join(cls.testdata, 'mb261', 'EX2101_0351_cut.kmall.xz')) as f:
       cls.kmall = f.read()
 
-  def preprocess(self, files):
+  def preprocess(self, files, options=()):
     """Run mbpreprocess on a datalist of files (name, format, content): its output files and its messages."""
     env = dict(os.environ)
     env['PATH'] = self.programs + os.pathsep + env.get('PATH', '')
@@ -88,8 +88,8 @@ class KmallDatalistTest(unittest.TestCase):
           f.write(content)
       with open(os.path.join(directory, 'list.mb-1'), 'w') as f:
         f.write(''.join('%s %d\n' % (name, mbformat) for name, mbformat, _ in files))
-      messages = subprocess.run([os.path.join(self.programs, 'mbpreprocess'), '--input=list.mb-1', '--format=-1'],
-                                cwd=directory, env=env, check=True, stdout=subprocess.DEVNULL,
+      messages = subprocess.run([os.path.join(self.programs, 'mbpreprocess'), '--input=list.mb-1', '--format=-1',
+                                 *options], cwd=directory, env=env, check=True, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE, universal_newlines=True).stderr
       outputs = {}
       for name in set(os.listdir(directory)) - {name for name, _, _ in files} - {'list.mb-1'}:
@@ -110,6 +110,20 @@ class KmallDatalistTest(unittest.TestCase):
     self.assertEqual(sum(datagram[4:8] == b'#MRZ' for datagram in expected), 2)
     self.assertTrue(without_first_ping(outputs[0][name]) == expected, name + ' is not the same as from the file alone')
     return messages
+
+  def testMotionDataWithoutPositions(self):
+    """The first motion system of this ship logs no positions. If its data are chosen, each sample gets a position
+    interpolated from the positions in the file, so that the pings are placed as with the data of the second one."""
+    options = ['--%s-async=29' % value for value in ('nav', 'heading', 'attitude')]
+    navigation = []
+    for outputs in (self.preprocess([('line.kmall', 261, self.kmall)], options)[0],
+                    self.preprocess([('line.kmall', 261, self.kmall)])[0]):
+      lines = outputs['line.mb261.fnv'].decode().splitlines()
+      navigation.append([[float(value) for value in line.split()[7:9]] for line in lines if line[0] != '#'])
+    self.assertEqual([len(positions) for positions in navigation], [2, 2])
+    for position, expected in list(zip(*navigation))[1:]:  # the first ping is older than the motion data
+      self.assertAlmostEqual(position[0], expected[0], delta=0.00001)  # degrees, 1 m
+      self.assertAlmostEqual(position[1], expected[1], delta=0.00001)
 
   def testOrderOfFiles(self):
     files = [('first.kmall', 261, self.kmall), ('second.kmall', 261, later(self.kmall, 3600)),

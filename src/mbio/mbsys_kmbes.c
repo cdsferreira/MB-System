@@ -3265,7 +3265,7 @@ int mbsys_kmbes_extract_nnav(int verbose, void *mbio_ptr, void *store_ptr, int n
 							  * skm->sample[i].KMdefault.velEast);
 	  }
 	  else  if (mb_io_ptr->nfix > 0) {
-		mb_navint_interp(verbose, mbio_ptr, time_d[i], heading[i], speed[i], navlon, navlat, speed, error);
+		mb_navint_interp(verbose, mbio_ptr, time_d[i], heading[i], 0.0, &navlon[i], &navlat[i], &speed[i], error);
 	  }
 	  else {
 		navlon[i] = xmt->xmtPingInfo.longitude;
@@ -3330,7 +3330,7 @@ int mbsys_kmbes_extract_nnav(int verbose, void *mbio_ptr, void *store_ptr, int n
 							  * skm->sample[i].KMdefault.velEast);
 	  }
 	  else  if (mb_io_ptr->nfix > 0) {
-		mb_navint_interp(verbose, mbio_ptr, time_d[i], heading[i], speed[i], navlon, navlat, speed, error);
+		mb_navint_interp(verbose, mbio_ptr, time_d[i], heading[i], 0.0, &navlon[i], &navlat[i], &speed[i], error);
 	  }
 	  else {
 		navlon[i] = xmt->xmtPingInfo.longitude;
