@@ -108,6 +108,27 @@ constexpr int MBPREPROCESS_RESON7K3_HEADING_SOURCES[] = {MB_DATA_NAV, MB_DATA_AT
                                                          MB_DATA_ATTITUDE2};
 constexpr int MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES[] = {MB_DATA_ATTITUDE, MB_DATA_ATTITUDE1, MB_DATA_ATTITUDE2};
 
+/* Survey records before the first or after the last value of a file merged with them, which get
+   that value: their number and the longest time to that value */
+struct outside_records {
+  int num = 0;
+  double time_max = 0.0;
+  void add(const double *values_time_d, int num_values, double time_d) {
+    /* the times in text files are rounded */
+    constexpr double time_tolerance = 0.01;
+    const double outside = std::max(values_time_d[0] - time_d, time_d - values_time_d[num_values - 1]);
+    if (outside > time_tolerance) {
+      num++;
+      time_max = std::max(time_max, outside);
+    }
+  }
+  void warn(const char *values, int num_records, const char *file) const {
+    if (num > 0)
+      fprintf(stderr, "\nWarning: %d of %d survey records of %s are before the first or after the last\n"
+              "value of the %s file (up to %.2f s) and have that value\n", num, num_records, file, values, time_max);
+  }
+};
+
 /* Choose the asynchronous source automatically from the record kinds found in
    a file: switch *async to kind if kind is one of the sources and either no
    data have been taken from the current source yet or kind has a higher
@@ -2996,6 +3017,10 @@ int main(int argc, char **argv) {
   int n_rf_data_missing = 0;
   int n_rf_attitude_missing = 0;
   double attitude_missing_max = 0.0;
+  outside_records nav_outside;
+  outside_records sensordepth_outside;
+  outside_records heading_outside;
+  outside_records attitude_outside;
   n_rt_data = 0;
   n_rt_comment = 0;
   n_rt_nav = 0;
@@ -3402,6 +3427,10 @@ int main(int argc, char **argv) {
       n_rf_data_missing = 0;
       n_rf_attitude_missing = 0;
       attitude_missing_max = 0.0;
+      nav_outside = outside_records();
+      sensordepth_outside = outside_records();
+      heading_outside = outside_records();
+      attitude_outside = outside_records();
       n_wf_data = 0;
       n_wf_comment = 0;
       n_wf_nav = 0;
@@ -3644,18 +3673,24 @@ int main(int argc, char **argv) {
             /* interp_status = */
             mb_linear_interp(verbose, nav_time_d - 1, nav_speed - 1, n_nav, time_d, &speed_org, &jnav, &interp_error);
             nav_changed = true;
+            if (nav_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
+              nav_outside.add(nav_time_d, n_nav, time_d);
           }
           bool sensordepth_changed = false;
           if (n_sensordepth > 0) {
             /* interp_status = */ mb_linear_interp(verbose, sensordepth_time_d - 1, sensordepth_sensordepth - 1, n_sensordepth,
                              time_d, &sensordepth_org, &jsensordepth, &interp_error);
             sensordepth_changed = true;
+            if (sensordepth_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
+              sensordepth_outside.add(sensordepth_time_d, n_sensordepth, time_d);
           }
           bool heading_changed = false;
           if (n_heading > 0) {
             /* interp_status = */ mb_linear_interp_heading(verbose, heading_time_d - 1, heading_heading - 1, n_heading, time_d,
                                  &heading_org, &jheading, &interp_error);
             heading_changed = true;
+            if (heading_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
+              heading_outside.add(heading_time_d, n_heading, time_d);
           }
           bool altitude_changed = false;
           if (n_altitude > 0) {
@@ -3681,6 +3716,9 @@ int main(int argc, char **argv) {
                 n_rf_attitude_missing++;
                 attitude_missing_max = std::max(attitude_missing_max, std::min(fabs(time_before), fabs(time_after)));
               }
+            }
+            else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
+              attitude_outside.add(attitude_time_d, n_attitude, time_d);
             }
           }
           if (n_sensordepth > 0 || n_attitude > 0) {
@@ -4041,6 +4079,12 @@ int main(int argc, char **argv) {
                 "are unreliable\n",
                 n_rf_attitude_missing, n_rf_data, ifile, attitude_missing_max);
       }
+
+      /* warn about survey records that files given by options do not cover */
+      nav_outside.warn("navigation", n_rf_data, ifile);
+      sensordepth_outside.warn("sensor depth", n_rf_data, ifile);
+      heading_outside.warn("heading", n_rf_data, ifile);
+      attitude_outside.warn("attitude", n_rf_data, ifile);
 
       /* output data counts */
       if (verbose > 0) {

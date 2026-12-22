@@ -148,6 +148,12 @@ The \fBmbprocess\fP commands found in parameter files are:
           1: navigation merge on
    NAVFILE filename
         sets navigation file path [no default]
+        \- note: the file has to cover the time of the survey
+          records: a record before the first or after the
+          last fix has the values of that fix, and mbprocess
+          prints a warning with the number of these records
+          and the longest time to that fix. The same holds
+          for NAVADJFILE, ATTITUDEFILE and SONARDEPTHFILE.
    NAVFORMAT constant
         sets navigation file format [9]
  	see below (NAVIGATION FORMATS section) for

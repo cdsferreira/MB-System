@@ -311,6 +311,24 @@ class KmallInputsTest(unittest.TestCase):
     for before, after in zip(*positions):
       self.assertLess(distance(before, after), 0.01)
 
+  def testFilesThatEndTooEarly(self):
+    """Both programs say how many pings a file merged with the data does not cover, and nothing if it covers all."""
+    self.preprocess(self.em304)
+    first, second = [ping.time for ping in pings(self.read('file.mb261'))[::2]]
+    for name, end, expected in (('all pings', second + 1.0, None), ('first ping', first + 1.0, second - first - 1.0)):
+      with self.subTest(name=name):
+        self.write('nav.txt', ''.join('%.6f 0.0 0.0 0.0\n' % time for time in (first - 1.0, end)))
+        self.preprocess(self.em304)
+        self.run_program('mbset', '--input=file.mb261', '-PNAVFILE:nav.txt', '-PNAVFORMAT:1')
+        _, processing = self.run_program('mbprocess', '--force', '--input=file.mb261')
+        _, preprocessing = self.preprocess(self.em304, '--nav-file=nav.txt', '--nav-file-format=1')
+        for messages in (processing, preprocessing):
+          if expected is None:
+            self.assertNotIn('before the first or after the last', messages)
+          else:
+            self.assertRegex(messages, r'1 of 2 survey records of \S+ are before the first or after the last\s+'
+                             r'value of the navigation file \(up to %.2f s\)' % expected)
+
   def testSurveyLatency(self):
     """A time latency applied to the survey changes the time of all swaths of a ping by the same amount, and their
     positions are those of these times."""

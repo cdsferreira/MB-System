@@ -332,7 +332,10 @@ already exist and are up to date relative to the inputs.
 Specifies an external time series file from which to merge sonar position (navigation),
 replacing navigation data included in the data stream.
 By default \fBmbpreprocess\fP attempts to use navigation values included in the
-input data.
+input data. The file has to cover the time of the survey data: a ping before its first or
+after its last value has that value, and \fBmbpreprocess\fP then prints a warning with the
+number of these pings and the longest time to that value. The same holds for the files
+of sensor depth, heading and attitude.
 .TP
 .B \-\-nav-file-format\fP=\fIformat_id\fP
 .br

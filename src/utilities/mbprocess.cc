@@ -77,6 +77,27 @@ static const char *shell_word(const char *text, char *out, size_t size) {
 #include "mbsys_atlas.h"
 #include "mbsys_ldeoih.h"
 
+/* Survey records before the first or after the last value of a file merged with them, which get
+   that value: their number and the longest time to that value */
+struct outside_records {
+  int num = 0;
+  double time_max = 0.0;
+  void add(const double *values_time_d, int num_values, double time_d) {
+    /* the times in text files are rounded */
+    constexpr double time_tolerance = 0.01;
+    const double outside = std::max(values_time_d[0] - time_d, time_d - values_time_d[num_values - 1]);
+    if (outside > time_tolerance) {
+      num++;
+      time_max = std::max(time_max, outside);
+    }
+  }
+  void warn(const char *values, int num_records, const char *file) const {
+    if (num > 0)
+      fprintf(stderr, "\nWarning: %d of %d survey records of %s are before the first or after the last\n"
+              "value of the %s file (up to %.2f s) and have that value\n", num, num_records, file, values, time_max);
+  }
+};
+
 /* define sidescan correction table structure */
 struct mbprocess_sscorr_struct {
   double time_d;
@@ -913,6 +934,12 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double ssv;
   int sensorhead = 0;
   int sensortype = 0;
+
+  /* survey records that the files merged with them do not cover */
+  outside_records nav_outside;
+  outside_records attitude_outside;
+  outside_records sensordepth_outside;
+  outside_records navadj_outside;
 
   /* edit save file control variables */
   struct mb_esf_struct esf;
@@ -4798,6 +4825,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     /* interpolate the navigation if desired */
     if (*error == MB_ERROR_NO_ERROR && process->mbp_nav_mode == MBP_NAV_ON &&
         (kind == MB_DATA_DATA || kind == nav_source)) {
+      if (kind == MB_DATA_DATA)
+        nav_outside.add(ntime, nnav, time_d);
+
       /* interpolate navigation */
       if (process->mbp_nav_algorithm == MBP_NAV_SPLINE && time_d >= ntime[0] && time_d <= ntime[nnav - 1]) {
         mb_spline_interp(verbose, ntime - 1, nlon - 1, nlonspl - 1, nnav, time_d, &navlon, &inavtime, error);
@@ -4842,6 +4872,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     /* interpolate the attitude if desired */
     if (*error == MB_ERROR_NO_ERROR && process->mbp_attitude_mode == MBP_ATTITUDE_ON &&
         (kind == MB_DATA_DATA || kind == nav_source)) {
+      if (kind == MB_DATA_DATA)
+        attitude_outside.add(attitudetime, nattitude, time_d);
+
       /* interpolate adjusted navigation */
       mb_linear_interp(verbose, attitudetime - 1, attituderoll - 1,
                         nattitude, time_d, &roll, &iattitudetime, error);
@@ -4858,6 +4891,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     /* interpolate the sensordepth if desired */
     if (*error == MB_ERROR_NO_ERROR && process->mbp_sensordepth_mode == MBP_SENSORDEPTH_ON &&
         (kind == MB_DATA_DATA || kind == nav_source)) {
+      if (kind == MB_DATA_DATA)
+        sensordepth_outside.add(fsensordepthtime, nsensordepth, time_d);
+
       /* interpolate adjusted navigation */
       mb_linear_interp(verbose, fsensordepthtime - 1, fsensordepth - 1, nsensordepth, time_d, &draft,
                                  &isensordepthtime, error);
@@ -4897,6 +4933,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     /* interpolate the adjusted navigation if desired */
     if (*error == MB_ERROR_NO_ERROR && process->mbp_navadj_mode >= MBP_NAVADJ_LL &&
         (kind == MB_DATA_DATA || kind == nav_source)) {
+      if (kind == MB_DATA_DATA)
+        navadj_outside.add(natime, nanav, time_d);
+
       /* interpolate adjusted navigation */
       if (process->mbp_navadj_algorithm == MBP_NAV_SPLINE && time_d >= natime[0] && time_d <= natime[nanav - 1]) {
         mb_spline_interp(verbose, natime - 1, nalon - 1, nalonspl - 1, nanav, time_d, &navlon, &inavadjtime, error);
@@ -6216,6 +6255,12 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   if (resf_fp != nullptr) {
     fclose(resf_fp);
   }
+
+  /* warn about survey records that the files merged with them do not cover */
+  nav_outside.warn("navigation", idata, process->mbp_ifile);
+  attitude_outside.warn("attitude", idata, process->mbp_ifile);
+  sensordepth_outside.warn("sonar depth", idata, process->mbp_ifile);
+  navadj_outside.warn("adjusted navigation", idata, process->mbp_ifile);
 
   /* report the theme correction */
   if (amptheme != nullptr)
