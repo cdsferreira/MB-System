@@ -314,6 +314,14 @@ class KmallInputsTest(unittest.TestCase):
       position = Fix(float(receiver_row[6]), float(receiver_row[8]), float(receiver_row[7]))
       self.assertLess(distance(position, swath), 0.01)
 
+  def testSoundSpeedKept(self):
+    """Without a sound speed file, the options for its source keep the sound speed in the data."""
+    expected, _ = self.preprocess(self.em712, '--recalculate-bathymetry')
+    for option in ('--soundspeed-async=19', '--soundspeed-sensor=0'):
+      output, messages = self.preprocess(self.em712, option)
+      self.assertTrue(output == expected, option + ' changes the survey file')
+      self.assertIn('the sound speed in the survey data is kept', messages)
+
 
   def testDamagedNmeaLines(self):
     """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""

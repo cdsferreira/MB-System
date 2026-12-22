@@ -1706,6 +1706,12 @@ int main(int argc, char **argv) {
     else if (verbose > 0)
       fprintf(stderr, "%d soundspeed records loaded from file %s\n", n_soundspeed, soundspeed_file);
   }
+  else if (preprocess_pars.modify_soundspeed) {
+    /* sound speed values are not read from the data records of any format */
+    fprintf(stderr, "\nWarning: sound speed values can only be taken from a file given with\n"
+                    "--soundspeed-file, so the sound speed in the survey data is kept.\n");
+    preprocess_pars.modify_soundspeed = false;
+  }
 
   /*-------------------------------------------------------------------*/
 

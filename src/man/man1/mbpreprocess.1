@@ -868,42 +868,35 @@ value are:
    1: ASCCI text file with lines of the form:
         time_d soundspeed
       where time_d is time in decimal epoch seconds (seconds since 1970), and
-      soundspeed values are in meters positive down.
+      soundspeed values are in meters per second.
 .br
    2: ASCCI text file with lines of the form:
         year month day hour minute second soundspeed
       where year, month, day, hour, and minute values are integers, the second
-      value is decimal, and soundspeed values are in meters positive down.
+      value is decimal, and soundspeed values are in meters per second.
 .br
    3: ASCCI text file with lines of the form:
         year julian_day hour minute second soundspeed
       where year, julian_day, hour, and minute values are integers, the second
-      value is decimal, and soundspeed values are in meters positive down.
+      value is decimal, and soundspeed values are in meters per second.
 .br
    4: ASCCI text file with lines of the form:
         year julian_day day_minute second soundspeed
       where year, julian_day, and day_minute values are integers, the second
-      value is decimal, and soundspeed values are in meters positive down.
+      value is decimal, and soundspeed values are in meters per second.
 .TP
 .B --soundspeed-async=\fIRECORDTYPE\fP
 Specifies the type of data records from which sound speed values
-are derived (as defined with \fB\-\-soundspeed-file-format\fP). Options for the
-\fIrecord_kind\fP include:
-.br
-    MB_DATA_DATA:       1 (survey data)
-    MB_DATA_SSV:       19 (sound speed data)
-    MB_DATA_CTD:       34 (sound speed data)
-.br
-What types of data records are present is format-dependent, as is the default
-choice of which record type is used as the sound speed source. The
-program \fBmbinfo\fP can be used with the \fB-N\fP option to determine the numbers
-of different record types present in a data file.
+are derived. \fBmbpreprocess\fP does not read sound speed values from the data
+records of any format: with this option it gives a warning, keeps the sound speed
+in the survey data, and recalculates the bathymetry with it. Use
+\fB--soundspeed-file\fP to change the sound speed.
 .TP
 .B --soundspeed-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor
-description associated with the navigation data being used, whether that
-derives from asynchronous records in the data stream or from an external
-navigation file.
+description associated with the sound speed data being used. No property of this
+sensor is used. Without \fB--soundspeed-file\fP this option has the same effect as
+\fB--soundspeed-async\fP.
 .br
 .TP
 .B --time-latency-file=\fIFILE\fP
