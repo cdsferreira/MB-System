@@ -127,6 +127,35 @@ class KmallDepthTest(unittest.TestCase):
     for listed in self.run_program('mblist', '-F261', '-I', 'line.mb261', '-OS').split():
       self.assertAlmostEqual(float(listed), 3.6 * speed, delta=0.4)  # km/h
 
+  def testDepthSensor(self):
+    """The depth of an underwater vehicle is measured at its depth sensor, and the DPHI line of the installation text
+    gives the place of this sensor. The sonar depth needs the lever arm from there to the transmit array, turned with
+    roll and pitch. (Here the line is added to the data of the ship, and the depth of the sensor comes from a file.)"""
+    with open(os.path.join(self.tmp.name, 'depth.txt'), 'w') as f:
+      for time_d in (0.0, 4.0e9):
+        f.write('%.1f 50.0\n' % time_d)
+    swaths = []
+    for name, sensor in (('without.kmall', b'DPHI:U=NOT_SET'), ('with.kmall', b'DPHI:X=-10.000;Y=2.000;Z=3.000;D=0.000;U=ACTIVE')):
+      with open(os.path.join(self.tmp.name, name), 'wb') as f:
+        for kind, d in datagrams(os.path.join(self.tmp.name, 'line.kmall')):
+          if kind == '#IIP':
+            self.assertIn(b'DPHI:U=NOT_SET', d)
+            self.assertIn(b'TRAI_TX1:N=0;X=6.167;Y=1.814;Z=6.797;', d)
+            body = d[22:-4].replace(b'DPHI:U=NOT_SET', sensor)
+            size = struct.pack('<I', 22 + len(body) + 4)
+            d = size + d[4:20] + struct.pack('<H', len(body) + 2) + body + size
+          f.write(d)
+      self.run_program('mbpreprocess', '--input=' + name, '--format=261', '--sensordepth-file=depth.txt',
+                       '--sensordepth-file-format=1')
+      swaths.append(read_swaths(os.path.join(self.tmp.name, name.replace('.kmall', '.mb261'))))
+    for key, v in swaths[1].items():
+      with self.subTest(ping=key[0], swath=key[1]):
+        roll, pitch = math.radians(v['roll']), math.radians(v['pitch'])
+        lever = ((6.797 - 3.0) * math.cos(roll) * math.cos(pitch) + (1.814 - 2.0) * math.sin(roll) * math.cos(pitch) -
+                 (6.167 + 10.0) * math.sin(pitch))
+        for value in ('sensordepth', 'sonar depth #MRZ'):
+          self.assertAlmostEqual(v[value] - swaths[0][key][value], lever, delta=0.001)
+
   def testNothingChanged(self):
     """mbprocess without a correction leaves every value of both swaths as it is, once and again:
     each run took the heave from the sonar depth and gave the second swath the values of the first."""

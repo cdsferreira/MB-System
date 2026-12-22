@@ -185,6 +185,23 @@ class KmallRaytraceTest(unittest.TestCase):
     """The vessel of the same file crosses 180 degrees between the first and the second swath of a ping."""
     self.compareAcrossDateLine('EX2101_0351_cut.kmall.xz', 258.6609721)
 
+  def testDepthSensorWithoutDepths(self):
+    """A depth sensor added to the installation text of the EM712 file, without depths measured by it. This changes
+    nothing, and the active motion sensor keeps its number, which is 5."""
+    def add_sensor(data):
+      size = struct.unpack_from('<I', data)[0]
+      self.assertEqual(data[4:8], b'#IIP')
+      text = data[22:size - 4].replace(b'DPHI:U=NOT_SET', b'DPHI:X=-10.000;Y=2.000;Z=3.000;D=0.000;U=ACTIVE')
+      self.assertGreater(len(text), size - 26)
+      size_changed = struct.pack('<I', len(text) + 26)
+      return size_changed + data[4:20] + struct.pack('<H', len(text) + 2) + text + size_changed + data[size:]
+
+    errors = self.recalculate('FKt260517_0002_cut.kmall.xz')
+    with_sensor = self.recalculate('FKt260517_0002_cut.kmall.xz', add_sensor, ('--attitude-sensor=5', '--heading-sensor=5'))
+    for key, error in errors.items():
+      for value, value_with_sensor in zip(error, with_sensor[key]):
+        self.assertAlmostEqual(value, value_with_sensor, delta=0.02)
+
   def testAngleMode(self):
     """One ping of the EM304 of NOAA Ship Okeanos Explorer (cruise EX2401, public domain), 4700 m deep. The sound speed
     measured at the sonar is 0.21 m/s below that of the profile, and the beam angles belong to the measured one. The

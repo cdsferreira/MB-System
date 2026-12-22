@@ -329,7 +329,8 @@ static bool mbsys_kmbes_iip_active(const char *start, const char *end) {
     from the TRAI_TX1/TRAI_RX1 lines (transmit/receive transducer; model name
     from the SYSTEM line); up to three position sensors come from the
     POSI_1/POSI_2/POSI_3 lines; up to two motion (attitude) sensors come from
-    the ATTI_1/ATTI_2 lines. Whichever POSI_n/ATTI_n line is marked
+    the ATTI_1/ATTI_2 lines; the depth sensor of an underwater vehicle comes
+    from the DPHI line. Whichever POSI_n/ATTI_n line is marked
     "U=ACTIVE" selects the platform's primary source of
     position/heading/rollpitch/heave. install_txt reports offsets in
     Kongsberg's own SCS convention (X=forward, Y=starboard, Z=down); as in
@@ -479,6 +480,34 @@ int mbsys_kmbes_extract_platform(int verbose, void *mbio_ptr, void *store_ptr, i
         platform->source_heading = *source_rollpitch_n[i];
         platform->source_heave = *source_rollpitch_n[i];
       }
+    }
+
+    /* depth sensor DPHI (pressure sensor of an underwater vehicle) -> source_depth1, used if active.
+        It is the last one, so that the numbers of the other sensors are the same with and without
+        it. The depths in the #SDE datagrams are taken as those at the place of this sensor. All
+        data seen so far have X=0;Y=0;Z=0 here, so whether they are, or have been corrected for
+        X, Y and Z, is not known. */
+    if (status == MB_SUCCESS && mbsys_kmbes_iip_segment(store, "DPHI:", &value_start, &value_end) &&
+        mbsys_kmbes_iip_active(value_start, value_end)) {
+      if (platform->source_depth1 < 0) {
+        const int capability1 = MB_SENSOR_CAPABILITY1_DEPTH;
+        const int capability2 = MB_SENSOR_CAPABILITY2_NONE;
+        status = mb_platform_add_sensor(verbose, (void *)platform, MB_SENSOR_TYPE_PRESSURE, NULL, NULL, NULL, capability1,
+                                        capability2, 1, 0, error);
+        if (status == MB_SUCCESS)
+          platform->source_depth1 = platform->num_sensors - 1;
+      }
+      if (status == MB_SUCCESS && platform->source_depth1 >= 0 &&
+          platform->sensors[platform->source_depth1].num_offsets == 1) {
+        double x = 0.0, y = 0.0, z = 0.0;
+        mbsys_kmbes_iip_double(value_start, value_end, "X", &x);
+        mbsys_kmbes_iip_double(value_start, value_end, "Y", &y);
+        mbsys_kmbes_iip_double(value_start, value_end, "Z", &z);
+        status = mb_platform_set_sensor_offset(verbose, (void *)platform, platform->source_depth1, 0, y, x, -z, 0.0, 0.0, 0.0,
+                                               error);
+      }
+      if (status == MB_SUCCESS)
+        platform->source_depth = platform->source_depth1;
     }
 
     /* print platform */

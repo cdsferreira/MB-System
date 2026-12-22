@@ -270,12 +270,15 @@ point to which the navigation and soundings logged in the MRZ datagrams refer. T
 and distances reported by \fBMB-System\fP for any data format are those of the mapping
 sensor, so for kmall data they are converted to the sonar reference point, which is at the
 alongtrack position of the transmit array and the acrosstrack position of the receive array.
-The platform model is used in three ways. First, merged navigation is moved from the location of the
+The platform model is used in four ways. First, merged navigation is moved from the location of the
 navigation sensor to the vessel reference point before it replaces the position logged in the
-MRZ datagrams. Second, heading, roll, and pitch measured by the heading and attitude sensors
+MRZ datagrams. Second, the depth measured by the depth sensor of an underwater vehicle (the DPHI
+line of the installation datagram) is moved from the location of that sensor to the transmit array
+before it replaces the transducer depth logged in the MRZ datagrams. Third, heading, roll, and
+pitch measured by the heading and attitude sensors
 are converted to the vessel frame. The installation angles that Kongsberg reports for
 these sensors (the ATTI lines of the installation datagram) are corrections that are added
-to the measured angles, and are handled accordingly. Third, the horizontal displacement of the
+to the measured angles, and are handled accordingly. Fourth, the horizontal displacement of the
 sonar reference point from the vessel reference point (the lever arm), together with the array
 mounting angles, is used to construct the #XMT datagrams that \fBmbprocess\fP uses to recalculate
 bathymetry by raytracing. The lever arm is stored in the #XMT datagram, whose navigation is the
