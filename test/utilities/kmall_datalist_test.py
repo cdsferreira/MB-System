@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+
+# See README file for copying and redistribution conditions.
+
+"""Tests of mbpreprocess with several KMALL (format 261) files in one datalist.
+
+What a file gives must not depend on the other files of the datalist or on their order.
+The data are two pings of an EM 304 (NOAA Ship Okeanos Explorer, cruise EX2101, whole
+datagrams copied from the raw file); the other files are made from it with later times.
+The motion data of this file start after its first ping and end before the last echoes of
+the second one, which may use the motion data of the files before and after it. So the
+latest file of a datalist must give the same as when it is processed alone, byte by byte,
+except for its first ping, and all files must give the same in every order of the datalist.
+"""
+
+import lzma
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+
+
+def datagrams(data):
+  """Start, size, kind and time (s) of each datagram of a KMALL or format 261 file."""
+  start = 0
+  while start < len(data):
+    size, kind = struct.unpack_from('<I4s', data, start)
+    seconds, nanoseconds = struct.unpack_from('<II', data, start + 12)
+    yield start, size, kind, seconds + 1e-9 * nanoseconds
+    start += size
+
+
+def later(data, seconds):
+  """The KMALL file with all its data recorded a number of seconds later."""
+  data = bytearray(data)
+
+  def shift(offset):
+    struct.pack_into('<I', data, offset, struct.unpack_from('<I', data, offset)[0] + seconds)
+
+  for start, _, kind, _ in datagrams(bytes(data)):
+    shift(start + 12)
+    if kind == b'#SKM':
+      info_size, _, _, _, samples, sample_size = struct.unpack_from('<HBBHHH', data, start + 20)
+      for i in range(samples):
+        shift(start + 20 + info_size + i * sample_size + 8)
+  return bytes(data)
+
+
+def with_wrong_times(data):
+  """The KMALL file with wrong times of the first sample of its motion data, a year too early, and of the last one,
+  a year too late, for each of its motion sensors."""
+  data = bytearray(data)
+  offsets = {}
+  for start, _, kind, _ in datagrams(bytes(data)):
+    if kind == b'#SKM':
+      info_size, _, _, _, samples, sample_size = struct.unpack_from('<HBBHHH', data, start + 20)
+      first = start + 20 + info_size + 8
+      offsets.setdefault(data[start + 22], []).extend(first + i * sample_size for i in range(samples))
+  for places in offsets.values():
+    for offset, days in ((places[0], -365), (places[-1], 365)):
+      struct.pack_into('<I', data, offset, struct.unpack_from('<I', data, offset)[0] + days * 86400)
+  return bytes(data)
+
+
+def without_first_ping(mb261):
+  """The datagrams of a format 261 file without those of its first ping."""
+  first = min(time for _, _, kind, time in datagrams(mb261) if kind == b'#MRZ')
+  return [mb261[start:start + size] for start, size, _, time in datagrams(mb261) if time > first + 0.5]
+
+
+class KmallDatalistTest(unittest.TestCase):
+
+  @classmethod
+  def setUpClass(cls):
+    cls.programs = os.path.abspath('../../src/utilities')
+    cls.testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    with lzma.open(os.path.join(cls.testdata, 'mb261', 'EX2101_0351_cut.kmall.xz')) as f:
+      cls.kmall = f.read()
+
+  def preprocess(self, files):
+    """Run mbpreprocess on a datalist of files (name, format, content): its output files and its messages."""
+    env = dict(os.environ)
+    env['PATH'] = self.programs + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory() as directory:
+      for name, _, content in files:
+        with open(os.path.join(directory, name), 'wb') as f:
+          f.write(content)
+      with open(os.path.join(directory, 'list.mb-1'), 'w') as f:
+        f.write(''.join('%s %d\n' % (name, mbformat) for name, mbformat, _ in files))
+      messages = subprocess.run([os.path.join(self.programs, 'mbpreprocess'), '--input=list.mb-1', '--format=-1'],
+                                cwd=directory, env=env, check=True, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, universal_newlines=True).stderr
+      outputs = {}
+      for name in set(os.listdir(directory)) - {name for name, _, _ in files} - {'list.mb-1'}:
+        with open(os.path.join(directory, name), 'rb') as f:
+          outputs[name] = f.read()
+    return outputs, messages
+
+  def checkOrders(self, files, orders):
+    """The outputs of files (given in time order) are the same in every order of the datalist, and those of the
+    latest file are the same as from this file alone. Returns the messages of each run."""
+    alone = self.preprocess(files[-1:])[0]
+    outputs, messages = zip(*[self.preprocess([files[i] for i in order]) for order in orders])
+    for name in outputs[0]:
+      for output, order in zip(outputs, orders):
+        self.assertTrue(output.get(name) == outputs[0][name], '%s in the order %s of the files' % (name, order))
+    name = files[-1][0].replace('.kmall', '.mb261')
+    expected = without_first_ping(alone[name])
+    self.assertEqual(sum(datagram[4:8] == b'#MRZ' for datagram in expected), 2)
+    self.assertTrue(without_first_ping(outputs[0][name]) == expected, name + ' is not the same as from the file alone')
+    return messages
+
+  def testOrderOfFiles(self):
+    files = [('first.kmall', 261, self.kmall), ('second.kmall', 261, later(self.kmall, 3600)),
+             ('third.kmall', 261, later(self.kmall, 7200))]
+    for messages in self.checkOrders(files, ((0, 1, 2), (2, 1, 0), (1, 2, 0))):
+      self.assertNotIn('overlap', messages)
+
+  def testWrongTimes(self):
+    """A single wrong time at the start or the end does not change the place of the motion data of a file, and
+    is not taken for an overlap with another file."""
+    files = [('first.kmall', 261, self.kmall), ('second.kmall', 261, with_wrong_times(later(self.kmall, 3600))),
+             ('third.kmall', 261, later(self.kmall, 7200))]
+    for messages in self.checkOrders(files, ((0, 1, 2), (2, 1, 0))):
+      self.assertNotIn('overlap', messages)
+
+  def testOverlappingFiles(self):
+    """Files recorded at the same time are named in a warning."""
+    files = [('one.kmall', 261, self.kmall + later(self.kmall, 200)), ('other.kmall', 261, later(self.kmall, 100))]
+    self.assertRegex(self.preprocess(files)[1], r'(?s)Warning:.*overlap in time.*one\.kmall\n +other\.kmall\n')
+
+
+if __name__ == '__main__':
+  unittest.main()

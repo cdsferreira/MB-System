@@ -38,9 +38,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <getopt.h>
+#include <set>
+#include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 
 #include "mb_aux.h"
 #include "mb_define.h"
@@ -59,6 +63,11 @@ static const char *shell_word(const char *text, char *out, size_t size) {
 #include "mbsys_simrad2.h"
 
 constexpr int MBPREPROCESS_ALLOC_CHUNK = 1000;
+
+/* Longest time overlap of the ancillary data of two files (s) that is taken for
+   normal: some systems repeat the last seconds of a file (up to 22 s seen in
+   Reson 7k files) at the start of the next one. */
+constexpr double MBPREPROCESS_OVERLAP_MAX = 60.0;
 
 typedef enum {
     MBPREPROCESS_MERGE_OFF = 0,
@@ -91,12 +100,13 @@ constexpr int MBPREPROCESS_RESON7K3_HEADING_SOURCES[] = {MB_DATA_NAV, MB_DATA_AT
 constexpr int MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES[] = {MB_DATA_ATTITUDE, MB_DATA_ATTITUDE1, MB_DATA_ATTITUDE2};
 
 /* Choose the asynchronous source automatically from the record kinds found in
-   the data: switch *async to kind if kind is one of the sources and either no
+   a file: switch *async to kind if kind is one of the sources and either no
    data have been taken from the current source yet or kind has a higher
    priority. Data already taken from a lower priority source are discarded
-   (*n = 0), so the values are never a mixture of two sources. */
+   (*n = n_start, the number of data taken from the files before), so the
+   values of a file are never a mixture of two sources. */
 template <size_t N>
-static void mbpreprocess_auto_source(int kind, const int (&sources)[N], int *async, int *n) {
+static void mbpreprocess_auto_source(int kind, const int (&sources)[N], int *async, int n_start, int *n) {
   if (kind == *async)
     return;
   size_t rank_kind = N;
@@ -107,9 +117,63 @@ static void mbpreprocess_auto_source(int kind, const int (&sources)[N], int *asy
     if (sources[i] == *async)
       rank_async = i;
   }
-  if (rank_kind < N && (*n == 0 || rank_kind < rank_async)) {
+  if (rank_kind < N && (*n == n_start || rank_kind < rank_async)) {
     *async = kind;
-    *n = 0;
+    *n = n_start;
+  }
+}
+
+/* Put a table of ancillary data into time order, as the interpolation needs
+   increasing times. The first pass appends the samples of the input files to
+   the table in the order of the datalist: starts[i] is the index of the first
+   sample of file i, n the number of samples and columns[0] the times. Only
+   whole files are moved: the samples of one file stay together and in the order
+   read. The files are ordered by the times of their middle samples, as a single
+   wrong time at the start of a file must not move all its data. Pairs of files
+   whose samples overlap by more than MBPREPROCESS_OVERLAP_MAX are added to
+   overlaps; for the same reason this is judged without the first and the last
+   sample of each file. */
+static void mbpreprocess_sort_table(const std::vector<int> &starts, int n, const std::vector<double *> &columns,
+                                    std::set<std::pair<int, int>> *overlaps) {
+  struct part {
+    int file;
+    int start;
+    int end;
+  };
+  std::vector<part> parts;
+  for (int i = 0; i < static_cast<int>(starts.size()); i++) {
+    const int end = i + 1 < static_cast<int>(starts.size()) ? starts[i + 1] : n;
+    if (end > starts[i])
+      parts.push_back({i, starts[i], end});
+  }
+
+  const double *time_d = columns[0];
+  auto earlier = [time_d](const part &a, const part &b) {
+    return time_d[a.start + (a.end - a.start) / 2] < time_d[b.start + (b.end - b.start) / 2];
+  };
+  const bool in_order = std::is_sorted(parts.begin(), parts.end(), earlier);
+  if (!in_order)
+    std::stable_sort(parts.begin(), parts.end(), earlier);
+
+  auto first = [time_d](const part &p) { return time_d[std::min(p.start + 1, p.end - 1)]; };
+  auto last = [time_d](const part &p) { return time_d[std::max(p.end - 2, p.start)]; };
+  size_t latest = 0;
+  for (size_t i = 1; i < parts.size(); i++) {
+    if (first(parts[i]) < last(parts[latest]) - MBPREPROCESS_OVERLAP_MAX)
+      overlaps->insert({std::min(parts[i].file, parts[latest].file), std::max(parts[i].file, parts[latest].file)});
+    if (last(parts[i]) > last(parts[latest]))
+      latest = i;
+  }
+
+  if (!in_order) {
+    std::vector<double> sorted;
+    sorted.reserve(n);
+    for (double *column : columns) {
+      sorted.clear();
+      for (const part &p : parts)
+        sorted.insert(sorted.end(), column + p.start, column + p.end);
+      std::copy(sorted.begin(), sorted.end(), column);
+    }
   }
 }
 
@@ -1587,6 +1651,14 @@ int main(int argc, char **argv) {
 
   /* Do first pass through the data collecting ancillary data from the desired source records */
 
+  /* files read, and where the samples of each start in the ancillary data tables */
+  std::vector<std::string> input_files;
+  std::vector<int> nav_starts;
+  std::vector<int> sensordepth_starts;
+  std::vector<int> heading_starts;
+  std::vector<int> altitude_starts;
+  std::vector<int> attitude_starts;
+
   /* open file list */
   bool read_data = false;
   if (read_datalist) {
@@ -1847,6 +1919,14 @@ int main(int argc, char **argv) {
 				exit(error);
 			}
 	
+			/* note where the samples of this file start in the ancillary data tables */
+			input_files.push_back(ifile);
+			nav_starts.push_back(n_nav);
+			sensordepth_starts.push_back(n_sensordepth);
+			heading_starts.push_back(n_heading);
+			altitude_starts.push_back(n_altitude);
+			attitude_starts.push_back(n_attitude);
+
 			/* zero file count records */
 			int n_rf_data = 0;
 			int n_rf_comment = 0;
@@ -1949,7 +2029,7 @@ int main(int argc, char **argv) {
 						nav_async = active_system;
 				}
 				if (status == MB_SUCCESS && nav_async_reson7k3_auto)
-					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_NAV_SOURCES, &nav_async, &n_nav);
+					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_NAV_SOURCES, &nav_async, nav_starts.back(), &n_nav);
 				if (status == MB_SUCCESS && nav_mode == MBPREPROCESS_MERGE_ASYNC && kind == nav_async) {
 					/* extract nav data */
 					int extract_status = mb_extract_nnav(verbose, imbio_ptr, istore_ptr, nanavmax, &kind, &nanav, atime_i, atime_d, alon, alat,
@@ -1990,7 +2070,7 @@ int main(int argc, char **argv) {
 				/* look for sensordepth if not externally defined */
 				if (status == MB_SUCCESS && sensordepth_async_reson7k3_auto)
 					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_SENSORDEPTH_SOURCES, &sensordepth_async,
-					                         &n_sensordepth);
+					                         sensordepth_starts.back(), &n_sensordepth);
 				if (status == MB_SUCCESS && sensordepth_mode == MBPREPROCESS_MERGE_ASYNC && kind == sensordepth_async) {
 					/* extract sensordepth data */
 					int extract_status = status = mb_extract_nnav(verbose, imbio_ptr, istore_ptr, nanavmax, &kind, &nanav, atime_i, atime_d, alon, alat,
@@ -2031,7 +2111,8 @@ int main(int argc, char **argv) {
 						heading_async = active_system;
 				}
 				if (status == MB_SUCCESS && heading_async_reson7k3_auto)
-					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_HEADING_SOURCES, &heading_async, &n_heading);
+					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_HEADING_SOURCES, &heading_async,
+					                         heading_starts.back(), &n_heading);
 				if (status == MB_SUCCESS && heading_mode == MBPREPROCESS_MERGE_ASYNC && kind == heading_async) {
 					/* extract heading data */
 					int extract_status = mb_extract_nnav(verbose, imbio_ptr, istore_ptr, nanavmax, &kind, &nanav, atime_i, atime_d, alon, alat,
@@ -2103,7 +2184,8 @@ int main(int argc, char **argv) {
 						attitude_async = active_system;
 				}
 				if (status == MB_SUCCESS && attitude_async_reson7k3_auto)
-					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES, &attitude_async, &n_attitude);
+					mbpreprocess_auto_source(kind, MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES, &attitude_async,
+					                         attitude_starts.back(), &n_attitude);
 				if (status == MB_SUCCESS && attitude_mode == MBPREPROCESS_MERGE_ASYNC && kind == attitude_async) {
 					/* extract attitude data */
 					int extract_status = mb_extract_nnav(verbose, imbio_ptr, istore_ptr, nanavmax, &kind, &nanav, atime_i, atime_d, alon, alat,
@@ -2254,6 +2336,23 @@ int main(int argc, char **argv) {
   /* end first pass through data */
 
   /*-------------------------------------------------------------------*/
+
+  /* the files of a datalist can be in any order, but the ancillary data must be in time order */
+  std::set<std::pair<int, int>> overlaps;
+  mbpreprocess_sort_table(nav_starts, n_nav, {nav_time_d, nav_navlon, nav_navlat, nav_speed}, &overlaps);
+  mbpreprocess_sort_table(sensordepth_starts, n_sensordepth, {sensordepth_time_d, sensordepth_sensordepth}, &overlaps);
+  mbpreprocess_sort_table(heading_starts, n_heading, {heading_time_d, heading_heading}, &overlaps);
+  mbpreprocess_sort_table(altitude_starts, n_altitude, {altitude_time_d, altitude_altitude}, &overlaps);
+  mbpreprocess_sort_table(attitude_starts, n_attitude, {attitude_time_d, attitude_roll, attitude_pitch, attitude_heave},
+                          &overlaps);
+  if (!overlaps.empty()) {
+    fprintf(stderr, "\nWarning: the navigation or motion data of two files overlap in time, so their pings can get\n"
+            "each other's values:\n     %s\n     %s\n",
+            input_files[overlaps.begin()->first].c_str(), input_files[overlaps.begin()->second].c_str());
+    if (overlaps.size() > 1)
+      fprintf(stderr, "     and %d more pair(s) of files\n", static_cast<int>(overlaps.size()) - 1);
+    fprintf(stderr, "Preprocess the files of different sonars or vessels separately\n");
+  }
 
 #ifdef DEBUG_MBPREPROCESS
   for (int i=0;i<n_nav;i++) {
