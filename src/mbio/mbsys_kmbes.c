@@ -721,6 +721,191 @@ static bool mbsys_kmbes_interp_heading(int verbose, const struct mb_preprocess_s
 }
 
 /*--------------------------------------------------------------------*/
+/* Interpolate the navigation and sensordepth arrays at time_d and move the values from
+    the sensors to the vessel reference point (the platform origin), given the heading,
+    roll and pitch of the platform at that time. The depth is 0.0 without sensordepth
+    array. Return false if the navigation array does not cover time_d or its samples
+    cannot be used at time_d (see above). */
+static bool mbsys_kmbes_interp_origin(int verbose, const struct mb_preprocess_struct *pars,
+                                      struct mb_platform_struct *platform, double time_d,
+                                      const mb_3D_orientation *orientation, double *lon, double *lat, double *depth) {
+  *lon = 0.0;
+  *lat = 0.0;
+  *depth = 0.0;
+  int jnav = 0;
+  int jsensordepth = 0;
+  int interp_error = MB_ERROR_NO_ERROR;
+  if (pars->n_sensordepth > 0)
+    mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1, pars->n_sensordepth,
+                     time_d, depth, &jsensordepth, &interp_error);
+  bool usable = pars->n_nav > 1 && time_d >= pars->nav_time_d[0] && time_d <= pars->nav_time_d[pars->n_nav - 1];
+  if (usable) {
+    mb_linear_interp_longitude(verbose, pars->nav_time_d - 1, pars->nav_lon - 1, pars->n_nav, time_d, lon, &jnav,
+                               &interp_error);
+    mb_linear_interp_latitude(verbose, pars->nav_time_d - 1, pars->nav_lat - 1, pars->n_nav, time_d, lat, &jnav,
+                              &interp_error);
+    usable = mbsys_kmbes_samples_usable(pars->nav_time_d, pars->n_nav, jnav, time_d, pars->nav_gap_max);
+  }
+  if (platform != NULL)
+    mb_platform_position_platform(verbose, (void *)platform, -1, 0, *lon, *lat, *depth, orientation->heading,
+                                  orientation->roll, orientation->pitch, lon, lat, depth, &interp_error);
+  if (pars->n_sensordepth <= 0)
+    *depth = 0.0; /* without the lever arm of a depth sensor that measured nothing */
+  return usable;
+}
+
+/*--------------------------------------------------------------------*/
+/* State of the vessel at the time of a ping: the reference for the positions of the
+    transducer arrays from mbsys_kmbes_array_position() */
+struct mbsys_kmbes_ping_state {
+  double time_d;
+  mb_3D_orientation orientation; /* of the platform */
+  double speed;                  /* m/s, used where the navigation array cannot be */
+  double heave;
+  bool position_usable;          /* longitude and latitude come from the navigation array */
+  double longitude;              /* of the vessel reference point */
+  double latitude;
+  double depth;                  /* of the vessel reference point, from the sensordepth array */
+};
+
+/*--------------------------------------------------------------------*/
+/* Get the position of a transducer array at time_d, when the platform has the given
+    orientation, relative to the position of the vessel reference point at the ping time
+    (m; x north, y east, z down). It is made of the way of the vessel since the ping
+    time, the lever arm of the array (zero without a platform model) and the change of
+    heave and sensordepth. */
+static mb_3D_vector mbsys_kmbes_array_position(int verbose, const struct mb_preprocess_struct *pars,
+                                               struct mb_platform_struct *platform, int array,
+                                               const struct mbsys_kmbes_ping_state *ping, double time_d,
+                                               const mb_3D_orientation *orientation) {
+  mb_3D_vector position;
+  double longitude;
+  double latitude;
+  double depth;
+  int error = MB_ERROR_NO_ERROR;
+
+  if (mbsys_kmbes_interp_origin(verbose, pars, platform, time_d, orientation, &longitude, &latitude, &depth)
+      && ping->position_usable) {
+    double mtodeglon;
+    double mtodeglat;
+    mb_coor_scale(verbose, ping->latitude, &mtodeglon, &mtodeglat);
+    position.x = (latitude - ping->latitude) / mtodeglat;
+    position.y = remainder(longitude - ping->longitude, 360.0) / mtodeglon;
+  }
+  else {
+    position.x = ping->speed * (time_d - ping->time_d) * cos(DTR * ping->orientation.heading);
+    position.y = ping->speed * (time_d - ping->time_d) * sin(DTR * ping->orientation.heading);
+  }
+
+  double heave = ping->heave;
+  int jattitude = 0;
+  if (pars->n_attitude > 0)
+    mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude, time_d, &heave,
+                     &jattitude, &error);
+  position.z = (depth - ping->depth) + (heave - ping->heave);
+
+  double lever_east;
+  double lever_north;
+  double lever_up;
+  if (platform != NULL
+      && mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, array, orientation->heading,
+                                  orientation->roll, orientation->pitch, &lever_east, &lever_north, &lever_up, &error)
+             == MB_SUCCESS) {
+    position.x += lever_north;
+    position.y += lever_east;
+    position.z -= lever_up;
+  }
+  return position;
+}
+
+/*--------------------------------------------------------------------*/
+static double mbsys_kmbes_dot(mb_3D_vector a, mb_3D_vector b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+static mb_3D_vector mbsys_kmbes_cross(mb_3D_vector a, mb_3D_vector b) {
+  mb_3D_vector c;
+  c.x = a.y * b.z - a.z * b.y;
+  c.y = a.z * b.x - a.x * b.z;
+  c.z = a.x * b.y - a.y * b.x;
+  return c;
+}
+
+/*--------------------------------------------------------------------*/
+/* The angles from mb_beaudoin() and the travel time describe a beam that starts and ends
+    at one point. In fact a sounding is measured from the transmit (TX) array where it was
+    when its sector fired to the receive (RX) array where it was when the echo came back.
+    Given the positions tx and rx of the two arrays at these times relative to that one
+    point, the directions of their long axes at these times, and the unit vector and the
+    length (one way) of the beam, get the offset by which the sounding of the one point
+    beam has to be moved. The moved sounding has the same sum of the two path lengths, the
+    same angle to the TX axis seen from tx and the same angle to the RX axis seen from rx.
+    All vectors have the same axes, e.g. x north, y east, z down. */
+static mb_3D_vector mbsys_kmbes_bistatic_offset(mb_3D_vector tx, mb_3D_vector rx, mb_3D_vector tx_axis,
+                                                mb_3D_vector rx_axis, mb_3D_vector beam, double range) {
+  const double tx_sine = mbsys_kmbes_dot(tx_axis, beam);
+  const double rx_sine = mbsys_kmbes_dot(rx_axis, beam);
+  const mb_3D_vector across_rx = mbsys_kmbes_cross(rx_axis, beam);
+  const mb_3D_vector across_tx = mbsys_kmbes_cross(beam, tx_axis);
+  const double volume = mbsys_kmbes_dot(beam, mbsys_kmbes_cross(tx_axis, rx_axis));
+  mb_3D_vector offset = {0.0, 0.0, 0.0};
+  double last_change = HUGE_VAL;
+
+  /* Each step solves the three conditions as if they were linear. What is left of the error
+      gets smaller with each step by about the ratio of the positions to the length of the
+      beam, so a few steps are enough. A beam not much longer than the positions are may
+      have no solution: stop when the changes do not get smaller. */
+  for (int step = 0; step < 5 && range > 0.0; step++) {
+    mb_3D_vector from_tx;
+    mb_3D_vector from_rx;
+    from_tx.x = range * beam.x + offset.x - tx.x;
+    from_tx.y = range * beam.y + offset.y - tx.y;
+    from_tx.z = range * beam.z + offset.z - tx.z;
+    from_rx.x = range * beam.x + offset.x - rx.x;
+    from_rx.y = range * beam.y + offset.y - rx.y;
+    from_rx.z = range * beam.z + offset.z - rx.z;
+    const double tx_range = sqrt(mbsys_kmbes_dot(from_tx, from_tx));
+    const double rx_range = sqrt(mbsys_kmbes_dot(from_rx, from_rx));
+    const double along_beam = range - 0.5 * (tx_range + rx_range);
+    double tx_part = 0.0;
+    double rx_part = 0.0;
+    /* the angles define no point if the cones around the two axes hardly cross */
+    if (volume > 0.1) {
+      tx_part = (tx_range * tx_sine - mbsys_kmbes_dot(tx_axis, from_tx)) / volume;
+      rx_part = (rx_range * rx_sine - mbsys_kmbes_dot(rx_axis, from_rx)) / volume;
+    }
+    const double change = along_beam * along_beam + tx_part * tx_part + rx_part * rx_part;
+    if (change > 0.5 * last_change)
+      break;
+    last_change = change;
+    offset.x += along_beam * beam.x + tx_part * across_rx.x + rx_part * across_tx.x;
+    offset.y += along_beam * beam.y + tx_part * across_rx.y + rx_part * across_tx.y;
+    offset.z += along_beam * beam.z + tx_part * across_rx.z + rx_part * across_tx.z;
+  }
+  return offset;
+}
+
+/*--------------------------------------------------------------------*/
+/* Change the travel time and angles of a beam such that it ends farther to starboard
+    and farther down by the given distances (m). These are small compared to the length of
+    the beam, so it is taken as straight. The angles (degrees) are those returned by
+    mbsys_kmbes_ttimes(): vertical, and azimuthal from starboard to forward. */
+static void mbsys_kmbes_shift_beam(double soundspeed, double starboard, double down, double *ttime,
+                                   double *angle_vertical, double *angle_azimuthal) {
+  const double range = 0.5 * soundspeed * *ttime;
+  if (range > 0.0) {
+    const double x = range * sin(DTR * *angle_vertical) * cos(DTR * *angle_azimuthal) + starboard;
+    const double y = range * sin(DTR * *angle_vertical) * sin(DTR * *angle_azimuthal);
+    const double z = range * cos(DTR * *angle_vertical) + down;
+    *ttime *= sqrt(x * x + y * y + z * z) / range;
+    *angle_vertical = RTD * atan2(sqrt(x * x + y * y), z);
+    *angle_azimuthal = RTD * atan2(y, x);
+    if (*angle_azimuthal < 0.0)
+      *angle_azimuthal += 360.0;
+  }
+}
+
+/*--------------------------------------------------------------------*/
 int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                              void *platform_ptr, void *preprocess_pars_ptr,
                              int *error) {
@@ -1136,7 +1321,6 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
           Sentry kluge, which takes precedence over the transducer depth logged in
           the MRZ. A sensordepth taken from an array is the depth at the depth sensor,
           so move it to the transducer when a platform model is defined. */
-      double sensordepth_lever = 0.0;
       if (pars->n_sensordepth > 0) {
         /* interp_status = */ mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
                                         pars->n_sensordepth, time_d, &sensordepth, &jsensordepth, &interp_error);
@@ -1149,7 +1333,6 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                                             mrz->pingInfo.longitude_deg, mrz->pingInfo.latitude_deg, sensordepth,
                                             heading, roll, pitch, &target_lon, &target_lat, &target_depth,
                                             &lever_error) == MB_SUCCESS) {
-            sensordepth_lever = target_depth - sensordepth;
             sensordepth = target_depth;
           }
         }
@@ -1187,25 +1370,17 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       double rx_steer;
       int tx_sign = 1.0;
       int rx_sign = 1.0;
-      /* position of the TX array relative to the RX array (m; starboard, forward, up) */
-      double txrx_starboard = 0.0;
-      double txrx_forward = 0.0;
-      double txrx_up = 0.0;
+      int rx_array = 0;
       if (platform != NULL && pars->target_sensor >= 0 && pars->target_sensor < platform->num_sensors
           && platform->sensors[pars->target_sensor].num_offsets > 0) {
         const struct mb_sensor_struct *sensor_target = &platform->sensors[pars->target_sensor];
-        if (sensor_target->num_offsets > 1) {
-          txrx_starboard = sensor_target->offsets[0].position_offset_x - sensor_target->offsets[1].position_offset_x;
-          txrx_forward = sensor_target->offsets[0].position_offset_y - sensor_target->offsets[1].position_offset_y;
-          txrx_up = sensor_target->offsets[0].position_offset_z - sensor_target->offsets[1].position_offset_z;
-        }
         tx_align.heading = sensor_target->offsets[0].attitude_offset_heading;
         tx_align.roll = sensor_target->offsets[0].attitude_offset_roll;
         tx_align.pitch = sensor_target->offsets[0].attitude_offset_pitch;
-        const int rx_offset = (sensor_target->num_offsets > 1) ? 1 : 0;
-        rx_align.heading = sensor_target->offsets[rx_offset].attitude_offset_heading;
-        rx_align.roll = sensor_target->offsets[rx_offset].attitude_offset_roll;
-        rx_align.pitch = sensor_target->offsets[rx_offset].attitude_offset_pitch;
+        rx_array = (sensor_target->num_offsets > 1) ? 1 : 0;
+        rx_align.heading = sensor_target->offsets[rx_array].attitude_offset_heading;
+        rx_align.roll = sensor_target->offsets[rx_array].attitude_offset_roll;
+        rx_align.pitch = sensor_target->offsets[rx_array].attitude_offset_pitch;
 
         // map mount headings to [-180, 180] so that a forward mount such as
         // 359.83 degrees is not mistaken for a reverse mount */
@@ -1254,8 +1429,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         if (mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, 0, 0.0, roll, pitch,
                                      &lever_x, &lever_y, &lever_z, &lever_error) == MB_SUCCESS)
           xmt->xmtPingInfo.lever_alongtrack = lever_y;
-        if (mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor,
-                                     (sensor_target->num_offsets > 1) ? 1 : 0, 0.0, roll, pitch,
+        if (mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, rx_array, 0.0, roll, pitch,
                                      &lever_x, &lever_y, &lever_z, &lever_error) == MB_SUCCESS)
           xmt->xmtPingInfo.lever_acrosstrack = lever_x;
 
@@ -1280,6 +1454,28 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         soundspeedsnellfactor *= kluge_soundspeedsnellfactor;
         soundspeed *= kluge_soundspeedsnellfactor;
       }
+
+      /* State of the vessel at the ping time, and the position of the sonar reference point
+          at the ping time relative to the vessel reference point (x north, y east, z down):
+          alongtrack and vertical that of the TX array, acrosstrack that of the RX array */
+      struct mbsys_kmbes_ping_state ping_state;
+      ping_state.time_d = time_d;
+      ping_state.orientation.roll = roll;
+      ping_state.orientation.pitch = pitch;
+      ping_state.orientation.heading = heading;
+      ping_state.speed = xmt->xmtPingInfo.speed;
+      ping_state.heave = heave;
+      ping_state.position_usable =
+          mbsys_kmbes_interp_origin(verbose, pars, platform, time_d, &ping_state.orientation, &ping_state.longitude,
+                                    &ping_state.latitude, &ping_state.depth);
+      const double headingx = sin(DTR * heading);
+      const double headingy = cos(DTR * heading);
+      mb_3D_vector sonar_position =
+          mbsys_kmbes_array_position(verbose, pars, platform, 0, &ping_state, time_d, &ping_state.orientation);
+      sonar_position.x =
+          xmt->xmtPingInfo.lever_alongtrack * headingy - xmt->xmtPingInfo.lever_acrosstrack * headingx;
+      sonar_position.y =
+          xmt->xmtPingInfo.lever_alongtrack * headingx + xmt->xmtPingInfo.lever_acrosstrack * headingy;
 
       // loop over all soundings
       for (int i = 0; i < xmt->xmtPingInfo.numSoundings; i++) {
@@ -1390,54 +1586,52 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
 
         status = mb_beaudoin(verbose, tx_align, tx_orientation, tx_steer, rx_align, rx_orientation, rx_steer,
                              reference_heading, &beamAzimuth, &beamDepression, error);
-        const double theta = 90.0 - beamDepression;
+        double theta = 90.0 - beamDepression;
         double phi = 90.0 - beamAzimuth;
         if (phi < 0.0)
           phi += 360.0;
 
-        /* calculate Bathymetry */
-        // const double rr = 0.5 * soundspeed * ttime;
-        // const double xx = rr * sin(DTR * theta);
-        // const double zz = rr * cos(DTR * theta);
-        // mrz->sounding[i].y_reRefPoint_m = xx * cos(DTR * phi);
-        // mrz->sounding[i].x_reRefPoint_m = xx * sin(DTR * phi);
-        // mrz->sounding[i].z_reRefPoint_m = zz;
-        double receive_sensordepth = sensordepth;
-        double receive_heave = heave;
-        if (pars->n_sensordepth > 0) {
-          /* interp_status = */ mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
-                                          pars->n_sensordepth, receive_time_d, &receive_sensordepth, &jsensordepth, &interp_error);
-          receive_sensordepth += sensordepth_lever;
-        }
-        else if (kluge_auvsentrysensordepth) {
-          receive_sensordepth = -mrz->pingInfo.ellipsoidHeightReRefPoint_m;
-        }
-        else {
-          receive_sensordepth = mrz->pingInfo.txTransducerDepth_m;
-        }
-        if (pars->n_attitude > 0) {
-          /* interp_status = */ mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude,
-                                           receive_time_d, &receive_heave, &jattitude, &interp_error);
-        }
+        /* The TX array has moved since the ping time when the sector of this sounding fires,
+            and the RX array has moved on when the echo arrives. Get both positions relative to
+            the sonar reference point at the ping time, and from these the offset of the sounding
+            from the one that is raytraced from there with the travel time and angles. */
+        mb_3D_vector tx_position = mbsys_kmbes_array_position(verbose, pars, platform, 0, &ping_state, transmit_time_d,
+                                                              &tx_orientation);
+        mb_3D_vector rx_position = mbsys_kmbes_array_position(verbose, pars, platform, rx_array, &ping_state,
+                                                              receive_time_d, &rx_orientation);
+        tx_position.x -= sonar_position.x;
+        tx_position.y -= sonar_position.y;
+        tx_position.z -= sonar_position.z;
+        rx_position.x -= sonar_position.x;
+        rx_position.y -= sonar_position.y;
+        rx_position.z -= sonar_position.z;
+        mb_3D_vector tx_axis = {1.0, 0.0, 0.0};
+        mb_3D_vector rx_axis = {0.0, 1.0, 0.0};
+        mb_beaudoin_unrotate(verbose, tx_axis, tx_align, &tx_axis, error);
+        mb_beaudoin_unrotate(verbose, tx_axis, tx_orientation, &tx_axis, error);
+        mb_beaudoin_unrotate(verbose, rx_axis, rx_align, &rx_axis, error);
+        mb_beaudoin_unrotate(verbose, rx_axis, rx_orientation, &rx_axis, error);
+        mb_3D_vector beam;
+        beam.x = sin(DTR * theta) * cos(DTR * (beamAzimuth + reference_heading));
+        beam.y = sin(DTR * theta) * sin(DTR * (beamAzimuth + reference_heading));
+        beam.z = cos(DTR * theta);
+        const mb_3D_vector offset = mbsys_kmbes_bistatic_offset(tx_position, rx_position, tx_axis, rx_axis, beam,
+                                                                0.5 * soundspeed * ttime);
+        const double alongtrack_offset = offset.x * headingy + offset.y * headingx;
+        const double acrosstrack_offset = offset.y * headingy - offset.x * headingx;
 
-        if (soundspeed > 0.0 && (txrx_starboard != 0.0 || txrx_forward != 0.0 || txrx_up != 0.0)) {
-          const double txrx_projection = txrx_starboard * sin(DTR * theta) * cos(DTR * phi)
-                                       - txrx_forward * sin(DTR * theta) * sin(DTR * phi)
-                                       + txrx_up * cos(DTR * theta);
-          ttime += txrx_projection / soundspeed;
-        }
+        /* There is no value for an acrosstrack offset, and a vertical one (beam_heave) would also
+            move the start of the ray, which Kongsberg has at the transducer depth of the ping. So
+            change the beam to end that much farther to starboard and down. */
+        mbsys_kmbes_shift_beam(soundspeed, acrosstrack_offset, offset.z, &ttime, &theta, &phi);
+
         xmt->xmtSounding[i].soundingIndex = mrz->sounding[i].soundingIndex;
         xmt->xmtSounding[i].padding0 = 0;
         xmt->xmtSounding[i].twtt = ttime;
         xmt->xmtSounding[i].angle_vertical = theta;
         xmt->xmtSounding[i].angle_azimuthal = phi;
-        xmt->xmtSounding[i].beam_heave = (receive_sensordepth - sensordepth) + (receive_heave - heave);
-        /* The alongtrack position of a sounding is fixed by its transmit sector, so the only
-            vessel advance to include is that between the ping reference time and the time this
-            sector transmitted - not the advance during the two-way travel time, which is
-            already contained in Kongsberg's solution and would add speed * ttime (tens of
-            meters at survey speeds) of spurious alongtrack offset */
-        xmt->xmtSounding[i].alongtrack_offset = sector_transmit_delay * xmt->xmtPingInfo.speed;
+        xmt->xmtSounding[i].beam_heave = 0.0;
+        xmt->xmtSounding[i].alongtrack_offset = alongtrack_offset;
 //fprintf(stderr, "receive_time_delay:%f xmt->xmtPingInfo.speed:%f\n", receive_time_delay, xmt->xmtPingInfo.speed);
 //fprintf(stderr, "preprocess: imrz:%d beam %d %d: tt:%f  angle_xtrk:%f  angle_ltrk:%f  angle_null:%f  depth_off:%f  ltrk_off:%f\n",
 //imrz, i, xmt->xmtSounding[i].soundingIndex, xmt->xmtSounding[i].twtt, xmt->xmtSounding[i].angle_vertical, xmt->xmtSounding[i].angle_azimuthal, 

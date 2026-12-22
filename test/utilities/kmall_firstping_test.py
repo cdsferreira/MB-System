@@ -135,7 +135,8 @@ class KmallFirstpingTest(unittest.TestCase):
 
   def testHeadingOfBeams(self):
     """Motion data that start between the transmission and the echoes of the second ping: its beams are sent with the
-    logged heading and received with that of the samples, so logged headings 5 degrees higher turn them by 5 degrees."""
+    logged heading and received with that of the samples, so logged headings 5 degrees higher turn them by 5 degrees
+    (the beams next to the vertical, which turn most, a little less because of the motion of the arrays)."""
     kmall = bytearray(later(self.kmall, lambda kind, sensor: 3.0 if kind == b'#SKM' else 0.0))
     (before,), _ = self.preprocess(bytes(kmall), read=azimuths)
     for start, _, kind, _ in datagrams(self.kmall):
@@ -145,7 +146,7 @@ class KmallFirstpingTest(unittest.TestCase):
     turns = [max(abs(math.remainder(new - old, 360.0)) for new, old in zip(*beams)) for beams in zip(after, before)]
     self.assertEqual(len(turns), 4)
     for turn in turns[2:]:
-      self.assertAlmostEqual(turn, 5.0, delta=0.1)
+      self.assertAlmostEqual(turn, 5.0, delta=0.2)
 
   def testMissingSamples(self):
     """The second ping, 4.4 s after the first, without the #SKM datagrams that start in these seconds: it is after

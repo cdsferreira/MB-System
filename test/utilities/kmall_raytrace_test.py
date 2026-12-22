@@ -31,11 +31,18 @@ def rms(values):
   return math.sqrt(mean(value * value for value in values))
 
 
-def soundings(data):
-  """Start of each sounding of the #MRZ datagrams."""
+def datagrams(data):
+  """Start, size and kind of each datagram."""
   start = 0
   while start < len(data):
     size, kind = struct.unpack_from('<I4s', data, start)
+    yield start, size, kind
+    start += size
+
+
+def soundings(data):
+  """Start of each sounding of the #MRZ datagrams."""
+  for start, _, kind in datagrams(data):
     if kind == b'#MRZ':
       info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
       sectors = struct.unpack_from('<2H', data, info + 92)
@@ -44,7 +51,19 @@ def soundings(data):
       extra, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
       for i in range(main + extra):
         yield receiver + size_info + classes * class_size + i * sounding_size
-    start += size
+
+
+def longitudes(data):
+  """Place of each longitude of the vessel: of swaths (#MRZ), motion samples (#SKM) and positions (#SPO, #CPO)."""
+  for start, _, kind in datagrams(data):
+    if kind == b'#MRZ':
+      yield start + 24 + struct.unpack_from('<H', data, start + 24)[0] + 132
+    elif kind == b'#SKM':
+      size_info, _, _, number, size = struct.unpack_from('<5H', data, start + 20)
+      for i in range(number):
+        yield start + 20 + size_info + i * size + 28
+    elif kind in (b'#SPO', b'#CPO'):
+      yield start + 20 + struct.unpack_from('<H', data, start + 20)[0] + 20
 
 
 class KmallRaytraceTest(unittest.TestCase):
@@ -60,28 +79,31 @@ class KmallRaytraceTest(unittest.TestCase):
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True).stdout
 
   def soundings(self, directory, name):
-    """Longitude, latitude, depth and heading by ping and beam number."""
-    table = self.run_program(directory, 'mblist', '-F261', '-I' + name, '-MA', '-ON#XYzH')
+    """Longitude, latitude, depth, heading, acrosstrack and alongtrack distance by ping and beam number."""
+    table = self.run_program(directory, 'mblist', '-F261', '-I' + name, '-MA', '-ON#XYzHDE')
     rows = [line.split() for line in table.splitlines()]
     return {(int(row[0]), int(row[1])): [float(value) for value in row[2:]] for row in rows if row}
 
-  def recalculate(self, name, change=lambda data: data):
-    """Recalculate the soundings of a test file, which change() may alter first, with its own sound speed profile.
-    Returns how much farther down, ahead and to starboard (m) each sounding is than that of the sonar, by ping and
-    beam number."""
+  def process(self, name, change=lambda data: data, options=()):
+    """Soundings of a test file, which change() may alter first, and those recalculated with its own sound speed
+    profile. The options are for mbpreprocess."""
     testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261')
     with tempfile.TemporaryDirectory() as directory:
-      with lzma.open(os.path.join(testdata, name)) as f, open(os.path.join(directory, 'line.kmall'), 'wb') as g:
+      open_file = lzma.open if name.endswith('.xz') else open
+      with open_file(os.path.join(testdata, name), 'rb') as f, open(os.path.join(directory, 'line.kmall'), 'wb') as g:
         g.write(change(f.read()))
-      self.run_program(directory, 'mbpreprocess', '--input=line.kmall', '--format=261')
+      self.run_program(directory, 'mbpreprocess', '--input=line.kmall', '--format=261', *options)
       self.run_program(directory, 'mbsvplist', '-Iline.mb261', '-P')
-      self.run_program(directory, 'mbset', '-Iline.mb261', '-PANGLEMODE:1')
       self.run_program(directory, 'mbprocess', '-Iline.mb261')
-      sonar = self.soundings(directory, 'line.kmall')
-      recalculated = self.soundings(directory, 'linep.mb261')
+      return self.soundings(directory, 'line.kmall'), self.soundings(directory, 'linep.mb261')
+
+  def recalculate(self, name, change=lambda data: data, options=()):
+    """How much farther down, ahead and to starboard (m) each recalculated sounding is than that of the sonar, by ping
+    and beam number."""
+    sonar, recalculated = self.process(name, change, options)
     self.assertEqual(sorted(sonar), sorted(recalculated))
     errors = {}
-    for key, (lon, lat, depth, heading) in sonar.items():
+    for key, (lon, lat, depth, heading, _, _) in sonar.items():
       north = math.radians(recalculated[key][1] - lat) * 6371000.0
       east = math.radians(recalculated[key][0] - lon) * 6371000.0 * math.cos(math.radians(lat))
       ahead = (math.cos(math.radians(heading)), math.sin(math.radians(heading)))
@@ -90,6 +112,28 @@ class KmallRaytraceTest(unittest.TestCase):
     # calculated again, not copied
     self.assertGreater(sum(abs(error[0]) > 0.001 for error in errors.values()), 0.8 * len(errors))
     return errors
+
+  def compareAcrossDateLine(self, name, change):
+    """Add the same change to all longitudes of a test file, such that the vessel crosses 180 degrees. All soundings,
+    those of the sonar and the recalculated ones, must be as far from the vessel as before."""
+    def wrap(longitude):
+      return (longitude + 180.0) % 360.0 - 180.0
+
+    def move(data):
+      data = bytearray(data)
+      for place in longitudes(data):
+        longitude = struct.unpack_from('<d', data, place)[0]
+        if longitude != 0.0:  # a sensor without positions
+          struct.pack_into('<d', data, place, wrap(longitude + change))
+      return data
+
+    for soundings_before, soundings_after in zip(self.process(name), self.process(name, move)):
+      self.assertEqual(sorted(soundings_before), sorted(soundings_after))
+      for key, before in soundings_before.items():
+        after = soundings_after[key]
+        self.assertAlmostEqual(wrap(after[0] - change), before[0], delta=1e-6)
+        for value_before, value_after in zip(before[1:], after[1:]):
+          self.assertAlmostEqual(value_after, value_before, delta=0.02)
 
   def testTransmitArrayBackwards(self):
     """One ping of the EM712 of R/V Falkor (too), 1900 m deep. The transmit array is mounted backwards (heading 180.08
@@ -115,6 +159,17 @@ class KmallRaytraceTest(unittest.TestCase):
     for key, error in errors.items():
       for value, value_turned in zip(error, turned[key]):
         self.assertAlmostEqual(value, value_turned, delta=0.02)
+
+  def testMotionDuringPing(self):
+    """While the ping of the same file is out, the vessel sinks by 2.2 m, drifts and pitches by 2.6 degrees. The depths
+    count half of the vertical way of the arrays between transmission and reception, not all of it."""
+    errors = self.recalculate('FKt260517_0002_cut.kmall.xz')
+    self.assertLess(rms(down for down, _, _ in errors.values()), 0.1)
+    self.assertLess(rms(starboard for _, _, starboard in errors.values()), 0.15)
+
+  def testDateLineDuringPing(self):
+    """The vessel of the same file crosses 180 degrees 1.3 s after the ping is sent, before the echoes come back."""
+    self.compareAcrossDateLine('FKt260517_0002_cut.kmall.xz', 217.657715)
 
 
 if __name__ == '__main__':

@@ -1602,11 +1602,14 @@ struct mbsys_kmbes_xmt_sounding {
     float angle_vertical;               /* Vertical beam angle for raytracing
                                             (degrees, zero = vertical down) */
     float angle_azimuthal;              /* Azimuthal beam angle for raytracing
-                                            (degrees, zero = forward, positive clockwise) */
-    float beam_heave;                   /* Difference in sensordepth between ping
-                                            time and beam receive time */
-    float alongtrack_offset;            /* Alongtrack offset in the direction of
-                                            platform travel between ping time and beam receive time */
+                                            (degrees, zero = starboard, 90 = forward) */
+    float beam_heave;                   /* Depth to add to the sensordepth of the ping before
+                                            raytracing (meters). Now written as zero, since the
+                                            vertical motion of the arrays between ping time and
+                                            beam receive time is part of twtt and the angles. */
+    float alongtrack_offset;            /* Alongtrack distance to add to the raytraced sounding
+                                            (meters, positive forward) for the motion of the
+                                            arrays between ping time and beam receive time */
 
 };
 struct mbsys_kmbes_xmt {

@@ -112,7 +112,8 @@ class KmallDepthTest(unittest.TestCase):
 
   def testSpeed(self):
     """mbpreprocess stores the speed over ground in m/s and with it the way of the ship from the time of
-    the ping to the pulse of each transmit sector: both were 3.6 times too large."""
+    the ping to the pulse of each transmit sector: both were 3.6 times too large. (Roll and pitch move
+    the arrays by up to 0.03 m more.)"""
     position_data = [d for kind, d in datagrams(os.path.join(self.tmp.name, 'line.kmall')) if kind == '#SPO']
     speed = statistics.median(struct.unpack_from('<f', d, 20 + struct.unpack_from('<H', d, 20)[0] + 28)[0] for d in position_data)
     self.assertAlmostEqual(speed, 4.15, delta=0.05)
@@ -122,7 +123,7 @@ class KmallDepthTest(unittest.TestCase):
         self.assertGreater(max(v['delays']), 0.06)
         self.assertEqual(len(v['offsets']), len(v['delays']))
         for offset, delay in zip(v['offsets'], v['delays']):
-          self.assertAlmostEqual(offset, delay * speed, delta=0.01)
+          self.assertAlmostEqual(offset, delay * speed, delta=0.05)
     for listed in self.run_program('mblist', '-F261', '-I', 'line.mb261', '-OS').split():
       self.assertAlmostEqual(float(listed), 3.6 * speed, delta=0.4)  # km/h
 
