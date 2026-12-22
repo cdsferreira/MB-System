@@ -278,6 +278,23 @@ class KmallInputsTest(unittest.TestCase):
         position = Fix(*(float(value) for value in listing.splitlines()[1].split()))
         self.assertLess(distance(position, interpolate(positions, position.time)), 0.02)
 
+  def testSurveyLatency(self):
+    """A time latency applied to the survey changes the time of all swaths of a ping by the same amount, and their
+    positions are those of these times."""
+    before, _ = self.preprocess(self.em304)
+    before = swaths(before)
+    after, _ = self.preprocess(self.em304, '--time-latency-constant=0.5', '--time-latency-apply-survey')
+    after = swaths(after)
+    self.assertEqual(len(before), len(after))
+    self.assertEqual(len(after), 4)
+    for old, new in zip(before, after):
+      self.assertAlmostEqual(new.time - old.time, -0.5, delta=1e-5)
+    # the second swath of a ping is 0.07 s and 0.3 m behind the first
+    for swath in (0, 2):
+      separation = distance(before[swath], before[swath + 1])
+      self.assertGreater(separation, 0.2)
+      self.assertAlmostEqual(distance(after[swath], after[swath + 1]), separation, delta=0.02)
+
 
   def testDamagedNmeaLines(self):
     """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""

@@ -1198,6 +1198,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     /*--------------------------------------------------------------*/
     /* change timestamp if indicated */
     /*--------------------------------------------------------------*/
+    /* the swaths of a ping have different times, which all change by the same amount */
+    const double time_change = pars->timestamp_changed ? pars->time_d - store->time_d : 0.0;
     if (pars->timestamp_changed) {
       /* set time */
       double time_d_old = store->time_d;
@@ -1238,11 +1240,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       struct mbsys_kmbes_xmt *xmt = (struct mbsys_kmbes_xmt *)&store->xmt[imrz];
 
       // get time
-      if (pars->timestamp_changed) {
-        mrz->header.time_sec = (unsigned int)floor(pars->time_d);
-        mrz->header.time_nanosec = (unsigned int)((pars->time_d - (double)mrz->header.time_sec) * 1.0e9);
-      }
       time_d = ((double)mrz->header.time_sec) + MBSYS_KMBES_NANO * mrz->header.time_nanosec;
+      if (pars->timestamp_changed) {
+        time_d += time_change;
+        mrz->header.time_sec = (unsigned int)floor(time_d);
+        mrz->header.time_nanosec = (unsigned int)((time_d - (double)mrz->header.time_sec) * 1.0e9);
+      }
 
       // construct xmt basics
       xmt->header = mrz->header;
