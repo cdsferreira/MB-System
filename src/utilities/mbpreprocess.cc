@@ -395,7 +395,8 @@ int main(int argc, char **argv) {
   /* Kongsberg kmall (format 261) data can carry #SKM attitude/heading/navigation
       samples from two sensor systems (kinds MB_DATA_NAV1 and MB_DATA_NAV2), only
       one of which the sonar's own real-time processing actually uses - see
-      mbsys_kmbes_active_attitude_system(). When the user has not explicitly
+      mbsys_kmbes_active_attitude_system() (and, for the navigation,
+      mbsys_kmbes_active_navigation_system()). When the user has not explicitly
       chosen a kind via --nav-async/--heading-async/--attitude-async (or a
       --nav-file/--heading-file/--attitude-file), these flags mark that
       nav_async/heading_async/attitude_async should each be resolved dynamically,
@@ -2061,7 +2062,7 @@ int main(int argc, char **argv) {
 	
 				/* look for nav if not externally defined */
 				if (iformat == MBF_KEMKMALL && nav_async_kmall_auto) {
-					const int active_system = mbsys_kmbes_active_attitude_system(istore_ptr);
+					const int active_system = mbsys_kmbes_active_navigation_system(istore_ptr);
 					if (active_system > 0)
 						nav_async = active_system;
 				}

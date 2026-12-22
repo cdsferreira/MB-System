@@ -189,60 +189,6 @@ int mbsys_kmbes_deall(int verbose, void *mbio_ptr, void **store_ptr, int *error)
 }
 
 /*--------------------------------------------------------------------*/
-/* A Kongsberg installation can log #SKM (attitude/heading) samples from more
-    than one physical sensor system - mbr_kemkmall_rd_skm() always assigns
-    sensorSystem 0 to kind MB_DATA_NAV1 and sensorSystem 1 to kind
-    MB_DATA_NAV2, with no guarantee that NAV1 is the one actually used by the
-    sonar's own real-time processing. The #IIP installation datagram's
-    free-text install_txt separately documents, per sensor, an ATTI_<n> line
-    (1-based n) ending in "U=ACTIVE" or "U=PASSIVE" (or "U=NOT_SET"); ATTI_1
-    corresponds to MB_DATA_NAV1 (sensorSystem 0) and ATTI_2 to MB_DATA_NAV2
-    (sensorSystem 1). This parses install_txt once (caching the result in
-    store->active_attitude_system) and returns MB_DATA_NAV1 or MB_DATA_NAV2
-    according to whichever ATTI_<n> line is marked active, or -1 if
-    install_txt has not been read yet or no line is unambiguously marked
-    active. It is purely informational - mbpreprocess's --nav-async,
-    --heading-async, and --attitude-async options are what actually select
-    which of MB_DATA_NAV1/MB_DATA_NAV2 is merged, since only the user knows
-    (e.g. from this value, or from reading install_txt directly) whether a
-    given installation's #IIP tagging can be trusted. */
-int mbsys_kmbes_active_attitude_system(void *store_ptr) {
-  struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
-
-  if (store->active_attitude_system != -1 || store->iip.install_txt[0] == '\0') {
-    return store->active_attitude_system;
-  }
-
-  const char *line = (const char *)store->iip.install_txt;
-  const char *const txt_end = line + sizeof(store->iip.install_txt);
-  int active_kind = -1;
-  while (line < txt_end && *line != '\0') {
-    const char *comma = memchr(line, ',', (size_t)(txt_end - line));
-    const char *lineend = comma != NULL ? comma : (const char *)memchr(line, '\0', (size_t)(txt_end - line));
-    if (lineend == NULL)
-      lineend = txt_end;
-    int atti_num = 0;
-    if (lineend - line > 5 && strncmp(line, "ATTI_", 5) == 0 && sscanf(line + 5, "%d", &atti_num) == 1) {
-      for (const char *p = line; p < lineend - 2; p++) {
-        if (strncmp(p, ";U=", 3) == 0) {
-          if (strncmp(p + 3, "ACTIVE", 6) == 0) {
-            if (atti_num == 1)
-              active_kind = MB_DATA_NAV1;
-            else if (atti_num == 2)
-              active_kind = MB_DATA_NAV2;
-          }
-          break;
-        }
-      }
-    }
-    line = comma != NULL ? comma + 1 : txt_end;
-  }
-
-  store->active_attitude_system = active_kind;
-  return active_kind;
-}
-
-/*--------------------------------------------------------------------*/
 /* Helper functions for parsing the #IIP datagram's free-text install_txt,
     used by mbsys_kmbes_extract_platform() below. install_txt is a series of
     comma-delimited segments; most have the form "PREFIX:key1=val1;key2=
@@ -314,12 +260,70 @@ static bool mbsys_kmbes_iip_double(const char *start, const char *end, const cha
 }
 
 /* Returns true if the ';'-delimited "U=" field within [start, end) is
-    present and set to "ACTIVE" (as opposed to "PASSIVE" or "NOT_SET"). */
-static bool mbsys_kmbes_iip_active(const char *start, const char *end) {
+    present and set to value (e.g. "ACTIVE", "PASSIVE" or "NOT_SET"). */
+static bool mbsys_kmbes_iip_use(const char *start, const char *end, const char *value) {
   const char *value_start;
   size_t value_len;
-  return mbsys_kmbes_iip_field(start, end, "U", &value_start, &value_len) && value_len == 6 &&
-         strncmp(value_start, "ACTIVE", 6) == 0;
+  return mbsys_kmbes_iip_field(start, end, "U", &value_start, &value_len) && value_len == strlen(value) &&
+         strncmp(value_start, value, value_len) == 0;
+}
+
+/* Returns true if the "U=" field within [start, end) marks the sensor as the
+    one in use. An installation that takes the attitude velocity from a second
+    motion sensor has "ACTIVE_EM" instead of "ACTIVE" on the ATTI line of the
+    sensor whose heading, roll, pitch and heave are used, and "ACTIVE_VEL" on
+    that of the other one. */
+static bool mbsys_kmbes_iip_active(const char *start, const char *end) {
+  return mbsys_kmbes_iip_use(start, end, "ACTIVE") || mbsys_kmbes_iip_use(start, end, "ACTIVE_EM");
+}
+
+/*--------------------------------------------------------------------*/
+/* A Kongsberg installation can log #SKM (attitude/heading) samples from more
+    than one physical sensor system - mbr_kemkmall_rd_skm() always assigns
+    sensorSystem 0 to kind MB_DATA_NAV1 and sensorSystem 1 to kind
+    MB_DATA_NAV2, with no guarantee that NAV1 is the one actually used by the
+    sonar's own real-time processing. The #IIP installation datagram's
+    free-text install_txt separately documents, per sensor, an ATTI_<n> line
+    (1-based n) ending in "U=ACTIVE" or "U=PASSIVE" (or "U=NOT_SET", or see
+    mbsys_kmbes_iip_active()); ATTI_1 corresponds to MB_DATA_NAV1
+    (sensorSystem 0) and ATTI_2 to MB_DATA_NAV2 (sensorSystem 1). This parses
+    install_txt once (caching the result in store->active_attitude_system) and
+    returns MB_DATA_NAV1 or MB_DATA_NAV2 according to whichever ATTI_<n> line
+    is marked active, or -1 if install_txt has not been read yet or no line is
+    marked active. It is purely informational - mbpreprocess's --nav-async,
+    --heading-async, and --attitude-async options are what actually select
+    which of MB_DATA_NAV1/MB_DATA_NAV2 is merged, since only the user knows
+    (e.g. from this value, or from reading install_txt directly) whether a
+    given installation's #IIP tagging can be trusted. */
+int mbsys_kmbes_active_attitude_system(void *store_ptr) {
+  struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
+
+  if (store->active_attitude_system == -1) {
+    const char *start;
+    const char *end;
+    if (mbsys_kmbes_iip_segment(store, "ATTI_1:", &start, &end) && mbsys_kmbes_iip_active(start, end))
+      store->active_attitude_system = MB_DATA_NAV1;
+    if (mbsys_kmbes_iip_segment(store, "ATTI_2:", &start, &end) && mbsys_kmbes_iip_active(start, end))
+      store->active_attitude_system = MB_DATA_NAV2;
+  }
+
+  return store->active_attitude_system;
+}
+
+/*--------------------------------------------------------------------*/
+/* The same for the navigation in the #SKM samples: MB_DATA_NAV1 or MB_DATA_NAV2,
+    or -1. This is the active attitude system, unless the installation has a second
+    motion sensor for the velocity ("U=ACTIVE_VEL"): the samples of that one hold
+    positions, while those of the "ACTIVE_EM" sensor need not (an EM304 of 2021 logs
+    only its heading, roll, pitch and heave). */
+int mbsys_kmbes_active_navigation_system(void *store_ptr) {
+  const char *start;
+  const char *end;
+  if (mbsys_kmbes_iip_segment(store_ptr, "ATTI_1:", &start, &end) && mbsys_kmbes_iip_use(start, end, "ACTIVE_VEL"))
+    return MB_DATA_NAV1;
+  if (mbsys_kmbes_iip_segment(store_ptr, "ATTI_2:", &start, &end) && mbsys_kmbes_iip_use(start, end, "ACTIVE_VEL"))
+    return MB_DATA_NAV2;
+  return mbsys_kmbes_active_attitude_system(store_ptr);
 }
 
 /*--------------------------------------------------------------------*/

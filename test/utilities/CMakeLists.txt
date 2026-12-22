@@ -5,6 +5,7 @@ set(tests
     kmall_flags_test
     kmall_datalist_test
     kmall_firstping_test
+    kmall_inputs_test
     kmall_raytrace_test
     mb7k2jstar_test
     mbabsorption_test

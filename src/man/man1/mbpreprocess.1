@@ -457,7 +457,10 @@ installation datagram. If \fB\-\-nav-async\fP is not specified for kmall data,
 \fBmbpreprocess\fP automatically determines from that installation record whether
 MB_DATA_NAV1 or MB_DATA_NAV2 is the active sensor system and uses it as the
 navigation source, falling back to MB_DATA_NAV1 if the installation record does
-not unambiguously mark one sensor system as active. Specifying \fB\-\-nav-async\fP
+not unambiguously mark one sensor system as active. If it marks one sensor system as
+active for the attitude (ACTIVE_EM) and the other one for the velocity (ACTIVE_VEL), heading
+and attitude are taken from the first and navigation from the second, since the samples of
+the first may have no positions. Specifying \fB\-\-nav-async\fP
 explicitly always overrides this automatic selection. The merged navigation replaces the
 longitude and latitude logged in the MRZ datagrams, which are the position of the vessel
 reference point rather than of the sonar; the navigation reported by \fBMB-System\fP is the position

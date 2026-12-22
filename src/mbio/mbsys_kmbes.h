@@ -1807,9 +1807,9 @@ struct mbsys_kmbes_struct {
 
     /* Indicates whether MB_DATA_NAV1 (#SKM sensorSystem 0) or MB_DATA_NAV2
         (#SKM sensorSystem 1) is the attitude/heading sensor marked
-        "U=ACTIVE" in iip.install_txt's ATTI_<n> line, cached the first time
-        it is parsed. -1 means not yet parsed (or install_txt not yet read,
-        or no line unambiguously marked active). This is purely
+        "U=ACTIVE" (or "U=ACTIVE_EM") in iip.install_txt's ATTI_<n> line, cached
+        the first time it is parsed. -1 means not yet parsed (or install_txt not
+        yet read, or no line marked active). This is purely
         informational - it does not itself select which of MB_DATA_NAV1/
         MB_DATA_NAV2 mbpreprocess merges; that is controlled by the
         --nav-async, --heading-async, and --attitude-async options. See
@@ -1875,6 +1875,7 @@ int mbsys_kmbes_pingnumber(int verbose, void *mbio_ptr, unsigned int *pingnumber
 int mbsys_kmbes_sonartype(int verbose, void *mbio_ptr, void *store_ptr, int *sonartype, int *error);
 int mbsys_kmbes_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int *ss_type, int *error);
 int mbsys_kmbes_active_attitude_system(void *store_ptr);
+int mbsys_kmbes_active_navigation_system(void *store_ptr);
 int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                             void *platform_ptr, void *preprocess_pars_ptr, int *error);
 int mbsys_kmbes_extract_platform(int verbose, void *mbio_ptr, void *store_ptr,

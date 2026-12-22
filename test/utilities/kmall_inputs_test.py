@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+
+# See README file for copying and redistribution conditions.
+
+"""Tests of the choice of the sensors, and of navigation, attitude and depth given by the user, for KMALL (format 261)
+data in mbpreprocess and mbprocess.
+
+The right values are those the sonar logged itself (#MRZ), or those of the motion samples (#SKM) with the angular
+offsets of their sensor (ATTI lines of the installation datagram), which are added to the logged angles. The data are
+whole datagrams copied from two raw files: two pings of an EM 304 with two swaths each (NOAA Ship Okeanos Explorer,
+cruise EX2101), which takes heading, roll, pitch and heave from one motion sensor (U=ACTIVE_EM) and the velocity from
+another one (U=ACTIVE_VEL), and one ping of an EM 712 (R/V Falkor (too), cruise FKt260517) with two motion sensors.
+"""
+
+import collections
+import lzma
+import math
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+
+# places in a #MRZ datagram of the heading, the depth of the transducer (floats) and latitude and longitude (doubles)
+HEADING, DEPTH, POSITION = 132, 140, 160
+
+Swath = collections.namedtuple('Swath', 'time heading depth latitude longitude')
+Sample = collections.namedtuple('Sample', 'time latitude longitude roll pitch heading heave')
+
+
+def datagrams(data):
+  """Start, size, kind and time (s) of each datagram of a KMALL or format 261 file."""
+  start = 0
+  while start < len(data):
+    size, kind = struct.unpack_from('<I4s', data, start)
+    seconds, nanoseconds = struct.unpack_from('<II', data, start + 12)
+    yield start, size, kind, seconds + 1e-9 * nanoseconds
+    start += size
+
+
+def swaths(data):
+  """The swaths of a file in time order."""
+  return sorted(Swath(time, *struct.unpack_from('<f', data, start + HEADING), *struct.unpack_from('<f', data, start + DEPTH),
+                      *struct.unpack_from('<dd', data, start + POSITION))
+                for start, _, kind, time in datagrams(data) if kind == b'#MRZ')
+
+
+def samples(data, sensor):
+  """The motion samples of a sensor (0 or 1) in time order."""
+  values = []
+  for start, _, kind, _ in datagrams(data):
+    if kind == b'#SKM' and data[start + 22] == sensor:
+      info_size, _, _, _, number, size = struct.unpack_from('<HBBHHH', data, start + 20)
+      for place in range(start + 20 + info_size, start + 20 + info_size + number * size, size):
+        seconds, nanoseconds = struct.unpack_from('<II', data, place + 8)
+        latitude, longitude = struct.unpack_from('<dd', data, place + 20)
+        values.append(Sample(seconds + 1e-9 * nanoseconds, latitude, longitude, *struct.unpack_from('<4f', data, place + 40)))
+  return sorted(values)
+
+
+def interpolate(values, time):
+  """The values (a list of tuples that start with the time) at a time."""
+  after = next(i for i, value in enumerate(values) if value[0] > time)
+  first, second = values[after - 1], values[after]
+  part = (time - first[0]) / (second[0] - first[0])
+  return type(first)(*(a + part * (b - a) for a, b in zip(first, second)))
+
+
+def distance(position, other):
+  """Horizontal distance (m) between two positions."""
+  north = math.radians(position.latitude - other.latitude) * 6371000.0
+  east = math.radians(position.longitude - other.longitude) * 6371000.0 * math.cos(math.radians(position.latitude))
+  return math.hypot(north, east)
+
+
+class KmallInputsTest(unittest.TestCase):
+
+  @classmethod
+  def setUpClass(cls):
+    cls.programs = os.path.abspath('../../src/utilities')
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261')
+    with lzma.open(os.path.join(testdata, 'EX2101_0351_cut.kmall.xz')) as f:
+      cls.em304 = f.read()
+    with lzma.open(os.path.join(testdata, 'FKt260517_0002_cut.kmall.xz')) as f:
+      cls.em712 = f.read()
+
+  def setUp(self):
+    self.directory = tempfile.TemporaryDirectory()
+    self.addCleanup(self.directory.cleanup)
+
+  def write(self, name, content):
+    with open(os.path.join(self.directory.name, name), 'wb' if isinstance(content, bytes) else 'w') as f:
+      f.write(content)
+
+  def read(self, name):
+    with open(os.path.join(self.directory.name, name), 'rb') as f:
+      return f.read()
+
+  def run_program(self, *command):
+    """Run a program in the directory of the test. Returns what it writes to stdout and to stderr."""
+    env = dict(os.environ)
+    env['PATH'] = self.programs + os.pathsep + env.get('PATH', '')
+    result = subprocess.run([os.path.join(self.programs, command[0])] + list(command[1:]), cwd=self.directory.name, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    self.assertEqual(result.returncode, 0, result.stderr)
+    return result.stdout, result.stderr
+
+  def preprocess(self, kmall, *options):
+    """Run mbpreprocess on a KMALL file. Returns the output file and the messages."""
+    self.write('file.kmall', kmall)
+    _, messages = self.run_program('mbpreprocess', '--input=file.kmall', '--format=261', *options)
+    return self.read('file.mb261'), messages
+
+  def testActiveEm(self):
+    """Heading and attitude come from the ACTIVE_EM sensor with its angular offsets (heading 0.15 degrees, those of the
+    other sensor are 0), the positions from the ACTIVE_VEL sensor, as that of the ACTIVE_EM sensor has none."""
+    output, _ = self.preprocess(self.em304)
+    pairs = list(zip(swaths(output), swaths(self.em304)))
+    self.assertEqual(len(pairs), 4)
+    for swath, logged in pairs[2:]:  # the motion data start after the first ping
+      self.assertNotEqual(swath, logged)
+      self.assertAlmostEqual(swath.heading, logged.heading, delta=0.03)
+      self.assertLess(distance(swath, logged), 0.1)
+
+
+if __name__ == '__main__':
+  unittest.main()
