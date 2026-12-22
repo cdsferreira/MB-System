@@ -298,6 +298,19 @@ class KmallInputsTest(unittest.TestCase):
         for value, expected_value in zip(*values):
           self.assertAlmostEqual(value, expected_value, delta=0.011)
 
+  def testAdjustedNavigationSpline(self):
+    """Adjusted navigation that is the same as the navigation of the line changes nothing with spline interpolation."""
+    output, _ = self.preprocess(self.em304)
+    first_swaths = pings(output)[::2]
+    self.assertEqual(len(first_swaths), 2)
+    self.write('file.na0', ''.join('2021 05 02 00 00 00.000000 %.6f %.10f %.10f 0.0 0.0 0.0 0.0 0.0 0.0\n' %
+                                   (ping.time, ping.longitude, ping.latitude) for ping in first_swaths))
+    self.run_program('mbset', '--input=file.mb261', '-PNAVADJFILE:file.na0', '-PNAVADJMODE:1', '-PNAVADJINTERP:1')
+    self.run_program('mbprocess', '--force', '--input=file.mb261')
+    positions = [pings(self.read(name))[::2] for name in ('file.mb261', 'filep.mb261')]
+    for before, after in zip(*positions):
+      self.assertLess(distance(before, after), 0.01)
+
   def testSurveyLatency(self):
     """A time latency applied to the survey changes the time of all swaths of a ping by the same amount, and their
     positions are those of these times."""

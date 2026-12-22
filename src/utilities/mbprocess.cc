@@ -4900,7 +4900,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       /* interpolate adjusted navigation */
       if (process->mbp_navadj_algorithm == MBP_NAV_SPLINE && time_d >= natime[0] && time_d <= natime[nanav - 1]) {
         mb_spline_interp(verbose, natime - 1, nalon - 1, nalonspl - 1, nanav, time_d, &navlon, &inavadjtime, error);
-        mb_spline_interp(verbose, ntime - 1, nalat - 1, nalatspl - 1, nanav, time_d, &navlat, &inavadjtime, error);
+        mb_spline_interp(verbose, natime - 1, nalat - 1, nalatspl - 1, nanav, time_d, &navlat, &inavadjtime, error);
       }
       else {
         mb_linear_interp_longitude(verbose, natime - 1, nalon - 1, nanav, time_d, &navlon, &inavadjtime, error);
