@@ -2315,8 +2315,8 @@ int mbr_kemkmall_rd_mrz(int verbose, char *buffer, void *store_ptr, void *header
       mrz->sounding[i].detectionConfidenceLevel = buffer[index];
       index++;
       /* These two bytes specified as padding in the Kongsberg specification but are
-         here used for the MB-System beam flag - if the first mb_u_char == 1 then the
-         second byte is an MB-System beamflag */
+         here used for the MB-System beam flag - if the data were written by MB-System and
+         the first mb_u_char == 1 then the second byte is an MB-System beamflag */
       // mb_get_binary_short(true, &buffer[index], &(mrz->sounding[i].padding));
       // index += 2;
       mrz->sounding[i].beamflag_enabled = buffer[index];
@@ -2396,8 +2396,8 @@ int mbr_kemkmall_rd_mrz(int verbose, char *buffer, void *store_ptr, void *header
 
       numSidescanSamples += mrz->sounding[i].SInumSamples;
 
-      /* calculate beamflag */
-      if (mrz->sounding[i].beamflag_enabled != 1) {
+      /* calculate beamflag unless these data have been written by MB-System and include beamflags */
+      if (!store->mbsystem_beamflags || mrz->sounding[i].beamflag_enabled != 1) {
         if (mrz->sounding[i].detectionType >= 2) {
           mrz->sounding[i].beamflag = MB_FLAG_NULL;
         }
@@ -3749,6 +3749,9 @@ int mbr_kemkmall_rd_xmb(int verbose, char *buffer, void *store_ptr, void *header
   if (status == MB_SUCCESS) {
     /* set kind */
     store->kind = MB_DATA_MBSYSTEM;
+
+    /* the #MRZ soundings include MB-System beamflags */
+    store->mbsystem_beamflags = true;
   }
   else {
     store->kind = MB_DATA_NONE;
@@ -4369,6 +4372,13 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
 
       /* handle a valid datagram */
       if (status == MB_SUCCESS && emdgm_type != UNKNOWN) {
+
+        /* #XMT and #XMS datagrams are only written by MB-System, so the #MRZ soundings include
+            MB-System beamflags - this matters if there is no #XMB datagram, which is only written
+            after an #IIP datagram */
+        if (emdgm_type == XMT || emdgm_type == XMS) {
+          store->mbsystem_beamflags = true;
+        }
 
         /* populate the index entry structure. */
         memset(&dgm_index, 0, sizeof(struct mbsys_kmbes_index));

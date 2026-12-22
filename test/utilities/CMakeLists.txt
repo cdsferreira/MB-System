@@ -2,6 +2,7 @@ set(tests
     em3002_backscatter_test
     kmall_backscatter_test
     kmall_depth_test
+    kmall_flags_test
     mb7k2jstar_test
     mbabsorption_test
     mbareaclean_test

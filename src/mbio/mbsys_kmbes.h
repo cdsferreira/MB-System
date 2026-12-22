@@ -1113,7 +1113,8 @@ struct mbsys_kmbes_mrz_sounding {
     /* unsigned short padding; */       /* These two bytes specified as padding
                                            in the Kongsberg specification but are
                                            here used for the MB-System beam flag
-                                           - if the first mb_u_char == 1 then the
+                                           - if the data were written by MB-System
+                                             and the first mb_u_char == 1 then the
                                              second byte is an MB-System beamflag */
     char beamflag_enabled;              /* MB-system beamflag enabled iff == 1 */
     char beamflag;                      /* MB-system beamflag value */
@@ -1829,6 +1830,12 @@ struct mbsys_kmbes_struct {
 
     /* #XMB - datagram indicating these data have been written by MB-System */
     struct mbsys_kmbes_xmb xmb;
+
+    /* True if these data have been written by MB-System (an #XMB datagram has been read or the file
+        includes #XMT or #XMS datagrams), so that MB-System beamflags are embedded in the #MRZ
+        soundings. False for data as logged by the sonar, where the same two bytes are padding
+        that may hold any value. */
+    bool mbsystem_beamflags;
 
     /* #XMC - datagram containing comment inserted by MB-System */
     struct mbsys_kmbes_xmc xmc;
