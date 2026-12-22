@@ -171,6 +171,20 @@ class KmallRaytraceTest(unittest.TestCase):
     """The vessel of the same file crosses 180 degrees 1.3 s after the ping is sent, before the echoes come back."""
     self.compareAcrossDateLine('FKt260517_0002_cut.kmall.xz', 217.657715)
 
+  def testSecondSwath(self):
+    """The second of two dual swath pings of the EM304 of NOAA Ship Okeanos Explorer (cruise EX2101, public domain),
+    900 m deep. The second swath is sent 0.07 s after the first one and 0.3 m farther ahead. Only the inner beams are
+    compared, because the motion data in this file end before the echoes of the outer ones come back."""
+    errors = self.recalculate('EX2101_0351_cut.kmall.xz')
+    first = [errors[508, beam] for beam in range(250, 550)]
+    second = [errors[508, beam] for beam in range(800 + 250, 800 + 550)]
+    self.assertAlmostEqual(mean(ahead for _, ahead, _ in first), mean(ahead for _, ahead, _ in second), delta=0.1)
+    self.assertLess(rms(down for down, _, _ in first + second), 0.1)
+
+  def testDateLineBetweenSwaths(self):
+    """The vessel of the same file crosses 180 degrees between the first and the second swath of a ping."""
+    self.compareAcrossDateLine('EX2101_0351_cut.kmall.xz', 258.6609721)
+
 
 if __name__ == '__main__':
   unittest.main()

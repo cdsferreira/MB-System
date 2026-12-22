@@ -1692,7 +1692,7 @@ static void mbsys_kmbes_reproject_beam_to_reference(double navlon_sounding, doub
 
   double mtodeglon_ref, mtodeglat_ref;
   mb_coor_scale(0, navlat_ref, &mtodeglon_ref, &mtodeglat_ref);
-  const double dE = (lon - navlon_ref) / mtodeglon_ref;
+  const double dE = remainder(lon - navlon_ref, 360.0) / mtodeglon_ref;
   const double dN = (lat - navlat_ref) / mtodeglat_ref;
   const double headingx_ref = sin(DTR * heading_ref);
   const double headingy_ref = cos(DTR * heading_ref);
@@ -2629,11 +2629,29 @@ int mbsys_kmbes_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
     *draft = mrz->pingInfo.txTransducerDepth_m;
 
     /* read distance and depth values from all sub-pings into storage arrays */
+    const struct mbsys_kmbes_xmt *xmt_ref = &store->xmt[0];
     int numSoundings = 0;
     for (int imrz = 0; imrz < store->n_mrz_read; imrz++) {
 
       mrz = (struct mbsys_kmbes_mrz *)&store->mrz[imrz];
       struct mbsys_kmbes_xmt *xmt = (struct mbsys_kmbes_xmt *)&store->xmt[imrz];
+
+      /* The angles, travel times and offsets of a sub-ping are relative to its own sonar depth,
+          position and heading, but the beams of all sub-pings are raytraced with those of the
+          reference sub-ping (imrz==0). Pass the differences on as heave (depth), alongtrack
+          offset and azimuthal angle (heading), and shift the beams by the acrosstrack part. */
+      double swath_heave = 0.0;
+      double swath_alongtrack = 0.0;
+      double swath_acrosstrack = 0.0;
+      double swath_azimuthal = 0.0;
+      if (imrz > 0) {
+        swath_heave = mrz->pingInfo.txTransducerDepth_m - *draft;
+        swath_azimuthal = remainder(xmt_ref->xmtPingInfo.heading - xmt->xmtPingInfo.heading, 360.0);
+        mbsys_kmbes_reproject_beam_to_reference(xmt->xmtPingInfo.longitude, xmt->xmtPingInfo.latitude,
+                                                xmt->xmtPingInfo.heading, xmt_ref->xmtPingInfo.longitude,
+                                                xmt_ref->xmtPingInfo.latitude, xmt_ref->xmtPingInfo.heading, 0.0, 0.0,
+                                                &swath_acrosstrack, &swath_alongtrack);
+      }
 
       for (int i = 0;
            i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections);
@@ -2647,6 +2665,13 @@ int mbsys_kmbes_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
         angles_null[numSoundings] = 0.0;
         heave[numSoundings] = xmt->xmtSounding[i].beam_heave;
         alongtrack_offset[numSoundings] = xmt->xmtSounding[i].alongtrack_offset;
+        if (imrz > 0) {
+          angles_forward[numSoundings] += swath_azimuthal;
+          heave[numSoundings] += swath_heave;
+          alongtrack_offset[numSoundings] += swath_alongtrack;
+          mbsys_kmbes_shift_beam(*ssv, swath_acrosstrack, 0.0, &ttimes[numSoundings], &angles[numSoundings],
+                                 &angles_forward[numSoundings]);
+        }
         numSoundings++;
       }
       *nbeams = numSoundings;
