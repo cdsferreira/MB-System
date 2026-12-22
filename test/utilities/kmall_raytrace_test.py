@@ -185,6 +185,16 @@ class KmallRaytraceTest(unittest.TestCase):
     """The vessel of the same file crosses 180 degrees between the first and the second swath of a ping."""
     self.compareAcrossDateLine('EX2101_0351_cut.kmall.xz', 258.6609721)
 
+  def testAngleMode(self):
+    """One ping of the EM304 of NOAA Ship Okeanos Explorer (cruise EX2401, public domain), 4700 m deep. The sound speed
+    measured at the sonar is 0.21 m/s below that of the profile, and the beam angles belong to the measured one. The
+    vessel sails about 30 m while the ping is out, so the depths also show that the offset of the arrays is not only a
+    first approximation for small ways (0.04 m)."""
+    errors = self.recalculate('0367_20240503_073513_EX2401_MB.snipped.kmall')
+    outer = [error[0] for (_, beam), error in errors.items() if not 60 < beam < max(errors)[1] - 60]
+    self.assertLess(abs(mean(outer)), 0.1)
+    self.assertLess(abs(mean(down for down, _, _ in errors.values())), 0.02)
+
 
 if __name__ == '__main__':
   unittest.main()

@@ -803,9 +803,11 @@ int main(int argc, char **argv) {
             fclose(svp_fp);
 
             /* if desired, set first svp output to be used for recalculating
-                bathymetry */
+                bathymetry - the beam angles in kmall data belong to the sound speed
+                measured at the sonar and are corrected if that of the svp differs */
             if (svp_setprocess && svp_save_count >= 1) {
-              status = mb_pr_update_svp(verbose, file, true, svp_file, MBP_ANGLES_OK, true, &error);
+              const int angle_mode = format == MBF_KEMKMALL ? MBP_ANGLES_SNELL : MBP_ANGLES_OK;
+              status = mb_pr_update_svp(verbose, file, true, svp_file, angle_mode, true, &error);
             }
           }
         }
