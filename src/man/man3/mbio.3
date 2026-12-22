@@ -6017,6 +6017,20 @@ series before merging them with swath data.
 
 \---------------------------------------------------------
 .br
+int \fBmb_apply_time_filter_heading\fP(
+ 		int \fIverbose\fP,
+ 		int \fIdata_num\fP,
+ 		double \fI*data_time_d\fP,
+ 		double \fI*data_value\fP,
+ 		double \fIfilter_length\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_apply_time_filter_heading\fP does the same for
+headings in degrees. It takes into account that they jump by
+360 degrees at north, and returns values from 0 to 360 degrees.
+
+\---------------------------------------------------------
+.br
 int \fBmb_get_double\fP(
  		double \fI*value\fP,
  		char \fI*str\fP,

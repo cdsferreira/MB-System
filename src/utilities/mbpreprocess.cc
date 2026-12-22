@@ -2842,7 +2842,7 @@ int main(int argc, char **argv) {
   if ((filter_apply & MBPREPROCESS_TIME_LATENCY_APPLY_HEADING) && n_heading > 0 && n_heading_alloc >= n_heading) {
     if (verbose > 0)
       fprintf(stderr, "Applying %f second Gaussian filter to %d heading data\n", filter_length, n_heading);
-    mb_apply_time_filter(verbose, n_heading, heading_time_d, heading_heading, filter_length, &error);
+    mb_apply_time_filter_heading(verbose, n_heading, heading_time_d, heading_heading, filter_length, &error);
   }
 
   /* altitude */

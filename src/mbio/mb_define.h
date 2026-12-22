@@ -826,6 +826,8 @@ int mb_loadtimeshiftdata(int verbose, char *merge_timeshift_file, int merge_time
 int mb_apply_time_latency(int verbose, int data_num, double *data_time_d, int time_latency_mode, double time_latency_static,
                           int time_latency_num, double *time_latency_time_d, double *time_latency_value, int *error);
 int mb_apply_time_filter(int verbose, int data_num, double *data_time_d, double *data_value, double filter_length, int *error);
+int mb_apply_time_filter_heading(int verbose, int data_num, double *data_time_d, double *data_value, double filter_length,
+                                 int *error);
 
 /* Function prototypes from mb_get_value.c */
 int mb_get_double(double *, char *, int);

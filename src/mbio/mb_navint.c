@@ -3196,6 +3196,47 @@ int mb_apply_time_filter(int verbose, int data_num, double *data_time_d, double 
 }
 
 /*--------------------------------------------------------------------*/
+/*	function mb_apply_time_filter_heading applies the filter of
+ *	mb_apply_time_filter() to headings (degrees). The headings are made
+ *	continuous for the filter, so that those on both sides of north, such as
+ *	359 and 1 degrees, have the mean 0 and not 180 degrees.
+ */
+int mb_apply_time_filter_heading(int verbose, int data_num, double *data_time_d, double *data_value, double filter_length,
+                                 int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:                          %d\n", verbose);
+		fprintf(stderr, "dbg2       data_num:                         %d\n", data_num);
+		fprintf(stderr, "dbg2       data_time_d:                      %p\n", data_time_d);
+		fprintf(stderr, "dbg2       data_value:                       %p\n", data_value);
+		fprintf(stderr, "dbg2       filter_length:                    %f\n", filter_length);
+	}
+
+	for (int i = 1; i < data_num; i++)
+		data_value[i] = data_value[i - 1] + remainder(data_value[i] - data_value[i - 1], 360.0);
+
+	const int status = mb_apply_time_filter(verbose, data_num, data_time_d, data_value, filter_length, error);
+
+	for (int i = 0; i < data_num; i++) {
+		data_value[i] = fmod(data_value[i], 360.0);
+		if (data_value[i] < 0.0)
+			data_value[i] += 360.0;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return value:\n");
+		fprintf(stderr, "dbg2       error:                            %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:                           %d\n", status);
+	}
+
+	/* return success */
+	return (status);
+}
+
+/*--------------------------------------------------------------------*/
 /*--------------------------------------------------------------------*/
 /*	function mb_loadkmallnav reads the navigation and attitude samples of
  *	the '#SKM' (KMbinary) records of a Kongsberg kmall file, for example the

@@ -206,6 +206,19 @@ class KmallInputsTest(unittest.TestCase):
     self.assertLess(distance(swaths(output)[0], swath), 0.002)
     self.assertLess(distance(pings(output)[0], ping), 0.002)
 
+  def testHeadingFilterNorth(self):
+    """The filter of the heading gives the same result when the ship passes north as on another course. The two courses are
+    the real one turned by constant angles."""
+    motion = samples(self.em712, 1)
+    course = interpolate(motion, swaths(self.em712)[0].time).heading
+    results = []
+    for angle in (90, 0):
+      self.write('heading.txt', ''.join('%.6f %.6f\n' % (sample.time, (sample.heading - course + angle) % 360) for sample in motion))
+      output, _ = self.preprocess(self.em712, '--heading-file=heading.txt', '--heading-file-format=1', '--filter=1',
+                                  '--filter-apply-heading')
+      results.append(swaths(output)[0].heading)
+    self.assertAlmostEqual(math.remainder(results[1] - results[0] + 90, 360), 0, delta=0.001)
+
 
   def testSensordepthOfEachPing(self):
     """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the
