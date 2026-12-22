@@ -2885,6 +2885,10 @@ int main(int argc, char **argv) {
 				heading_heading[i] = -heading_heading[i];
 			}
 		}
+
+		/* the platform functions would flip the merged values again */
+		if (sensor_heading != nullptr && n_heading > 0)
+			sensor_heading->heading_flipsign_heading = false;
 	}
 
   /* deal with flipping the sign of roll and/or pitch */
@@ -2923,6 +2927,12 @@ int main(int argc, char **argv) {
 			for (int i = 0;i<n_attitude;i++) {
 				attitude_pitch[i] = -attitude_pitch[i];
 			}
+		}
+
+		/* the platform functions would flip the merged values again */
+		if (sensor_rollpitch != nullptr && n_attitude > 0) {
+			sensor_rollpitch->attitude_flipsign_roll = false;
+			sensor_rollpitch->attitude_flipsign_pitch = false;
 		}
 	}
 

@@ -16,6 +16,7 @@ import collections
 import lzma
 import math
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -148,6 +149,22 @@ class KmallInputsTest(unittest.TestCase):
         self.assertAlmostEqual(ping.roll, sample.roll + offsets[0], delta=0.012)
         self.assertAlmostEqual(ping.pitch, sample.pitch + offsets[1], delta=0.012)
         self.assertAlmostEqual(swath.heading, sample.heading + offsets[2], delta=0.012)
+
+  def testFlipSigns(self):
+    """A sign that is wrong according to the platform file is changed once, before the angular offsets are applied (roll
+    0.28 and pitch -0.14 degrees)."""
+    self.write('file.kmall', self.em712)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
+    platform = self.read('file.plf').decode()
+    sensor = re.search('^SOURCE_ROLLPITCH +([0-9]+)', platform, re.MULTILINE).group(1)
+    sample = interpolate(samples(self.em712, 1), swaths(self.em712)[0].time)
+    for keyword, signs in ((None, (1, 1)), ('SENSOR_FLIPSIGN_ROLL', (-1, 1)), ('SENSOR_FLIPSIGN_PITCH', (1, -1))):
+      with self.subTest(keyword=keyword):
+        self.write('flip.plf', platform + ('%s %s\n' % (keyword, sensor) if keyword else ''))
+        output, _ = self.preprocess(self.em712, '--platform-file=flip.plf')
+        ping, = pings(output)
+        self.assertAlmostEqual(ping.roll, signs[0] * sample.roll + 0.28, delta=0.012)
+        self.assertAlmostEqual(ping.pitch, signs[1] * sample.pitch - 0.14, delta=0.012)
 
 
 if __name__ == '__main__':

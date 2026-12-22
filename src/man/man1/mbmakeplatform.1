@@ -1065,6 +1065,16 @@ being added. The file is in the form of two white-space delimited
 columns with the first column being times in epoch seconds (seconds since the start of
 1970) and the second being the time latency in seconds.
 .TP
+\fB--sensor-flipsign-heading\fP
+Records that the heading values of the sensor currently being added have the wrong sign.
+\fBmbpreprocess\fP changes the sign of these values before it applies the angular offsets.
+.TP
+\fB--sensor-flipsign-roll\fP
+Records the same for the roll values of the sensor.
+.TP
+\fB--sensor-flipsign-pitch\fP
+Records the same for the pitch values of the sensor.
+.TP
 \fB--sensor-source-bathymetry\fP
 Sets the sensor currently being either added or modified to be the source for bathymetry.
 .TP
