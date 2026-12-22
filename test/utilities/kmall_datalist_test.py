@@ -139,7 +139,7 @@ class KmallDatalistTest(unittest.TestCase):
       lines = outputs['line.mb261.fnv'].decode().splitlines()
       navigation.append([[float(value) for value in line.split()[7:9]] for line in lines if line[0] != '#'])
     self.assertEqual([len(positions) for positions in navigation], [2, 2])
-    for position, expected in list(zip(*navigation))[1:]:  # the first ping is older than the motion data
+    for position, expected in zip(*navigation):
       self.assertAlmostEqual(position[0], expected[0], delta=0.00001)  # degrees, 1 m
       self.assertAlmostEqual(position[1], expected[1], delta=0.00001)
 

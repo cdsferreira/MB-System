@@ -190,8 +190,6 @@ class KmallSidescanPlaceTest(unittest.TestCase):
       self.assertEqual(sorted(soundings), [(507, 0), (507, 1), (508, 0), (508, 1)])
       self.assertEqual(sorted(pixels), sorted(soundings))
       for key, line in soundings.items():
-        if name == 'line.mb261' and key[0] == 507:
-          continue  # older than the motion data: mbpreprocess gives both swaths of this ping the same position
         with self.subTest(file=name, ping=key[0], swath=key[1]):
           differences = []
           for across, along in pixels[key]:

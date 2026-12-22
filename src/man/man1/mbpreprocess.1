@@ -214,6 +214,18 @@ containing a list of input swath data files and/or other datalist files.
 If \fIFILE\fP is a datalist file, then mbpreprocess will attempt to preprocess
 all data files identified by recursively reading the datalist structure
 referenced in \fIFILE\fP.
+.br
+The navigation, sensor depth, heading, attitude and altitude data of all files of a datalist
+are put in time order and merged with the survey data of all files whose format takes these
+data from separate records. The files can therefore
+be listed in any order, and pings near the start or end of a file can use data logged in the
+file before or after it. If the data of two files overlap by more than 60 seconds, as those
+of two sonars or vessels can, \fBmbpreprocess\fP prints a warning: their pings can get each
+other's values, and the files should be preprocessed separately. The options \fB--filter\fP,
+\fB--kluge-time-jumps\fP, \fB--kluge-ancilliary-time-jumps\fP and
+\fB--kluge-mbaripressure-time-jumps\fP treat the data of a datalist
+as one series, including the gaps between the files, and should only be used with single
+files, or with files that follow each other without a gap and are listed in time order.
 .TP
 .B --format=\fIFORMATID\fP
 Sets the \fBMBIO\fP integer format identifier
@@ -243,11 +255,15 @@ autonomous underwater vehicles (AUVs) or remotely operated vehicles (ROVs).
 .br
 For Kongsberg kmall data (format 261), the installation parameters are logged in the
 #IIP datagram at the start of each file. If no platform file is specified,
-\fBmbpreprocess\fP extracts a platform model from the #IIP datagram of the first input
-file and uses it exactly as if it had been read from a platform file, including the
+\fBmbpreprocess\fP extracts a platform model from the #IIP datagram of each input file
+and uses it for that file exactly as if it had been read from a platform file, including the
 \fB--nav-sensor\fP, \fB--sensordepth-sensor\fP, \fB--heading-sensor\fP,
 \fB--attitude-sensor\fP and \fB--platform-target-sensor\fP options. A platform file
-specified with \fB--platform-file\fP always takes precedence.
+specified with \fB--platform-file\fP always takes precedence. A file without an #IIP datagram
+is processed without sensor offsets and with the data of the first motion system, and
+\fBmbpreprocess\fP prints a warning; its offsets can be given with \fB--platform-file\fP, and the
+motion system that is active in other files of the vessel with \fB--nav-async\fP,
+\fB--heading-async\fP and \fB--attitude-async\fP.
 .br
 For kmall data the origin of the platform model is the vessel reference point, which is the
 point to which the navigation and soundings logged in the MRZ datagrams refer. The navigation
@@ -444,6 +460,21 @@ longitude and latitude logged in the MRZ datagrams, which are the position of th
 reference point rather than of the sonar; the navigation reported by \fBMB-System\fP is the position
 of the sonar reference point derived from it. Reading kmall data without \fBmbpreprocess\fP
 leaves the logged MRZ navigation, heading, and sensor depth unchanged.
+.br
+Kmall pings that the navigation (heading) data do not cover keep the position (heading) logged
+in the MRZ datagrams, which the sonar computed for the time of the ping with the offsets of its
+own installation, not with those of a platform file, and without a time latency given by an
+option. These are pings before the first sample,
+after the last one, or between two samples more than 2 seconds apart. The first ping of a file
+is often one of them, as it can be several seconds older than the first #SKM samples of the
+file. This does not apply to navigation or heading read from external files (\fB\-\-nav-file\fP,
+\fB\-\-heading-file\fP), whose first or last value is used. The MRZ datagrams do not hold roll,
+pitch and heave, so pings not covered by the attitude data get values interpolated between, or
+taken from, the nearest samples. \fBmbpreprocess\fP prints a warning with the number of these
+pings in each file, or if there are no attitude data at all: the soundings logged by the sonar
+are not affected, but the depths and positions recalculated by \fBmbprocess\fP are unreliable.
+So are those of pings whose echoes were received while the attitude data were missing, which can
+be several seconds after the ping in deep water; they are not counted in the warning.
 .br
 For Teledyne Reson 7k data (format 89), each of \fB\-\-nav-async\fP, \fB\-\-sensordepth-async\fP,
 \fB\-\-heading-async\fP and \fB\-\-attitude-async\fP that is not specified is chosen from the

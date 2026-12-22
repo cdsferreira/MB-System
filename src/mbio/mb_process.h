@@ -884,6 +884,14 @@ struct mb_preprocess_struct {
   int n_kluge;
   int kluge_id[MB_PR_KLUGE_NUM_MAX];
   char kluge_pars[MB_PR_KLUGE_NUM_MAX * MB_PR_KLUGE_PAR_SIZE];
+
+  /* Longest time between two navigation (heading) samples over which the values
+     are interpolated (s; 0 = no limit). A ping between samples farther apart, or
+     before the first or after the last sample, keeps the position (heading) logged
+     in it, if the format has one. With 0 it gets the interpolated value or that of
+     the first or last sample. So far only mbsys_kmbes_preprocess() uses these. */
+  double nav_gap_max;
+  double heading_gap_max;
 };
 
 /** structure holding mbprocess parameters */

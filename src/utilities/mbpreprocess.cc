@@ -70,6 +70,14 @@ constexpr int MBPREPROCESS_ALLOC_CHUNK = 1000;
    Reson 7k files) at the start of the next one. */
 constexpr double MBPREPROCESS_OVERLAP_MAX = 60.0;
 
+/* Longest time between two navigation, heading or attitude samples logged in the
+   swath files (s) over which the values are interpolated for kmall pings. Pings in
+   longer gaps, or before the first or after the last sample, keep the position and
+   heading logged in them (see nav_gap_max in mb_process.h). They have no roll, pitch
+   and heave of their own, so they get values interpolated between, or taken from,
+   the nearest samples, with a warning. */
+constexpr double MBPREPROCESS_GAP_MAX = 2.0;
+
 typedef enum {
     MBPREPROCESS_MERGE_OFF = 0,
     MBPREPROCESS_MERGE_FILE = 1,
@@ -2939,6 +2947,8 @@ int main(int argc, char **argv) {
   int n_rf_att3 = 0;
   int n_rf_dup_timestamp = 0;
   int n_rf_data_missing = 0;
+  int n_rf_attitude_missing = 0;
+  double attitude_missing_max = 0.0;
   n_rt_data = 0;
   n_rt_comment = 0;
   n_rt_nav = 0;
@@ -3343,6 +3353,8 @@ int main(int argc, char **argv) {
       n_rf_att3 = 0;
 	    n_rf_dup_timestamp = 0;
       n_rf_data_missing = 0;
+      n_rf_attitude_missing = 0;
+      attitude_missing_max = 0.0;
       n_wf_data = 0;
       n_wf_comment = 0;
       n_wf_nav = 0;
@@ -3601,6 +3613,16 @@ int main(int argc, char **argv) {
             /* interp_status = */ mb_linear_interp(verbose, attitude_time_d - 1, attitude_heave - 1, n_attitude, time_d,
                              &heave_org, &jattitude, &interp_error);
             attitude_changed = true;
+
+            /* count kmall pings that the attitude samples do not cover */
+            if (iformat == MBF_KEMKMALL && kind == MB_DATA_DATA) {
+              const double time_before = time_d - attitude_time_d[jattitude - 1];
+              const double time_after = attitude_time_d[std::min(jattitude, n_attitude - 1)] - time_d;
+              if (time_before < 0.0 || time_after < 0.0 || time_before + time_after > MBPREPROCESS_GAP_MAX) {
+                n_rf_attitude_missing++;
+                attitude_missing_max = std::max(attitude_missing_max, std::min(fabs(time_before), fabs(time_after)));
+              }
+            }
           }
           if (n_sensordepth > 0 || n_attitude > 0) {
             draft_org = sensordepth_org - heave_org;
@@ -3649,6 +3671,8 @@ int main(int argc, char **argv) {
           preprocess_pars.n_soundspeed = n_soundspeed;
           preprocess_pars.soundspeed_time_d = soundspeed_time_d;
           preprocess_pars.soundspeed_soundspeed = soundspeed_soundspeed;
+          preprocess_pars.nav_gap_max = nav_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
+          preprocess_pars.heading_gap_max = heading_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
 
           /* Execute a preprocess function for these data - mb_preprocess()
            * dispatches to this format's own mb_io_preprocess function if one
@@ -3926,6 +3950,20 @@ int main(int argc, char **argv) {
                 "and attitude data are used without sensor offsets and, if not chosen by options, from the first\n"
                 "motion system. Give the offsets with --platform-file, and the motion system that is active in\n"
                 "other files of the vessel with --nav-async, --heading-async and --attitude-async\n", ifile);
+      }
+
+      /* warn about survey records that the attitude data do not cover */
+      if (iformat == MBF_KEMKMALL && n_rf_data > 0 && n_attitude == 0) {
+        fprintf(stderr, "\nWarning: no attitude data were found for %s: soundings (depths and\n"
+                "positions) recalculated from it are unreliable. Choose their source with --attitude-async or give\n"
+                "them with --attitude-file\n", ifile);
+      }
+      if (n_rf_attitude_missing > 0) {
+        fprintf(stderr, "\nWarning: %d of %d survey records of %s are not covered by attitude data\n"
+                "(up to %.2f s from the nearest sample). Their roll, pitch and heave are interpolated between,\n"
+                "or taken from, the nearest samples, and soundings (depths and positions) recalculated for them\n"
+                "are unreliable\n",
+                n_rf_attitude_missing, n_rf_data, ifile, attitude_missing_max);
       }
 
       /* output data counts */

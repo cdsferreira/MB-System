@@ -4,6 +4,7 @@ set(tests
     kmall_depth_test
     kmall_flags_test
     kmall_datalist_test
+    kmall_firstping_test
     mb7k2jstar_test
     mbabsorption_test
     mbareaclean_test

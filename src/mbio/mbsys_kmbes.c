@@ -688,6 +688,39 @@ static void mbsys_kmbes_platform_orientation(int verbose, struct mb_platform_str
   }
 }
 
+/*--------------------------------------------------------------------*/
+/* Return true if values interpolated from the n samples at sample_time_d can be
+    used at time_d: not before the first or after the last sample, and not between
+    two samples more than gap_max seconds apart (0 = no limit: always true). The
+    index jsample is that returned by the mb_linear_interp functions for time_d. */
+static bool mbsys_kmbes_samples_usable(const double *sample_time_d, int n, int jsample, double time_d, double gap_max) {
+  if (gap_max <= 0.0)
+    return true;
+  if (time_d < sample_time_d[0] || time_d > sample_time_d[n - 1])
+    return false;
+  return jsample >= n || sample_time_d[jsample] - sample_time_d[jsample - 1] <= gap_max;
+}
+
+/*--------------------------------------------------------------------*/
+/* Interpolate the heading array at time_d. Return false, with the heading left
+    unchanged, if there is no heading array or if its samples cannot be used at
+    time_d (see above). */
+static bool mbsys_kmbes_interp_heading(int verbose, const struct mb_preprocess_struct *pars, double time_d,
+                                       double gap_max, double *heading) {
+  if (pars->n_heading <= 0)
+    return false;
+  double array_heading;
+  int jheading = 0;
+  int interp_error = MB_ERROR_NO_ERROR;
+  mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1, pars->n_heading, time_d,
+                           &array_heading, &jheading, &interp_error);
+  if (!mbsys_kmbes_samples_usable(pars->heading_time_d, pars->n_heading, jheading, time_d, gap_max))
+    return false;
+  *heading = array_heading;
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
 int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                              void *platform_ptr, void *preprocess_pars_ptr,
                              int *error) {
@@ -804,6 +837,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       sounding_amplitude_filter:     %d\n", pars->sounding_amplitude_filter);
     fprintf(stderr, "dbg2       sounding_amplitude_threshold:  %f\n", pars->sounding_amplitude_threshold);
     fprintf(stderr, "dbg2       ignore_water_column:           %d\n", pars->ignore_water_column);
+    fprintf(stderr, "dbg2       nav_gap_max:                   %f\n", pars->nav_gap_max);
+    fprintf(stderr, "dbg2       heading_gap_max:               %f\n", pars->heading_gap_max);
     for (int i = 0; i < pars->n_kluge; i++) {
       fprintf(stderr, "dbg2       kluge_id[%d]:                    %d\n", i, pars->kluge_id[i]);
       if (pars->kluge_id[i] == MB_PR_KLUGE_AUVSENTRYSENSORDEPTH) {
@@ -909,7 +944,6 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     int interp_error = MB_ERROR_NO_ERROR;
     int jnav = 0;
     int jsensordepth = 0;
-    int jheading = 0;
     int jattitude = 0;
     int jsoundspeed = 0;
     double soundspeedsnellfactor = 1.0;
@@ -985,13 +1019,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       xmt->xmtPingInfo.heave = heave;
 
       /* Interpolate heading. The heading logged in the MRZ is only replaced when
-          a heading array is defined. */
-      bool heading_from_array = false;
-      if (pars->n_heading > 0) {
-        /* interp_status = */ mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1,
-                                                 pars->n_heading, time_d, &heading, &jheading, &interp_error);
-        heading_from_array = true;
-      }
+          a heading array is defined and its samples can be used at the ping time. */
+      const bool heading_from_array =
+          mbsys_kmbes_interp_heading(verbose, pars, time_d, pars->heading_gap_max, &heading);
 
       /* interpolate altitude */
       //if (pars->n_altitude > 0) {
@@ -1047,8 +1077,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             of the navigation sensor, so move it to the vessel reference point when a
             platform model is defined. The navigation arrays that mbr_rt_kemkmall()
             passes (pars_is_mbio_internal) are only used for the ping speed, and leave the
-            logged MRZ navigation unchanged. */
-        if (!pars_is_mbio_internal) {
+            logged MRZ navigation unchanged. So do arrays whose samples cannot be used at
+            the ping time, unless the logged position is marked as unavailable. */
+        if (!pars_is_mbio_internal
+            && (mbsys_kmbes_samples_usable(pars->nav_time_d, pars->n_nav, jnav, time_d, pars->nav_gap_max)
+                || mrz->pingInfo.latitude_deg == MBSYS_KMBES_UNAVAILABLE_LATITUDE
+                || mrz->pingInfo.longitude_deg == MBSYS_KMBES_UNAVAILABLE_LONGITUDE)) {
           double origin_lon = navlon;
           double origin_lat = navlat;
           double origin_depth;
@@ -1273,7 +1307,10 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             transmitted and at the time its bottom return was received. The interpolated
             sensor values are converted to the platform frame when a platform model is
             defined; the mounting offsets of the transducer arrays are then applied by
-            mb_beaudoin() as tx_align and rx_align. */
+            mb_beaudoin() as tx_align and rx_align. In a swath that keeps the heading
+            logged in the MRZ, the heading array is used only at times when its samples
+            can be used. */
+        const double s_heading_gap_max = heading_from_array ? 0.0 : pars->heading_gap_max;
         double s_roll = sensor_roll;
         double s_pitch = sensor_pitch;
         double s_heading = sensor_heading;
@@ -1285,12 +1322,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                                 pars->attitude_pitch - 1, pars->n_attitude,
                                 transmit_time_d, &s_pitch, &jattitude, &interp_error);
         }
-        if (pars->n_heading > 0) {
-          /* interp_status = */ mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1,
-                                                   pars->n_heading, transmit_time_d, &s_heading,
-                                                   &jheading, &interp_error);
-        }
-        mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, s_heading, s_roll, s_pitch,
+        bool s_heading_from_array =
+            mbsys_kmbes_interp_heading(verbose, pars, transmit_time_d, s_heading_gap_max, &s_heading);
+        mbsys_kmbes_platform_orientation(verbose, platform, s_heading_from_array, s_heading, s_roll, s_pitch,
                                          &txheading, &txroll, &txpitch);
 
         s_roll = sensor_roll;
@@ -1304,12 +1338,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                                 pars->attitude_pitch - 1, pars->n_attitude,
                                 receive_time_d, &s_pitch, &jattitude, &interp_error);
         }
-        if (pars->n_heading > 0) {
-          /* interp_status = */ mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1,
-                                                   pars->n_heading, receive_time_d, &s_heading,
-                                                   &jheading, &interp_error);
-        }
-        mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, s_heading, s_roll, s_pitch,
+        s_heading_from_array =
+            mbsys_kmbes_interp_heading(verbose, pars, receive_time_d, s_heading_gap_max, &s_heading);
+        mbsys_kmbes_platform_orientation(verbose, platform, s_heading_from_array, s_heading, s_roll, s_pitch,
                                          &beamheading, &beamroll, &beampitch);
 
         /* change the sound speed recorded for the current ping and
