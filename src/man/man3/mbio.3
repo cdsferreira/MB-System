@@ -5851,6 +5851,30 @@ argument \fIerror\fP passes more detailed information about failures.
 
 \---------------------------------------------------------
 .br
+int \fBmb_nmea_position\fP(
+ 		int \fIverbose\fP,
+ 		const char \fI*line\fP,
+ 		int \fInav_format\fP,
+ 		double \fI*clock_time_d\fP,
+ 		double \fI*earliest_time_d\fP,
+ 		double \fI*time_d\fP,
+ 		double \fI*lon\fP,
+ 		double \fI*lat\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_nmea_position\fP reads one \fIline\fP of a
+navigation file with NMEA 0183 sentences (\fInav_format\fP 6 for GLL
+or 7 for GGA sentences). It returns \fBMB_SUCCESS\fP with
+\fI*time_d\fP, \fI*lon\fP and \fI*lat\fP if the line has a
+valid position, and \fBMB_FAILURE\fP for all other lines. The date
+comes from the ZDA, UNX or DAT sentences before the position.
+Sentences with a wrong checksum are skipped.
+\fI*clock_time_d\fP and \fI*earliest_time_d\fP keep the times needed
+for this from one call to the next, and have to be -1.0 before the
+first line of a file.
+
+\---------------------------------------------------------
+.br
 int \fBmb_loadnavdata\fP(
  		int \fIverbose\fP,
  		char \fI*merge_nav_file\fP,
@@ -5871,8 +5895,9 @@ time, longitude, latitude, and speed arrays that are allocated (or
 reallocated, tracked by \fI*merge_nav_alloc\fP) and returned as
 \fI*merge_nav_time_d\fP, \fI*merge_nav_lon\fP, \fI*merge_nav_lat\fP,
 and \fI*merge_nav_speed\fP, with \fI*merge_nav_num\fP set to the
-number of values read. This is used by programs such as
-\fBmbprocess\fP to merge externally logged navigation into swath
+number of values read. If the file has no speeds they are calculated
+from the positions. This is used by programs such as
+\fBmbpreprocess\fP to merge externally logged navigation into swath
 data using \fBmb_linear_interp\fP or \fBmb_linear_interp_longitude\fP
 and \fBmb_linear_interp_latitude\fP.
 

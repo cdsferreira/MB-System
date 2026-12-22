@@ -1190,10 +1190,189 @@ int mb_altint_interp(int verbose, void *mbio_ptr, double time_d, double *altitud
 
 /*--------------------------------------------------------------------*/
 
+/* 	Get a field of an NMEA 0183 sentence, whose fields are separated by commas and end
+	before the checksum. Field 0 is the name of the sentence. A field that the sentence
+	does not have is empty. */
+static void mb_nmea_field(const char *sentence, int ifield, char *field, size_t size) {
+	for (int i = 0; i < ifield && sentence != NULL; i++) {
+		sentence = strchr(sentence, ',');
+		if (sentence != NULL)
+			sentence++;
+	}
+	if (sentence == NULL)
+		sentence = "";
+	snprintf(field, size, "%.*s", (int)strcspn(sentence, ",*\r\n"), sentence);
+}
+
+/* 	Check the NMEA 0183 sentence of a line, which starts with "$". The checksum after the "*"
+	is the exclusive or of all characters between the "$" and the "*". It is wrong if
+	characters were lost or changed. A sentence without checksum cannot be checked. */
+static bool mb_nmea_intact(const char *line) {
+	const char *end = strchr(line, '*');
+	if (end == NULL)
+		return true;
+	unsigned int checksum = 0;
+	for (const char *c = line + 1; c < end; c++)
+		checksum ^= (unsigned char)*c;
+	char hex[3];
+	snprintf(hex, sizeof(hex), "%.2s", end + 1);
+	char *hex_end;
+	return strtoul(hex, &hex_end, 16) == checksum && hex_end == &hex[2];
+}
+
+/* 	Convert a latitude or longitude of an NMEA 0183 sentence (degrees * 100 + minutes)
+	to decimal degrees */
+static double mb_nmea_degrees(const char *field) {
+	const double value = strtod(field, NULL);
+	const double degrees = floor(value / 100.0);
+	return degrees + (value - 100.0 * degrees) / 60.0;
+}
+
+/* 	Convert a time of an NMEA 0183 sentence (hours * 10000 + minutes * 100 + seconds)
+	to seconds */
+static double mb_nmea_seconds(const char *field) {
+	const double value = strtod(field, NULL);
+	const double hours = floor(value / 10000.0);
+	const double minutes = floor((value - 10000.0 * hours) / 100.0);
+	return 3600.0 * hours + 60.0 * minutes + value - 10000.0 * hours - 100.0 * minutes;
+}
+
+/*--------------------------------------------------------------------*/
+/* 	function mb_nmea_position reads one line of a navigation file with NMEA 0183
+	sentences, and returns the position if it is a GLL sentence (navigation format
+	MB_PR_NAV_FORMAT_NMEAGLL) or a GGA sentence (MB_PR_NAV_FORMAT_NMEAGGA) with a
+	valid position. These sentences have the time of the day. The date is that of the
+	last ZDA or UNX sentence (hhmmss.ss,dd,mm,yyyy) or DAT sentence (yyyymmdd), and
+	changes at midnight. A position without time has the time of the last ZDA or UNX
+	sentence. The arguments clock_time_d and earliest_time_d keep the time of the last
+	ZDA or UNX sentence and the earliest possible time of the next position (seconds
+	since 1970) from one line to the next; both have to be -1.0 before the first line.
+	Sentences with a wrong checksum are skipped. The return value is MB_FAILURE for all
+	lines that give no position. */
+int mb_nmea_position(int verbose, const char *line, int nav_format, double *clock_time_d, double *earliest_time_d,
+                     double *time_d, double *lon, double *lat, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:                %d\n", verbose);
+		fprintf(stderr, "dbg2       line:                   %s\n", line);
+		fprintf(stderr, "dbg2       nav_format:             %d\n", nav_format);
+		fprintf(stderr, "dbg2       clock_time_d:           %f\n", *clock_time_d);
+		fprintf(stderr, "dbg2       earliest_time_d:        %f\n", *earliest_time_d);
+	}
+
+	int status = MB_FAILURE;
+	*error = MB_ERROR_NO_ERROR;
+	char name[16];
+	mb_nmea_field(line, 0, name, sizeof(name));
+	const char *sentence = name[0] == '$' && strlen(name) == 6 && mb_nmea_intact(line) ? &name[3] : "";
+	const bool gga = strcmp(sentence, "GGA") == 0;
+
+	/* the date - a position can be up to one hour older than the sentence before it */
+	if (strcmp(sentence, "ZDA") == 0 || strcmp(sentence, "UNX") == 0 || strcmp(sentence, "DAT") == 0) {
+		const bool dat = strcmp(sentence, "DAT") == 0;
+		int time_i[7] = {0, 0, 0, 0, 0, 0, 0};
+		char field[32];
+		mb_nmea_field(line, 1, field, sizeof(field));
+		const double seconds = mb_nmea_seconds(field);
+		if (dat)
+			sscanf(field, "%4d%2d%2d", &time_i[0], &time_i[1], &time_i[2]);
+		else {
+			for (int i = 0; i < 3; i++) {
+				mb_nmea_field(line, 2 + i, field, sizeof(field));
+				time_i[2 - i] = atoi(field);
+			}
+		}
+		double day_d;
+		if (time_i[1] > 0 && time_i[2] > 0 && mb_get_time(verbose, time_i, &day_d) == MB_SUCCESS) {
+			if (!dat) {
+				*clock_time_d = day_d + seconds;
+				*earliest_time_d = *clock_time_d - 3600.0;
+			}
+			/* a new day, unless the last position is of this day or of the hour before it */
+			else if (*earliest_time_d < day_d - 7200.0 || *earliest_time_d >= day_d + 86400.0)
+				*earliest_time_d = day_d;
+		}
+	}
+
+	/* the position */
+	else if ((gga && nav_format == MB_PR_NAV_FORMAT_NMEAGGA)
+	         || (strcmp(sentence, "GLL") == 0 && nav_format == MB_PR_NAV_FORMAT_NMEAGLL)) {
+		const int iposition = gga ? 2 : 1;
+		char latitude[32], north[4], longitude[32], east[4], hhmmss[32], quality[4];
+		mb_nmea_field(line, iposition, latitude, sizeof(latitude));
+		mb_nmea_field(line, iposition + 1, north, sizeof(north));
+		mb_nmea_field(line, iposition + 2, longitude, sizeof(longitude));
+		mb_nmea_field(line, iposition + 3, east, sizeof(east));
+		mb_nmea_field(line, gga ? 1 : 5, hhmmss, sizeof(hhmmss));
+		mb_nmea_field(line, 6, quality, sizeof(quality));
+		const bool valid = latitude[0] != '\0' && (strcmp(north, "N") == 0 || strcmp(north, "S") == 0)
+		                   && longitude[0] != '\0' && (strcmp(east, "E") == 0 || strcmp(east, "W") == 0)
+		                   && strcmp(quality, gga ? "0" : "V") != 0;
+		if (valid && *earliest_time_d >= 0.0 && hhmmss[0] != '\0') {
+			/* the first date for which the time is not too early */
+			*time_d = mb_nmea_seconds(hhmmss);
+			*time_d += 86400.0 * ceil((*earliest_time_d - *time_d) / 86400.0);
+			*earliest_time_d = *time_d - 3600.0;
+			status = MB_SUCCESS;
+		}
+		else if (valid && *clock_time_d >= 0.0 && hhmmss[0] == '\0') {
+			*time_d = *clock_time_d;
+			status = MB_SUCCESS;
+		}
+		if (status == MB_SUCCESS) {
+			*lat = north[0] == 'S' ? -mb_nmea_degrees(latitude) : mb_nmea_degrees(latitude);
+			*lon = east[0] == 'W' ? -mb_nmea_degrees(longitude) : mb_nmea_degrees(longitude);
+		}
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       clock_time_d:           %f\n", *clock_time_d);
+		fprintf(stderr, "dbg2       earliest_time_d:        %f\n", *earliest_time_d);
+		if (status == MB_SUCCESS) {
+			fprintf(stderr, "dbg2       time_d:                 %f\n", *time_d);
+			fprintf(stderr, "dbg2       lon:                    %f\n", *lon);
+			fprintf(stderr, "dbg2       lat:                    %f\n", *lat);
+		}
+		fprintf(stderr, "dbg2       error:                  %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:                 %d\n", status);
+	}
+
+	return (status);
+}
+
+/*--------------------------------------------------------------------*/
+/* 	Calculate the speed (km/hr) at each position of a track from the positions one second
+	or more before and after it, so that the resolution of the positions matters little */
+static void mb_navint_track_speed(int verbose, int n, const double *time_d, const double *lon, const double *lat,
+                                  double *speed) {
+	int j1 = 0;
+	int j2 = 0;
+	for (int i = 0; i < n; i++) {
+		while (j1 < i && time_d[j1 + 1] <= time_d[i] - 1.0)
+			j1++;
+		while (j2 < n - 1 && time_d[j2] < time_d[i] + 1.0)
+			j2++;
+		if (time_d[j2] > time_d[j1]) {
+			double mtodeglon;
+			double mtodeglat;
+			mb_coor_scale(verbose, lat[i], &mtodeglon, &mtodeglat);
+			const double dx = remainder(lon[j2] - lon[j1], 360.0) / mtodeglon;
+			const double dy = (lat[j2] - lat[j1]) / mtodeglat;
+			speed[i] = 3.6 * sqrt(dx * dx + dy * dy) / (time_d[j2] - time_d[j1]);
+		}
+	}
+}
+
+/*--------------------------------------------------------------------*/
+
 int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int merge_nav_lonflip, int *merge_nav_num,
                    int *merge_nav_alloc, double **merge_nav_time_d, double **merge_nav_lon, double **merge_nav_lat,
                    double **merge_nav_speed, int *error) {
-	char buffer[MBP_FILENAMESIZE], dummy[MBP_FILENAMESIZE], *result, *bufftmp;
+	char buffer[MBP_FILENAMESIZE], dummy[MBP_FILENAMESIZE], *result;
 	int nrecord;
 	int nchar, nget;
 	size_t size;
@@ -1201,10 +1380,10 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 	int time_i[7], time_j[6], ihr, ioff;
 	char NorS[2], EorW[2];
 	double mlon, llon, mlat, llat;
-	int degree;
-	double sec, hr, dminute;
+	double sec, hr;
 	double time_d, heading, sensordepth, roll, pitch, heave;
-	int len;
+	double nmea_clock_time_d = -1.0;
+	double nmea_earliest_time_d = -1.0;
 	int quality, nsatellite, dilution, gpsheight;
 	double *n_time_d;
 	double *n_lon;
@@ -1340,7 +1519,6 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 
 	/* read the records */
 	if (status == MB_SUCCESS) {
-		bool time_set;
 		bool nav_ok;
 		nrecord = 0;
 		if (merge_nav_format == MB_PR_NAV_FORMAT_NAVLAB) {
@@ -1520,79 +1698,8 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 
 				/* deal with nav in real and pseudo NMEA 0183 format */
 				else if (merge_nav_format == MB_PR_NAV_FORMAT_NMEAGLL || merge_nav_format == MB_PR_NAV_FORMAT_NMEAGGA) {
-					/* check if real sentence */
-					len = strlen(buffer);
-					if (strncmp(buffer, "$", 1) == 0) {
-						if (strncmp(&buffer[3], "DAT", 3) == 0 && len > 15) {
-							time_set = false;
-							strncpy(dummy, "", MBP_FILENAMESIZE);
-							time_i[0] = strtol(strncpy(dummy, buffer + 7, 4), NULL, 10);
-							time_i[1] = strtol(strncpy(dummy, buffer + 11, 2), NULL, 10);
-							time_i[2] = strtol(strncpy(dummy, buffer + 13, 2), NULL, 10);
-						}
-						else if ((strncmp(&buffer[3], "ZDA", 3) == 0 || strncmp(&buffer[3], "UNX", 3) == 0) && len > 14) {
-							time_set = false;
-							/* find start of ",hhmmss.ss" */
-							if ((bufftmp = strchr(buffer, ',')) != NULL) {
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								time_i[3] = strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								time_i[4] = strtol(strncpy(dummy, bufftmp + 3, 2), NULL, 10);
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								time_i[5] = strtol(strncpy(dummy, bufftmp + 5, 2), NULL, 10);
-								if (bufftmp[7] == '.') {
-									strncpy(dummy, "", MBP_FILENAMESIZE);
-									time_i[6] = 10000 * strtol(strncpy(dummy, bufftmp + 8, 2), NULL, 10);
-								}
-								else
-									time_i[6] = 0;
-								/* find start of ",dd,mm,yyyy" */
-								if ((bufftmp = strchr(&bufftmp[1], ',')) != NULL) {
-									strncpy(dummy, "", MBP_FILENAMESIZE);
-									time_i[2] = strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-									strncpy(dummy, "", MBP_FILENAMESIZE);
-									time_i[1] = strtol(strncpy(dummy, bufftmp + 4, 2), NULL, 10);
-									strncpy(dummy, "", MBP_FILENAMESIZE);
-									time_i[0] = strtol(strncpy(dummy, bufftmp + 7, 4), NULL, 10);
-									time_set = true;
-								}
-							}
-						}
-						else if (((merge_nav_format == MB_PR_NAV_FORMAT_NMEAGLL && strncmp(&buffer[3], "GLL", 3) == 0) ||
-						          (merge_nav_format == MB_PR_NAV_FORMAT_NMEAGGA && strncmp(&buffer[3], "GGA", 3) == 0)) &&
-						         time_set && len > 26) {
-							time_set = false;
-							/* find start of ",ddmm.mm,N,ddmm.mm,E" */
-							if ((bufftmp = strchr(buffer, ',')) != NULL) {
-								if (merge_nav_format == 7)
-									bufftmp = strchr(&bufftmp[1], ',');
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								degree = strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								dminute = strtod(strncpy(dummy, bufftmp + 3, 5), NULL);
-								strncpy(NorS, "", sizeof(NorS));
-								bufftmp = strchr(&bufftmp[1], ',');
-								strncpy(NorS, bufftmp + 1, 1);
-								n_lat[nrecord] = degree + dminute / 60.;
-								if (strncmp(NorS, "S", 1) == 0)
-									n_lat[nrecord] = -n_lat[nrecord];
-								bufftmp = strchr(&bufftmp[1], ',');
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								degree = strtol(strncpy(dummy, bufftmp + 1, 3), NULL, 10);
-								strncpy(dummy, "", MBP_FILENAMESIZE);
-								dminute = strtod(strncpy(dummy, bufftmp + 4, 5), NULL);
-								bufftmp = strchr(&bufftmp[1], ',');
-								strncpy(EorW, "", sizeof(EorW));
-								strncpy(EorW, bufftmp + 1, 1);
-								n_lon[nrecord] = degree + dminute / 60.;
-								if (strncmp(EorW, "W", 1) == 0)
-									n_lon[nrecord] = -n_lon[nrecord];
-								mb_get_time(verbose, time_i, &time_d);
-								n_time_d[nrecord] = time_d;
-								nav_ok = true;
-							}
-						}
-					}
+					nav_ok = mb_nmea_position(verbose, buffer, merge_nav_format, &nmea_clock_time_d, &nmea_earliest_time_d,
+					                          &n_time_d[nrecord], &n_lon[nrecord], &n_lat[nrecord], error) == MB_SUCCESS;
 					n_speed[nrecord] = 0.0;
 				}
 
@@ -1727,6 +1834,13 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 
 			/* close the file */
 			fclose(tfp);
+
+			/* get the speed from the positions if the file has none */
+			bool speed_ok = false;
+			for (int i = 0; i < nrecord && !speed_ok; i++)
+				speed_ok = n_speed[i] != 0.0;
+			if (!speed_ok)
+				mb_navint_track_speed(verbose, nrecord, n_time_d, n_lon, n_lat, n_speed);
 		}
 	}
 

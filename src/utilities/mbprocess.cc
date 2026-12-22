@@ -860,11 +860,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   int ihr;
   double sec, hr;
   int quality, nsatellite, dilution, gpsheight;
-  char *bufftmp;
   char NorS[2], EorW[2];
   double mlon, llon, mlat, llat;
-  int degree;
-  double dminute;
   double splineflag;
   double *ntime = nullptr;
   double *nlon = nullptr;
@@ -1773,7 +1770,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       exit(MB_ERROR_OPEN_FAIL);
     }
 
-    bool time_set = false;
+    double nmea_clock_time_d = -1.0;
+    double nmea_earliest_time_d = -1.0;
     while ((result = fgets(buffer, nchar, tfp)) == buffer) {
       bool nav_ok = false;
 
@@ -1880,79 +1878,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
 
       /* deal with nav in real and pseudo NMEA 0183 format */
       else if (process->mbp_nav_format == 6 || process->mbp_nav_format == 7) {
-        /* check if real sentence */
-        int len = strlen(buffer);
-        if (strncmp(buffer, "$", 1) == 0) {
-          if (strncmp(&buffer[3], "DAT", 3) == 0 && len > 15) {
-            time_set = false;
-            strncpy(dummy, "", sizeof(dummy));
-            time_i[0] = (int)strtol(strncpy(dummy, buffer + 7, 4), NULL, 10);
-            time_i[1] = (int)strtol(strncpy(dummy, buffer + 11, 2), NULL, 10);
-            time_i[2] = (int)strtol(strncpy(dummy, buffer + 13, 2), NULL, 10);
-          }
-          else if ((strncmp(&buffer[3], "ZDA", 3) == 0 || strncmp(&buffer[3], "UNX", 3) == 0) && len > 14) {
-            time_set = false;
-            /* find start of ",hhmmss.ss" */
-            if ((bufftmp = strchr(buffer, ',')) != nullptr) {
-              strncpy(dummy, "", sizeof(dummy));
-              time_i[3] = (int)strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-              strncpy(dummy, "", sizeof(dummy));
-              time_i[4] = (int)strtol(strncpy(dummy, bufftmp + 3, 2), NULL, 10);
-              strncpy(dummy, "", sizeof(dummy));
-              time_i[5] = (int)strtol(strncpy(dummy, bufftmp + 5, 2), NULL, 10);
-              if (bufftmp[7] == '.') {
-                strncpy(dummy, "", sizeof(dummy));
-                time_i[6] = 10000 * (int)strtol(strncpy(dummy, bufftmp + 8, 2), NULL, 10);
-              }
-              else
-                time_i[6] = 0;
-              /* find start of ",dd,mm,yyyy" */
-              if ((bufftmp = strchr(&bufftmp[1], ',')) != nullptr) {
-                strncpy(dummy, "", sizeof(dummy));
-                time_i[2] = (int)strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-                strncpy(dummy, "", sizeof(dummy));
-                time_i[1] = (int)strtol(strncpy(dummy, bufftmp + 4, 2), NULL, 10);
-                strncpy(dummy, "", sizeof(dummy));
-                time_i[0] = (int)strtol(strncpy(dummy, bufftmp + 7, 4), NULL, 10);
-                time_set = true;
-              }
-            }
-          }
-          else if (((process->mbp_nav_format == 6 && strncmp(&buffer[3], "GLL", 3) == 0) ||
-                    (process->mbp_nav_format == 7 && strncmp(&buffer[3], "GGA", 3) == 0)) &&
-                   time_set && len > 26) {
-            time_set = false;
-            /* find start of ",ddmm.mm,N,ddmm.mm,E" */
-            if ((bufftmp = strchr(buffer, ',')) != nullptr) {
-              if (process->mbp_nav_format == 7)
-                bufftmp = strchr(&bufftmp[1], ',');
-              strncpy(dummy, "", sizeof(dummy));
-              degree = (int)strtol(strncpy(dummy, bufftmp + 1, 2), NULL, 10);
-              strncpy(dummy, "", sizeof(dummy));
-              dminute = atof(strncpy(dummy, bufftmp + 3, 5));
-              strncpy(NorS, "", sizeof(NorS));
-              bufftmp = strchr(&bufftmp[1], ',');
-              strncpy(NorS, bufftmp + 1, 1);
-              nlat[nnav] = degree + dminute / 60.;
-              if (strncmp(NorS, "S", 1) == 0)
-                nlat[nnav] = -nlat[nnav];
-              bufftmp = strchr(&bufftmp[1], ',');
-              strncpy(dummy, "", sizeof(dummy));
-              degree = (int)strtol(strncpy(dummy, bufftmp + 1, 3), NULL, 10);
-              strncpy(dummy, "", sizeof(dummy));
-              dminute = atof(strncpy(dummy, bufftmp + 4, 5));
-              bufftmp = strchr(&bufftmp[1], ',');
-              strncpy(EorW, "", sizeof(EorW));
-              strncpy(EorW, bufftmp + 1, 1);
-              nlon[nnav] = degree + dminute / 60.;
-              if (strncmp(EorW, "W", 1) == 0)
-                nlon[nnav] = -nlon[nnav];
-              mb_get_time(verbose, time_i, &time_d);
-              ntime[nnav] = time_d;
-              nav_ok = true;
-            }
-          }
-        }
+        nav_ok = mb_nmea_position(verbose, buffer, process->mbp_nav_format, &nmea_clock_time_d, &nmea_earliest_time_d,
+                                  &ntime[nnav], &nlon[nnav], &nlat[nnav], error) == MB_SUCCESS;
       }
 
       /* deal with nav in Simrad 90 format */

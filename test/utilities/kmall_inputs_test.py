@@ -26,6 +26,7 @@ import unittest
 HEADING, DEPTH, POSITION = 132, 140, 160
 
 Swath = collections.namedtuple('Swath', 'time heading depth latitude longitude')
+Fix = collections.namedtuple('Fix', 'time latitude longitude')
 Ping = collections.namedtuple('Ping', 'time longitude latitude depth heading speed roll pitch heave')
 Beam = collections.namedtuple('Beam', 'time angle angle_forward')
 Sample = collections.namedtuple('Sample', 'time latitude longitude roll pitch heading heave')
@@ -59,6 +60,21 @@ def samples(data, sensor):
         latitude, longitude = struct.unpack_from('<dd', data, place + 20)
         values.append(Sample(seconds + 1e-9 * nanoseconds, latitude, longitude, *struct.unpack_from('<4f', data, place + 40)))
   return sorted(values)
+
+
+def fixes(data, system):
+  """The positions of a receiver (0 or 1) as the sonar read them from its sentences (#SPO), and the lines of these sentences
+  (GGA) and those of the clock (ZDA), all in time order."""
+  positions = []
+  lines = []
+  for start, size, kind, time in datagrams(data):
+    sentence = re.search(rb'[$]..(GGA|ZDA),[ -~]*', data[start:start + size])
+    if kind == b'#SCL' or (kind == b'#SPO' and data[start + 22] == system):
+      lines.append((time, sentence.group().decode()))
+      if kind == b'#SPO':
+        seconds, nanoseconds, _, latitude, longitude = struct.unpack_from('<IIfdd', data, start + 28)
+        positions.append(Fix(seconds + 1e-9 * nanoseconds, latitude, longitude))
+  return sorted(positions), [line for _, line in sorted(lines)]
 
 
 def pings(data):
@@ -193,6 +209,24 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(beam.time, other.time, delta=1e-6)
       self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
 
+  def testSensordepthOfEachPing(self):
+    """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the
+    sonar: between them, and after the last one, the depth changes with the heave, and from one swath of a ping to the next
+    as the sonar logged it."""
+    expected, _ = self.preprocess(self.em304)
+    for name, step in (('ping', 2), ('swath', 1)):
+      with self.subTest(name=name):
+        self.write('depth.txt', ''.join('%.6f %.4f\n' % (swath.time, swath.depth) for swath in swaths(expected)[::step]))
+        output, _ = self.preprocess(self.em304, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1',
+                                    '--sensordepth-sensor=0')
+        self.assertEqual(len(swaths(output)), 4)
+        for swath, other in zip(swaths(output), swaths(expected)):
+          self.assertAlmostEqual(swath.depth, other.depth, delta=0.0002)
+        self.assertEqual(len(beams(output)), len(beams(expected)))
+        for beam, other in zip(beams(output), beams(expected)):
+          self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
+          self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
+
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
     sonar reference point is acrosstrack that of the receive array, 1.29 m from the transmit array."""
@@ -219,24 +253,49 @@ class KmallInputsTest(unittest.TestCase):
       results.append(swaths(output)[0].heading)
     self.assertAlmostEqual(math.remainder(results[1] - results[0] + 90, 360), 0, delta=0.001)
 
-
-  def testSensordepthOfEachPing(self):
-    """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the
-    sonar: between them, and after the last one, the depth changes with the heave, and from one swath of a ping to the next
-    as the sonar logged it."""
-    expected, _ = self.preprocess(self.em304)
-    for name, step in (('ping', 2), ('swath', 1)):
+  def testNmeaNavigation(self):
+    """The positions from a file with the sentences of a receiver (GGA) are those that the sonar read from the same
+    sentences, also with only one sentence of the clock (ZDA), which has the date. The speed is that between them."""
+    positions, lines = fixes(self.em304, 0)
+    self.assertEqual(len(positions), 5)
+    speed = distance(positions[0], positions[-1]) / (positions[-1].time - positions[0].time)
+    clock = [line for line in lines if 'ZDA' in line]
+    receiver = [line for line in lines if 'GGA' in line]
+    for name, sentences in (('all sentences', lines), ('one date', clock[:1] + receiver)):
       with self.subTest(name=name):
-        self.write('depth.txt', ''.join('%.6f %.4f\n' % (swath.time, swath.depth) for swath in swaths(expected)[::step]))
-        output, _ = self.preprocess(self.em304, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1',
-                                    '--sensordepth-sensor=0')
-        self.assertEqual(len(swaths(output)), 4)
-        for swath, other in zip(swaths(output), swaths(expected)):
-          self.assertAlmostEqual(swath.depth, other.depth, delta=0.0002)
-        self.assertEqual(len(beams(output)), len(beams(expected)))
-        for beam, other in zip(beams(output), beams(expected)):
-          self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
-          self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
+        self.write('nav.nmea', '\n'.join(sentences) + '\n')
+        output, _ = self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')
+        # the first ping is before the first position
+        for swath, ping in list(zip(swaths(output), pings(output)))[2:]:
+          self.assertLess(distance(swath, interpolate(positions, swath.time)), 0.02)
+          self.assertAlmostEqual(ping.speed, speed, delta=0.05)
+
+        # mbprocess takes them as the positions of the sonar
+        self.preprocess(self.em304)
+        self.run_program('mbset', '--input=file.mb261', '-PNAVFILE:nav.nmea', '-PNAVFORMAT:7')
+        self.run_program('mbprocess', '--force', '--input=file.mb261')
+        listing, _ = self.run_program('mblist', '--input=filep.mb261', '--format=261', '--output-format=MYX')
+        position = Fix(*(float(value) for value in listing.splitlines()[1].split()))
+        self.assertLess(distance(position, interpolate(positions, position.time)), 0.02)
+
+
+  def testDamagedNmeaLines(self):
+    """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""
+    _, lines = fixes(self.em304, 0)
+    clock, receiver = lines[1:3]
+    self.assertTrue('ZDA' in clock and 'GGA' in receiver)
+    fields = receiver.split(',')
+    for name, index, line in (('wrong digit in the time', 2, receiver.replace(',00', ',20', 1)),
+                              ('end lost within the longitude', 2, ','.join(fields[:4]) + ',' + fields[4][:4]),
+                              ('two sentences joined', 2, receiver[:10] + receiver),
+                              ('wrong day', 1, clock.replace(',02,', ',22,', 1))):
+      with self.subTest(name=name):
+        self.assertNotEqual(line, lines[index])
+        outputs = []
+        for damaged in ([], [line]):
+          self.write('nav.nmea', '\n'.join(lines[:index] + damaged + lines[index + 1:]) + '\n')
+          outputs.append(self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')[0])
+        self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
 
 if __name__ == '__main__':
   unittest.main()

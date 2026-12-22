@@ -419,7 +419,8 @@ input data.
 .B \-\-nav-file-format\fP=\fIformat_id\fP
 .br
 Specifies the format of an external navigation file from which position values
-are derived (as defined with \fB\-\-nav-file\fP). Options for the \fIformat_id\fP
+are derived (as defined with \fB\-\-nav-file\fP). If the file has no speeds they
+are calculated from the positions. Options for the \fIformat_id\fP
 value are:
 .br
    1: ASCCI text file with lines of the form:
@@ -462,9 +463,14 @@ value are:
       degrees, and mmmmmm is minutes * 10000.
 .br
    6 or 7: NMEA 0183 position strings
-      Several NMEA and NMEA-like strings containing position are recognized,
-      and can be parsed with and without line break characters. These strings
-      include ZDA, GLL, GGA, DAT, and UNX.
+      The positions are read from the GLL sentences (format 6) or the GGA sentences
+      (format 7) of the file, one sentence per line. Sentences without a valid position
+      or with a wrong checksum are skipped. The file has to have the sentences of only
+      one receiver.
+      These sentences have the time of the day. The date is read from the
+      ZDA or UNX sentences (hhmmss.ss,dd,mm,yyyy) or the DAT sentences (yyyymmdd) of the
+      file, at least one of which has to come before the first position. A GLL sentence
+      without time gets the time of the last ZDA or UNX sentence.
 .br
    8: Simrad 90 format navigation files with lines
       of the form:

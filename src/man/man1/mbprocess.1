@@ -1179,11 +1179,19 @@ Format 6 (NMEA 0183 \- GLL):
  	\- text
  	\- fields separated by commas
  	\- nav derived from GLL strings
+ 	\- strings with a wrong checksum are skipped
+ 	\- the file has to have the strings of only one receiver
+ 	\- a GLL string without time gets the time of the last ZDA or
+ 	  UNX string
+ 	\- the date is derived from ZDA or UNX strings
+ 	  (hhmmss.ss,dd,mm,yyyy) or DAT strings (yyyymmdd), at least
+ 	  one of which has to come before the first position
 
 Format 7 (NMEA 0183 \- GGA):
  	\- text
  	\- fields separated by commas
  	\- nav derived from GGA strings
+ 	\- checksum, only one receiver, and date, as for format 6
 
 Format 8 (Simrad 90 Nav):
  	\- text
