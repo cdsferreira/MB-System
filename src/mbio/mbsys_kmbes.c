@@ -1094,7 +1094,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         /* interp_status = */ mb_linear_interp(verbose, pars->nav_time_d - 1,
                                                   pars->nav_speed - 1, pars->n_nav,
                                                   time_d, &speed, &jnav, &interp_error);
-        xmt->xmtPingInfo.speed = speed;
+        /* the speed of the navigation arrays is in km/hr, that of the #XMT datagram in m/s */
+        xmt->xmtPingInfo.speed = speed / 3.6;
       }
 
       /* Interpolate sensordepth. The sensordepth array takes precedence over the
