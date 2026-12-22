@@ -4433,6 +4433,8 @@ int mbsys_kmbes_makess(
 		/* loop over all sub-ping MRZ datagrams, binning into per-swath pixel strips */
 		for (int imrz = 0; imrz < store->n_mrz_read; imrz++) {
 				struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
+				const struct mbsys_kmbes_xmt *xmt0 = &store->xmt[0];
+				const struct mbsys_kmbes_xmt *xmt = &store->xmt[imrz];
 		
 				/* determine which strip this swath maps to:
 				 * swathAlongPosition 0 = aft = first strip (pixel offset 0)
@@ -4449,6 +4451,21 @@ int mbsys_kmbes_makess(
 								int kc = k1 + mrz->sounding[i].SIcentreSample - 1;
 								int k2 = k1 + mrz->sounding[i].SInumSamples - 1;
 		
+								/* The distances of a sounding are relative to the position and heading of its
+								   own swath, but the sidescan of all swaths is returned with those of the first
+								   one: convert them, as mbsys_kmbes_extract() does for the soundings */
+								double acrosstrack = mrz->sounding[i].y_reRefPoint_m;
+								double alongtrack = mrz->sounding[i].x_reRefPoint_m;
+								if (imrz > 0) {
+										mbsys_kmbes_reproject_beam_to_reference(
+												xmt->xmtPingInfo.longitude, xmt->xmtPingInfo.latitude, mrz->pingInfo.headingVessel_deg,
+												xmt0->xmtPingInfo.longitude, xmt0->xmtPingInfo.latitude, xmt0->xmtPingInfo.heading,
+												acrosstrack - xmt->xmtPingInfo.lever_acrosstrack,
+												alongtrack - xmt->xmtPingInfo.lever_alongtrack, &acrosstrack, &alongtrack);
+										acrosstrack += xmt->xmtPingInfo.lever_acrosstrack;
+										alongtrack += xmt->xmtPingInfo.lever_alongtrack;
+								}
+		
 								/* dx1, dx2 geometry - same logic as original, unchanged */
 								double dx1, dx2;
 								if (mrz->sounding[i].y_reRefPoint_m < 0.0) {
@@ -4464,13 +4481,12 @@ int mbsys_kmbes_makess(
 										if (i == 0) dx1 = dx2;
 		
 										for (int k = k1; k <= k2; k++) {
-												double xx = mrz->sounding[i].y_reRefPoint_m
-																		- (k < kc ? dx2 : dx1) * (k - kc);
+												double xx = acrosstrack - (k < kc ? dx2 : dx1) * (k - kc);
 												const int kk = center_pixel + (int)(xx / (*pixel_size));
 												if (kk >= pixel_offset && kk < pixel_offset + pixels_per_swath
 																&& mrz->SIsample_desidB[k] > -32767) {
 														ss[kk] += 0.1 * (float)(mrz->SIsample_desidB[k]);
-														ssalongtrack[kk] += mrz->sounding[i].x_reRefPoint_m;
+														ssalongtrack[kk] += alongtrack;
 														ss_cnt[kk]++;
 												}
 										}
@@ -4487,13 +4503,12 @@ int mbsys_kmbes_makess(
 										if (i == 0) dx1 = dx2;
 		
 										for (int k = k1; k <= k2; k++) {
-												double xx = mrz->sounding[i].y_reRefPoint_m
-																		+ (k < kc ? dx1 : dx2) * (k - kc);
+												double xx = acrosstrack + (k < kc ? dx1 : dx2) * (k - kc);
 												const int kk = center_pixel + (int)(xx / (*pixel_size));
 												if (kk >= pixel_offset && kk < pixel_offset + pixels_per_swath
 																&& mrz->SIsample_desidB[k] > -32767) {
 														ss[kk] += 0.1 * (float)(mrz->SIsample_desidB[k]);
-														ssalongtrack[kk] += mrz->sounding[i].x_reRefPoint_m;
+														ssalongtrack[kk] += alongtrack;
 														ss_cnt[kk]++;
 												}
 										}
