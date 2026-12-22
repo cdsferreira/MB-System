@@ -144,6 +144,19 @@ class KmallDatalistTest(unittest.TestCase):
     files = [('one.kmall', 261, self.kmall + later(self.kmall, 200)), ('other.kmall', 261, later(self.kmall, 100))]
     self.assertRegex(self.preprocess(files)[1], r'(?s)Warning:.*overlap in time.*one\.kmall\n +other\.kmall\n')
 
+  def testPlatformModelOfEachFile(self):
+    """Each file is processed with the array offsets of its own installation datagram."""
+    offsets = b'TRAI_TX1:N=0;X=6.167;Y=1.814;Z=6.797;R=0.210;P=-0.007;H=359.945;'
+    self.assertEqual(self.kmall.count(offsets), 1)
+    other = self.kmall.replace(offsets, b'TRAI_TX1:N=0;X=9.167;Y=2.814;Z=5.797;R=1.210;P=-0.507;H=358.945;')
+    files = [('first.kmall', 261, self.kmall), ('second.kmall', 261, later(self.kmall, 3600)),
+             ('other.kmall', 261, later(other, 7200))]
+    messages = self.checkOrders(files, ((0, 1, 2), (2, 1, 0)))
+    # a model that is the same as that of the file before is not announced again
+    announced = [[line.split()[-1] for line in message.splitlines() if line.startswith('Platform model extracted')]
+                 for message in messages]
+    self.assertEqual(announced, [['first.kmall', 'other.kmall'], ['other.kmall', 'second.kmall']])
+
 
 if __name__ == '__main__':
   unittest.main()

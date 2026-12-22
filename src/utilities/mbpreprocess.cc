@@ -38,6 +38,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <getopt.h>
+#include <map>
 #include <set>
 #include <string>
 #include <sys/stat.h>
@@ -175,6 +176,26 @@ static void mbpreprocess_sort_table(const std::vector<int> &starts, int n, const
       std::copy(sorted.begin(), sorted.end(), column);
     }
   }
+}
+
+/* The sources and the sensor offsets of a platform model, to tell whether the
+   models of two files are the same */
+static std::vector<double> mbpreprocess_platform_values(const struct mb_platform_struct *platform) {
+  std::vector<double> values = {static_cast<double>(platform->source_bathymetry),
+                                static_cast<double>(platform->source_position),
+                                static_cast<double>(platform->source_depth),
+                                static_cast<double>(platform->source_heading),
+                                static_cast<double>(platform->source_rollpitch),
+                                static_cast<double>(platform->source_heave)};
+  for (int i = 0; i < platform->num_sensors; i++) {
+    for (int j = 0; j < platform->sensors[i].num_offsets; j++) {
+      const struct mb_sensor_offset_struct &offset = platform->sensors[i].offsets[j];
+      values.insert(values.end(), {offset.position_offset_x, offset.position_offset_y, offset.position_offset_z,
+                                   offset.attitude_offset_heading, offset.attitude_offset_roll,
+                                   offset.attitude_offset_pitch});
+    }
+  }
+  return values;
 }
 
 // #define DEBUG_MBPREPROCESS 1
@@ -1954,24 +1975,6 @@ int main(int argc, char **argv) {
 					error = MB_ERROR_NO_ERROR;
 					status = MB_SUCCESS;
 				}
-
-				/* If no platform file was specified, kmall data carry the installation parameters
-				   in the #IIP datagram that starts each file, so extract the platform model from
-				   the first file's installation datagram. */
-				if (status == MB_SUCCESS && kind == MB_DATA_INSTALLATION && platform == nullptr && !use_platform_file
-						&& iformat == MBF_KEMKMALL) {
-					int platform_kind = kind;
-					int platform_error = MB_ERROR_NO_ERROR;
-					if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&platform,
-																	&platform_error) == MB_SUCCESS && platform != nullptr) {
-						apply_platform_sources();
-						fprintf(stderr, "Platform model extracted from the installation datagram of %s\n", ifile);
-					}
-					else if (platform != nullptr) {
-						mb_platform_deall(verbose, (void **)&platform, &platform_error);
-						platform = nullptr;
-					}
-				}
 	
 				if (verbose >= 2) {
 					fprintf(stderr, "\ndbg2  Data record read in program <%s>\n", program_name);
@@ -2940,8 +2943,10 @@ int main(int argc, char **argv) {
   n_wt_att3 = 0;
   n_wt_files = 0;
 
-  /* if requested to output integrated nav for all survey sensors, open files */
-  if (output_sensor_fnv && platform != nullptr) {
+  /* if requested to output integrated nav for all survey sensors, open files - a file opened for
+      the platform model of one input file is continued with those of the next ones */
+  std::map<std::string, FILE *> sensor_fnv_files;
+  auto open_sensor_fnv_files = [&]() {
     if (verbose > 0)
       fprintf(stderr, "\nOutputting fnv files for survey sensors\n");
     for (isensor = 0; isensor < platform->num_sensors; isensor++) {
@@ -2953,15 +2958,23 @@ int main(int argc, char **argv) {
           snprintf(fnvfile, sizeof(fnvfile), "sensor_%2.2d_%2.2d_%2.2d.fnv", isensor, ioffset, platform->sensors[isensor].type);
           if (verbose > 0)
             fprintf(stderr, "Outputting sensor %d offset %d in fnv file:%s\n", isensor, ioffset, fnvfile);
-          if ((platform->sensors[isensor].offsets[ioffset].ofp = fopen(fnvfile, "wb")) == nullptr) {
+          FILE *&ofp = sensor_fnv_files[fnvfile];
+          if (ofp == nullptr && (ofp = fopen(fnvfile, "wb")) == nullptr) {
             fprintf(stderr, "\nUnable to open sensor fnv data file <%s> for writing\n", fnvfile);
             fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
             exit(MB_ERROR_OPEN_FAIL);
           }
+          platform->sensors[isensor].offsets[ioffset].ofp = ofp;
         }
       //}
     }
-  }
+  };
+  if (output_sensor_fnv && platform != nullptr)
+    open_sensor_fnv_files();
+
+  /* without a platform file the platform model of each kmall file is taken from the file itself */
+  const int target_sensor_option = target_sensor;
+  std::vector<double> platform_values_prior;
 
   /* open file list */
   if (read_datalist) {
@@ -3060,6 +3073,19 @@ int main(int argc, char **argv) {
     else {
       if (verbose > 0)
         fprintf(stderr, "\nPass 2: Opening input file:  %s %d\n", ifile, iformat);
+
+      /* the platform model of the file before does not apply to this one */
+      if (!use_platform_file) {
+        if (platform != nullptr)
+          mb_platform_deall(verbose, (void **)&platform, &error);
+        platform = nullptr;
+        sensor_position = nullptr;
+        sensor_depth = nullptr;
+        sensor_heading = nullptr;
+        sensor_rollpitch = nullptr;
+        sensor_target = nullptr;
+        target_sensor = target_sensor_option;
+      }
 
       /* initialize reading the input file */
       if (mb_read_init(verbose, ifile, iformat, pings, lonflip, bounds, btime_i, etime_i, speedmin, timegap,
@@ -3313,6 +3339,29 @@ int main(int argc, char **argv) {
         if (error < MB_ERROR_NO_ERROR && error > MB_ERROR_UNINTELLIGIBLE) {
           error = MB_ERROR_NO_ERROR;
           status = MB_SUCCESS;
+        }
+
+        /* If no platform file was specified, kmall data carry the installation parameters
+           in the #IIP datagram that starts each file, so extract the platform model of
+           this file from it. */
+        if (status == MB_SUCCESS && kind == MB_DATA_INSTALLATION && platform == nullptr && !use_platform_file
+            && iformat == MBF_KEMKMALL) {
+          int platform_kind = kind;
+          int platform_error = MB_ERROR_NO_ERROR;
+          if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&platform,
+                                  &platform_error) == MB_SUCCESS && platform != nullptr) {
+            apply_platform_sources();
+            const std::vector<double> platform_values = mbpreprocess_platform_values(platform);
+            if (platform_values != platform_values_prior)
+              fprintf(stderr, "Platform model extracted from the installation datagram of %s\n", ifile);
+            platform_values_prior = platform_values;
+            if (output_sensor_fnv)
+              open_sensor_fnv_files();
+          }
+          else if (platform != nullptr) {
+            mb_platform_deall(verbose, (void **)&platform, &platform_error);
+            platform = nullptr;
+          }
         }
 
         /* obtain sensorhead and sensortype */
@@ -3787,7 +3836,7 @@ int main(int argc, char **argv) {
         }
 
         /* if requested output integrated nav */
-        if (output_sensor_fnv && status == MB_SUCCESS && kind == MB_DATA_DATA) {
+        if (output_sensor_fnv && platform != nullptr && status == MB_SUCCESS && kind == MB_DATA_DATA) {
           /* loop over all sensors and output integrated nav for all
             sensors producing mapping data */
           for (isensor = 0; isensor < platform->num_sensors; isensor++) {
@@ -4057,18 +4106,8 @@ int main(int argc, char **argv) {
   /*-------------------------------------------------------------------*/
 
   /* close any integrated navigation files */
-  if (output_sensor_fnv) {
-    for (isensor = 0; isensor < platform->num_sensors; isensor++) {
-      //if (platform->sensors[isensor].capability2 != 0) {
-        for (ioffset = 0; ioffset < platform->sensors[isensor].num_offsets; ioffset++) {
-          if (platform->sensors[isensor].offsets[ioffset].ofp != nullptr) {
-            fclose(platform->sensors[isensor].offsets[ioffset].ofp);
-            platform->sensors[isensor].offsets[ioffset].ofp = nullptr;
-          }
-        }
-      //}
-    }
-  }
+  for (const auto &sensor_fnv_file : sensor_fnv_files)
+    fclose(sensor_fnv_file.second);
 
   /* deallocate nav, sensordepth, heading, attitude, and time_latency arrays */
   if (n_nav_alloc > 0) {
