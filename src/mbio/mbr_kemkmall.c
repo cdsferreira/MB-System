@@ -3219,8 +3219,7 @@ int mbr_kemkmall_rd_iip(int verbose, char *buffer, void *store_ptr, void *header
 
   /* populate store->active_attitude_system (MB_DATA_NAV1, MB_DATA_NAV2, or -1)
       from the ATTI_<n> U=ACTIVE/PASSIVE flags just read above - see
-      mbsys_kmbes_active_attitude_system() - purely informational, does not
-      itself affect which of MB_DATA_NAV1/MB_DATA_NAV2 mbpreprocess merges */
+      mbsys_kmbes_active_attitude_system() */
   mbsys_kmbes_active_attitude_system(store);
 
   if (verbose >= 5) {
@@ -5324,6 +5323,24 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 
   // deal with buffering asynchronous data if status == MB_SUCCESS
   if (status == MB_SUCCESS) {
+    /* If two motion sensors are logged (#SKM), use those that give the sonar its navigation
+        and its attitude according to the installation parameters (#IIP), or the first one if
+        these do not say. The other one is only used until the first samples of that sensor. */
+    bool use_nav = true;
+    bool use_heading = true;
+    bool use_attitude = true;
+    if (store->kind == MB_DATA_NAV1 || store->kind == MB_DATA_NAV2) {
+      int nav_sensor = mbsys_kmbes_active_navigation_system(store);
+      if (nav_sensor < 0)
+        nav_sensor = MB_DATA_NAV1;
+      int attitude_sensor = mbsys_kmbes_active_attitude_system(store);
+      if (attitude_sensor < 0)
+        attitude_sensor = MB_DATA_NAV1;
+      use_nav = store->kind == nav_sensor || *nav_saved != nav_sensor;
+      use_heading = store->kind == attitude_sensor || *heading_saved != attitude_sensor;
+      use_attitude = store->kind == attitude_sensor || *attitude_saved != attitude_sensor;
+    }
+
     if (store->kind == MB_DATA_NAV) {
       struct mbsys_kmbes_spo *spo = &store->spo;
       double spo_time_d;
@@ -5341,7 +5358,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
       struct mbsys_kmbes_skm *skm = &store->skm;
       double skm_time_d = 0.0;
       double skm_heave = 0.0;
-      if (skm->infoPart.sensorDataContents & 0x00000001) {
+      if ((skm->infoPart.sensorDataContents & 0x00000001) && use_nav) {
         for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
           skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
           if (!(skm->sample[i].KMdefault.status & 0x00000001)) {
@@ -5354,7 +5371,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
           }
         }
       }
-      if (skm->infoPart.sensorDataContents & 0x00000002) {
+      if ((skm->infoPart.sensorDataContents & 0x00000002) && use_attitude) {
         for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
           skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
           if (!(skm->sample[i].KMdefault.status & 0x00000008)) {
@@ -5373,7 +5390,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
           }
         }
       }
-      if (skm->infoPart.sensorDataContents & 0x00000004) {
+      if ((skm->infoPart.sensorDataContents & 0x00000004) && use_heading) {
         for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
           skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
           if (!(skm->sample[i].KMdefault.status & 0x00000004)) {
@@ -5396,11 +5413,11 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
       //}
     }
     else if (store->kind == MB_DATA_NAV2) {
-      if (*nav_saved != MB_DATA_NAV1) {
+      if (use_nav || use_heading || use_attitude) {
 		struct mbsys_kmbes_skm *skm = &store->skm;
 		double skm_time_d = 0.0;
 		double skm_heave = 0.0;
-		if (skm->infoPart.sensorDataContents & 0x00000001) {
+		if ((skm->infoPart.sensorDataContents & 0x00000001) && use_nav) {
 		  for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
 			skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
 			if (!(skm->sample[i].KMdefault.status & 0x00000001)) {
@@ -5413,7 +5430,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			}
 		  }
 		}
-		if (skm->infoPart.sensorDataContents & 0x00000002) {
+		if ((skm->infoPart.sensorDataContents & 0x00000002) && use_attitude) {
 		  for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
 			skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
 			if (!(skm->sample[i].KMdefault.status & 0x00000008)) {
@@ -5432,7 +5449,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			}
 		  }
 		}
-		if (skm->infoPart.sensorDataContents & 0x00000004) {
+		if ((skm->infoPart.sensorDataContents & 0x00000004) && use_heading) {
 		  for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
 			skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
 			if (!(skm->sample[i].KMdefault.status & 0x00000004)) {

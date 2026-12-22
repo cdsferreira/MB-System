@@ -290,11 +290,10 @@ static bool mbsys_kmbes_iip_active(const char *start, const char *end) {
     install_txt once (caching the result in store->active_attitude_system) and
     returns MB_DATA_NAV1 or MB_DATA_NAV2 according to whichever ATTI_<n> line
     is marked active, or -1 if install_txt has not been read yet or no line is
-    marked active. It is purely informational - mbpreprocess's --nav-async,
-    --heading-async, and --attitude-async options are what actually select
-    which of MB_DATA_NAV1/MB_DATA_NAV2 is merged, since only the user knows
-    (e.g. from this value, or from reading install_txt directly) whether a
-    given installation's #IIP tagging can be trusted. */
+    marked active. The samples of this sensor are used when a raw file is
+    read, and by mbpreprocess unless the user chooses others with the options
+    --nav-async, --heading-async and --attitude-async, for an installation
+    whose #IIP tagging cannot be trusted. */
 int mbsys_kmbes_active_attitude_system(void *store_ptr) {
   struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
 

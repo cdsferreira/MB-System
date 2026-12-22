@@ -163,6 +163,17 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(swath.heading, logged.heading, delta=0.03)
       self.assertLess(distance(swath, logged), 0.1)
 
+  def testRawFile(self):
+    """Roll, pitch and heave of a raw file, which has no #XMT yet, are those of the motion sensor that the sonar uses."""
+    self.write('file.kmall', self.em712)
+    output, _ = self.run_program('mblist', '--input=file.kmall', '--format=261', '--output-format=MRPr')
+    time, roll, pitch, heave = [float(value) for value in output.split()]
+    used, other = [interpolate(samples(self.em712, sensor), time) for sensor in (1, 0)]
+    self.assertGreater(abs(used.heave - other.heave), 0.02)
+    self.assertAlmostEqual(roll, used.roll, delta=0.002)
+    self.assertAlmostEqual(pitch, used.pitch, delta=0.002)
+    self.assertAlmostEqual(heave, used.heave, delta=0.002)
+
   def testChosenMotionSensor(self):
     """A motion sensor chosen by the user has its own angular offsets: those of the first sensor of the EM 712 are 0.29,
     -0.15 and -0.10, of the second one, which the sonar uses, 0.28, -0.14 and -0.32 degrees (roll, pitch, heading)."""

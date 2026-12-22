@@ -1809,10 +1809,7 @@ struct mbsys_kmbes_struct {
         (#SKM sensorSystem 1) is the attitude/heading sensor marked
         "U=ACTIVE" (or "U=ACTIVE_EM") in iip.install_txt's ATTI_<n> line, cached
         the first time it is parsed. -1 means not yet parsed (or install_txt not
-        yet read, or no line marked active). This is purely
-        informational - it does not itself select which of MB_DATA_NAV1/
-        MB_DATA_NAV2 mbpreprocess merges; that is controlled by the
-        --nav-async, --heading-async, and --attitude-async options. See
+        yet read, or no line marked active). See
         mbsys_kmbes_active_attitude_system(). */
     int active_attitude_system;
 
