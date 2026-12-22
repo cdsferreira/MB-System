@@ -205,6 +205,36 @@ static std::vector<double> mbpreprocess_platform_values(const struct mb_platform
   }
   return values;
 }
+/*--------------------------------------------------------------------*/
+/* Get the position, depth and attitude of a sensor of the platform at a KMALL ping. The preprocessed
+    ping has the position of the vessel reference point, the depth of the transmit array of the sonar
+    and the attitude of the vessel. */
+static int mbpreprocess_kmall_sensor_nav(int verbose, const struct mbsys_kmbes_struct *store,
+                                         struct mb_platform_struct *platform, int target_sensor, int isensor, int ioffset,
+                                         double *navlon, double *navlat, double *sensordepth, double *heading, double *roll,
+                                         double *pitch, int *error) {
+  const auto &mrz = store->mrz[0].pingInfo;
+  const auto &xmt = store->xmt[0].xmtPingInfo;
+  double sonar_x, sonar_y, sonar_z;
+  double lever_x, lever_y, lever_z;
+  int status = mb_platform_lever_origin(verbose, (void *)platform, target_sensor, 0, xmt.heading, xmt.roll, xmt.pitch,
+                                        &sonar_x, &sonar_y, &sonar_z, error);
+  if (status == MB_SUCCESS)
+    status = mb_platform_lever_origin(verbose, (void *)platform, isensor, ioffset, xmt.heading, xmt.roll, xmt.pitch,
+                                      &lever_x, &lever_y, &lever_z, error);
+  if (status == MB_SUCCESS) {
+    double mtodeglon, mtodeglat;
+    mb_coor_scale(verbose, mrz.latitude_deg, &mtodeglon, &mtodeglat);
+    *navlon = mrz.longitude_deg + lever_x * mtodeglon;
+    *navlat = mrz.latitude_deg + lever_y * mtodeglat;
+    *sensordepth = xmt.sensordepth - (lever_z - sonar_z);
+    const struct mb_sensor_offset_struct &offset = platform->sensors[isensor].offsets[ioffset];
+    status = mb_platform_math_attitude_target(verbose, xmt.roll, xmt.pitch, xmt.heading, offset.attitude_offset_roll,
+                                              offset.attitude_offset_pitch, offset.attitude_offset_heading, roll, pitch,
+                                              heading, error);
+  }
+  return status;
+}
 
 // #define DEBUG_MBPREPROCESS 1
 
@@ -3929,6 +3959,12 @@ int main(int argc, char **argv) {
 
         /* if requested output integrated nav */
         if (output_sensor_fnv && platform != nullptr && status == MB_SUCCESS && kind == MB_DATA_DATA) {
+          /* the depth is that of the depth sensor, or that of the mapping sensor if there is no depth sensor */
+          const int source_depth = platform->source_depth;
+          const double source_sensordepth = source_depth >= 0 ? sensordepth_org : sensordepth;
+          if (source_depth < 0)
+            platform->source_depth = target_sensor;
+
           /* loop over all sensors and output integrated nav for all
             sensors producing mapping data */
           for (isensor = 0; isensor < platform->num_sensors; isensor++) {
@@ -3936,23 +3972,34 @@ int main(int argc, char **argv) {
               for (ioffset = 0; ioffset < platform->sensors[isensor].num_offsets; ioffset++) {
                 if (platform->sensors[isensor].offsets[ioffset].ofp != nullptr) {
                   /* calculate position and attitude of target sensor */
-                  status = mb_platform_position(verbose, (void *)platform, isensor, ioffset, navlon_org, navlat_org,
-                                  sensordepth_org, heading_org, roll_org, pitch_org, &navlon, &navlat,
-                                  &sensordepth, &error);
-                  draft = sensordepth - heave;
-                  status &= mb_platform_orientation_target(verbose, (void *)platform, isensor, ioffset, heading_org,
-                                      roll_org, pitch_org, &heading, &roll, &pitch, &error);
+                  int sensor_status = MB_SUCCESS;
+                  int sensor_error = MB_ERROR_NO_ERROR;
+                  if (iformat == MBF_KEMKMALL) {
+                    sensor_status = mbpreprocess_kmall_sensor_nav(verbose, static_cast<mbsys_kmbes_struct *>(istore_ptr),
+                                      platform, target_sensor, isensor, ioffset, &navlon, &navlat, &sensordepth,
+                                      &heading, &roll, &pitch, &sensor_error);
+                  }
+                  else {
+                    sensor_status = mb_platform_position(verbose, (void *)platform, isensor, ioffset, navlon_org, navlat_org,
+                                      source_sensordepth, heading_org, roll_org, pitch_org, &navlon, &navlat,
+                                      &sensordepth, &sensor_error);
+                    if (sensor_status == MB_SUCCESS)
+                      sensor_status = mb_platform_orientation_target(verbose, (void *)platform, isensor, ioffset, heading_org,
+                                        roll_org, pitch_org, &heading, &roll, &pitch, &sensor_error);
+                  }
 
                   /* output integrated navigation */
-                  fprintf(platform->sensors[isensor].offsets[ioffset].ofp,
+                  if (sensor_status == MB_SUCCESS)
+                    fprintf(platform->sensors[isensor].offsets[ioffset].ofp,
                       "%4.4d %2.2d %2.2d %2.2d %2.2d "
                       "%2.2d.%6.6d\t%.6f\t%.10f\t%.10f\t%.3f\t%.3f\t%.4f\t%.3f\t%.3f\t%.3f\n",
                       time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5], time_i[6], time_d,
-                      navlon, navlat, heading, speed, draft, roll, pitch, heave);
+                      navlon, navlat, heading, speed, sensordepth, roll, pitch, heave);
                 }
               }
             //}
           }
+          platform->source_depth = source_depth;
         }
       }
 

@@ -314,8 +314,13 @@ workflow.
 .B --output-sensor-fnv
 Causes \fBmbpreprocess\fP to output "fast navigation" or *.fnv files for each
 of the sensors described in the platform file specified with the \fB--platform-file\fP
-option. These *.fnv files will be corrected for the lever arms specified by the
-positional and angular offsets defined in the platform file.
+option, or, for KMALL data without a platform file, in the installation parameters
+of the data. These *.fnv files will be corrected for the lever arms specified by the
+positional and angular offsets defined in the platform file. They have the position,
+heading, depth, roll and pitch of the sensor at each ping, and are written in the
+current directory with names sensor_SS_OO_TT.fnv, where SS is the number of the
+sensor, OO the number of its offset, and TT its type. If the platform has no depth
+sensor, the depth is calculated from that of the mapping sensor.
 .TP
 .B --skip-existing
 This option causes \fBmbpreprocess\fP to skip preprocessing when the output files

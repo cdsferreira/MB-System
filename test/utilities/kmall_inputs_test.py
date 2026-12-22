@@ -295,6 +295,25 @@ class KmallInputsTest(unittest.TestCase):
       self.assertGreater(separation, 0.2)
       self.assertAlmostEqual(distance(after[swath], after[swath + 1]), separation, delta=0.02)
 
+  def testSensorNavigation(self):
+    """The navigation files of the sensors have a row for each ping, and the survey file is the same with them. The
+    receivers of this ship are at the reference point of the vessel, and the first offset of the sonar is the transmit
+    array, whose depth the ping has."""
+    expected, _ = self.preprocess(self.em304)
+    output, _ = self.preprocess(self.em304, '--output-sensor-fnv')
+    self.assertTrue(output == expected, 'the survey file is different')
+    first_swaths = swaths(output)[::2]
+    self.assertEqual(len(first_swaths), 2)
+    sonar = [line.split() for line in self.read('sensor_00_00_30.fnv').decode().splitlines()]
+    receiver = [line.split() for line in self.read('sensor_01_00_70.fnv').decode().splitlines()]
+    self.assertEqual(len(sonar), 2)
+    self.assertEqual(len(receiver), 2)
+    for swath, sonar_row, receiver_row in zip(first_swaths, sonar, receiver):
+      self.assertAlmostEqual(float(sonar_row[6]), swath.time, delta=1e-5)
+      self.assertAlmostEqual(float(sonar_row[11]), swath.depth, delta=0.001)
+      position = Fix(float(receiver_row[6]), float(receiver_row[8]), float(receiver_row[7]))
+      self.assertLess(distance(position, swath), 0.01)
+
 
   def testDamagedNmeaLines(self):
     """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""
