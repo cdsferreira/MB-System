@@ -39,6 +39,7 @@
 #include "mb_io.h"
 #include "mb_process.h"
 #include "mb_status.h"
+#include "mbsys_kmbes.h"
 
 //    #define MB_NAVINT_DEBUG 1
 //    #define MB_ATTINT_DEBUG 1
@@ -3352,27 +3353,15 @@ int mb_apply_time_filter_heading(int verbose, int data_num, double *data_time_d,
 
 /*--------------------------------------------------------------------*/
 /*--------------------------------------------------------------------*/
-/*	function mb_loadkmallnav reads the navigation and attitude samples of
- *	the '#SKM' (KMbinary) records of a Kongsberg kmall file, for example the
- *	navigation files written with Kongsberg AUV data (NavLab or real-time solution).
- *	Records ending with a length of 0 instead of the repeated datagram
- *	length are accepted. Samples flagged with invalid position (status bit 0)
- *	are skipped, and so are samples not later than the previous one. The
- *	arrays are allocated here and must be freed by the caller with mb_freed().
- *	Speed is in km/hr from the north and east velocities; heading, roll and
- *	pitch are in degrees; heave is in m and passed on unchanged, as the kmall
- *	reader (format 261) does.
+/*	function mb_kmall_samples reads the samples of the '#SKM' (KMbinary) records of
+ *	a Kongsberg kmall file. If motion_sensor is MB_DATA_NAV1 or MB_DATA_NAV2 only the
+ *	samples of that motion sensor are read, and all if it is -1. Samples with one of
+ *	the status bits in invalid are skipped, and so are samples not later than the
+ *	previous one. The values are as mb_loadkmallnav() describes.
  */
-int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time_d, double **nav_lon, double **nav_lat,
-                    double **nav_speed, double **nav_heading, double **nav_roll, double **nav_pitch, double **nav_heave,
-                    int *error) {
-	if (verbose >= 2) {
-		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
-		fprintf(stderr, "dbg2  Input arguments:\n");
-		fprintf(stderr, "dbg2       verbose:                %d\n", verbose);
-		fprintf(stderr, "dbg2       nav_file:               %s\n", nav_file);
-	}
-
+static int mb_kmall_samples(int verbose, const char *nav_file, int motion_sensor, unsigned int invalid, int *nav_num,
+                            double **nav_time_d, double **nav_lon, double **nav_lat, double **nav_speed,
+                            double **nav_heading, double **nav_roll, double **nav_pitch, double **nav_heave, int *error) {
 	/* record layout: 20 byte header, info part, samples (KMbinary: 4 byte "#KMB",
 	   2 byte length, 2 byte version, time sec, nanosec, status, lat, lon (double),
 	   then floats from the ellipsoid height on) */
@@ -3457,6 +3446,8 @@ int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time
 			if (num_bytes_info < 12 || num_bytes_sample < sample_bytes_used ||
 			    (size_t)num_bytes_info + (size_t)num_samples * num_bytes_sample + 4 > body_size)
 				continue;
+			if (motion_sensor >= 0 && motion_sensor != (buffer[2] == 0 ? MB_DATA_NAV1 : MB_DATA_NAV2))
+				continue;
 
 			for (int i = 0; i < num_samples; i++) {
 				const char *sample = &buffer[num_bytes_info + i * num_bytes_sample];
@@ -3466,7 +3457,7 @@ int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time
 				mb_get_binary_int(true, (void *)&sample[8], &time_sec);
 				mb_get_binary_int(true, (void *)&sample[12], &time_nanosec);
 				mb_get_binary_int(true, (void *)&sample[16], &sample_status);
-				if ((sample_status & 0x01) != 0)
+				if ((sample_status & invalid) != 0)
 					continue;
 				const double time_d = time_sec + 0.000000001 * time_nanosec;
 				if (n > 0 && pass == 1 && time_d <= (*nav_time_d)[n - 1])
@@ -3521,6 +3512,127 @@ int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time
 		mb_freed(verbose, __FILE__, __LINE__, (void **)nav_pitch, &error_free);
 		mb_freed(verbose, __FILE__, __LINE__, (void **)nav_heave, &error_free);
 		*nav_num = 0;
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/*	function mb_kmall_installation reads the installation parameters (the first '#IIP'
+ *	record) of a Kongsberg kmall file. It returns the motion sensors that give the
+ *	navigation and the attitude, MB_DATA_NAV1 or MB_DATA_NAV2, and the platform model
+ *	with the angular offsets of the latter, to be freed with mb_platform_deall(). The
+ *	navigation files written with Kongsberg AUV data have no such record: the motion
+ *	sensors are then -1 and the platform model is NULL.
+ */
+static void mb_kmall_installation(int verbose, const char *nav_file, int *nav_sensor, int *attitude_sensor,
+                                  void **platform_ptr) {
+	*nav_sensor = -1;
+	*attitude_sensor = -1;
+	*platform_ptr = NULL;
+
+	FILE *fp = fopen(nav_file, "rb");
+	if (fp == NULL)
+		return;
+	char header[MBSYS_KMBES_HEADER_SIZE];
+	while (fread(header, 1, sizeof(header), fp) == sizeof(header)) {
+		unsigned int num_bytes = 0;
+		mb_get_binary_int(true, &header[0], &num_bytes);
+		if (num_bytes < MBSYS_KMBES_IIP_VAR_OFFSET || num_bytes > 10000000)
+			break;
+		if (strncmp(&header[4], "#IIP", 4) != 0) {
+			if (fseek(fp, (long)(num_bytes - sizeof(header)), SEEK_CUR) != 0)
+				break;
+			continue;
+		}
+
+		struct mbsys_kmbes_struct *store = NULL;
+		int error = MB_ERROR_NO_ERROR;
+		if (mbsys_kmbes_alloc(verbose, NULL, (void **)&store, &error) == MB_SUCCESS) {
+			/* three short values come before the text and the repeated length after it */
+			size_t size = num_bytes - MBSYS_KMBES_IIP_VAR_OFFSET;
+			if (size >= sizeof(store->iip.install_txt))
+				size = sizeof(store->iip.install_txt) - 1;
+			if (fseek(fp, 6, SEEK_CUR) == 0 && fread(store->iip.install_txt, 1, size, fp) == size) {
+				*nav_sensor = mbsys_kmbes_active_navigation_system(store);
+				*attitude_sensor = mbsys_kmbes_active_attitude_system(store);
+				int kind = MB_DATA_INSTALLATION;
+				if (*attitude_sensor >= 0)
+					mbsys_kmbes_extract_platform(verbose, NULL, store, &kind, platform_ptr, &error);
+			}
+			mbsys_kmbes_deall(verbose, NULL, (void **)&store, &error);
+		}
+		break;
+	}
+	fclose(fp);
+}
+/*--------------------------------------------------------------------*/
+/*	function mb_loadkmallnav reads the navigation and attitude samples of
+ *	the '#SKM' (KMbinary) records of a Kongsberg kmall file, for example the
+ *	navigation files written with Kongsberg AUV data (NavLab or real-time solution).
+ *	Records ending with a length of 0 instead of the repeated datagram
+ *	length are accepted. Samples flagged with invalid position (status bit 0)
+ *	are skipped, and so are samples not later than the previous one. The
+ *	arrays are allocated here and must be freed by the caller with mb_freed().
+ *	Speed is in km/hr from the north and east velocities; heading, roll and
+ *	pitch are in degrees; heave is in m and passed on unchanged, as the kmall
+ *	reader (format 261) does.
+ *	If the file has installation parameters (#IIP), as the files with survey data do,
+ *	the navigation and the attitude are those of the motion sensors that the sonar uses,
+ *	and the angular offsets of the motion sensor are applied, as mbpreprocess does.
+ *	The positions are those of the reference point of the vessel.
+ */
+int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time_d, double **nav_lon, double **nav_lat,
+                    double **nav_speed, double **nav_heading, double **nav_roll, double **nav_pitch, double **nav_heave,
+                    int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:                %d\n", verbose);
+		fprintf(stderr, "dbg2       nav_file:               %s\n", nav_file);
+	}
+
+	int nav_sensor, attitude_sensor;
+	void *platform = NULL;
+	mb_kmall_installation(verbose, nav_file, &nav_sensor, &attitude_sensor, &platform);
+
+	const unsigned int invalid_position = 0x01;
+	const int status = mb_kmall_samples(verbose, nav_file, nav_sensor, invalid_position, nav_num, nav_time_d, nav_lon,
+	                                    nav_lat, nav_speed, nav_heading, nav_roll, nav_pitch, nav_heave, error);
+
+	/* get the attitude from its own motion sensor if that is not the one of the navigation */
+	int error_attitude = MB_ERROR_NO_ERROR;
+	if (status == MB_SUCCESS && attitude_sensor != nav_sensor) {
+		const unsigned int invalid_attitude = 0x02 | 0x04 | 0x08; /* roll and pitch, heading, heave */
+		int num = 0;
+		double *time_d = NULL, *lon = NULL, *lat = NULL, *speed = NULL;
+		double *heading = NULL, *roll = NULL, *pitch = NULL, *heave = NULL;
+		if (mb_kmall_samples(verbose, nav_file, attitude_sensor, invalid_attitude, &num, &time_d, &lon, &lat, &speed,
+		                     &heading, &roll, &pitch, &heave, &error_attitude) == MB_SUCCESS) {
+			int j = 0;
+			for (int i = 0; i < *nav_num; i++) {
+				const double t = (*nav_time_d)[i];
+				mb_linear_interp_heading(verbose, time_d - 1, heading - 1, num, t, &(*nav_heading)[i], &j, &error_attitude);
+				mb_linear_interp(verbose, time_d - 1, roll - 1, num, t, &(*nav_roll)[i], &j, &error_attitude);
+				mb_linear_interp(verbose, time_d - 1, pitch - 1, num, t, &(*nav_pitch)[i], &j, &error_attitude);
+				mb_linear_interp(verbose, time_d - 1, heave - 1, num, t, &(*nav_heave)[i], &j, &error_attitude);
+			}
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&time_d, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&lon, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&lat, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&speed, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&heading, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&roll, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&pitch, &error_attitude);
+			mb_freed(verbose, __FILE__, __LINE__, (void **)&heave, &error_attitude);
+		}
+	}
+
+	/* apply the angular offsets of the motion sensor */
+	if (platform != NULL) {
+		for (int i = 0; i < *nav_num; i++)
+			mb_platform_orientation(verbose, platform, (*nav_heading)[i], (*nav_roll)[i], (*nav_pitch)[i], &(*nav_heading)[i],
+			                        &(*nav_roll)[i], &(*nav_pitch)[i], &error_attitude);
+		mb_platform_deall(verbose, &platform, &error_attitude);
 	}
 
 	if (verbose >= 2) {

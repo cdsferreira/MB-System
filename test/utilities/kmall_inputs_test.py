@@ -278,6 +278,26 @@ class KmallInputsTest(unittest.TestCase):
         position = Fix(*(float(value) for value in listing.splitlines()[1].split()))
         self.assertLess(distance(position, interpolate(positions, position.time)), 0.02)
 
+  def testKmallNavigation(self):
+    """A KMALL file as navigation file gives the positions, heading and attitude of the motion sensors that the sonar uses,
+    with the angular offsets, so that nothing changes if it is the file of the line itself."""
+    for name, kmall in (('one sensor', self.em712), ('a second sensor for the positions', self.em304)):
+      with self.subTest(name=name):
+        expected, _ = self.preprocess(kmall)
+        # the first ping of the EM 304 is before the first position
+        position = swaths(self.preprocess(kmall, '--nav-file=file.kmall', '--nav-file-format=13')[0])[-1]
+        self.assertLess(distance(position, swaths(expected)[-1]), 0.001)
+
+        self.preprocess(kmall)
+        self.run_program('mbset', '--input=file.mb261', '-PNAVFILE:file.kmall', '-PNAVFORMAT:13')
+        self.run_program('mbprocess', '--force', '--input=file.mb261')
+        values = []
+        for file in ('file.mb261', 'filep.mb261'):
+          listing, _ = self.run_program('mblist', '--input=' + file, '--format=261', '--output-format=HRP')
+          values.append([float(value) for value in listing.splitlines()[-1].split()])
+        for value, expected_value in zip(*values):
+          self.assertAlmostEqual(value, expected_value, delta=0.011)
+
   def testSurveyLatency(self):
     """A time latency applied to the survey changes the time of all swaths of a ping by the same amount, and their
     positions are those of these times."""

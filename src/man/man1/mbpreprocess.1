@@ -441,8 +441,11 @@ value are:
    13: Kongsberg kmall file with #SKM (sensor KM binary) records, for
       example the NavLab and real-time navigation files written with Kongsberg
       AUV data. Time, latitude and longitude are taken from each sample, and the
-      speed from the north and east velocities. Records that end with a
-      length of 0 instead of the repeated datagram length are accepted.
+      speed from the north and east velocities. If the file has installation
+      parameters (#IIP), as the files with survey data have, only the samples
+      of the motion sensor whose positions the sonar uses are taken. Records
+      that end with a length of 0 instead of the repeated datagram length are
+      accepted.
 .TP
 .B \-\-nav-async\fP=\fIrecord_kind\fP
 .br

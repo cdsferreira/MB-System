@@ -65,7 +65,10 @@ acrosstrack and alongtrack distances are relative to the sonar, as is the naviga
 \fBMB-System\fP reports for kmall data (the position of the sonar reference point, derived
 from the vessel reference point position logged in the MRZ datagrams using the lever arm
 that \fBmbpreprocess\fP calculates from the platform model and stores in the #XMT datagrams),
-so no lever arm handling is needed in \fBmbprocess\fP. The platform model is extracted by
+so no lever arm handling is needed in \fBmbprocess\fP for this navigation. Navigation merged from
+another file (NAVFILE) has to be that of the sonar as well: merge navigation of the vessel
+reference point or of an antenna with the \fB\-\-nav\-file\fP option of \fBmbpreprocess\fP, which
+applies the lever arm, or set NAVOFFSETX and NAVOFFSETY. The platform model is extracted by
 \fBmbpreprocess\fP from the file's installation datagram if no platform file is specified.
 Files containing version 0 #XMT datagrams, written by earlier versions of \fBMB-System\fP,
 are still processed but contain no lever arm, so their reported navigation is that of the
@@ -1327,6 +1330,19 @@ Format 13 (Kongsberg kmall navigation (#SKM records)):
  		speed from the north and east velocities
  	\- samples with the position flagged invalid in the status
  	  word (bit 0) are skipped
+ 	\- if the file has installation parameters (#IIP), as the files
+ 	  with survey data have, only the motion sensors that the sonar
+ 	  uses are read, and the angular offsets of the motion sensor
+ 	  are applied to heading, roll and pitch
+ 	\- the positions of files with survey data are those of the vessel
+ 	  reference point, not of the sonar. With NAVOFFSETX set to minus
+ 	  the Y value of the receive array (TRAI_RX1) and NAVOFFSETY to
+ 	  minus the X value of the transmit array (TRAI_TX1) in the
+ 	  installation parameters they are those of the sonar, except
+ 	  for the effect of roll and pitch on its depth below the
+ 	  reference point (some decimeters). \fBmbpreprocess\fP applies
+ 	  the full lever arm if it merges the same file
+ 	  (\-\-nav\-file=file.kmall \-\-nav\-file\-format=13)
  	\- draft is not available (the ellipsoid height is not used);
  	  NAVDRAFT is disabled with this format
  	\- NAVHEADING, NAVSPEED and NAVATTITUDE are supported
