@@ -278,7 +278,8 @@ before it replaces the transducer depth logged in the MRZ datagrams. Third, head
 pitch measured by the heading and attitude sensors
 are converted to the vessel frame. The installation angles that Kongsberg reports for
 these sensors (the ATTI lines of the installation datagram) are corrections that are added
-to the measured angles, and are handled accordingly. Fourth, the horizontal displacement of the
+to the measured angles, and are handled accordingly. They are those of the motion system
+that is used, also if that is chosen with \fB--heading-async\fP or \fB--attitude-async\fP. Fourth, the horizontal displacement of the
 sonar reference point from the vessel reference point (the lever arm), together with the array
 mounting angles, is used to construct the #XMT datagrams that \fBmbprocess\fP uses to recalculate
 bathymetry by raytracing. The lever arm is stored in the #XMT datagram, whose navigation is the

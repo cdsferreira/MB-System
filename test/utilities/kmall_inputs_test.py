@@ -25,6 +25,7 @@ import unittest
 HEADING, DEPTH, POSITION = 132, 140, 160
 
 Swath = collections.namedtuple('Swath', 'time heading depth latitude longitude')
+Ping = collections.namedtuple('Ping', 'time longitude latitude depth heading speed roll pitch heave')
 Sample = collections.namedtuple('Sample', 'time latitude longitude roll pitch heading heave')
 
 
@@ -55,6 +56,16 @@ def samples(data, sensor):
         seconds, nanoseconds = struct.unpack_from('<II', data, place + 8)
         latitude, longitude = struct.unpack_from('<dd', data, place + 20)
         values.append(Sample(seconds + 1e-9 * nanoseconds, latitude, longitude, *struct.unpack_from('<4f', data, place + 40)))
+  return sorted(values)
+
+
+def pings(data):
+  """The navigation, depth and attitude that mbpreprocess stored for each swath (#XMT), in time order."""
+  values = []
+  for start, _, kind, time in datagrams(data):
+    if kind == b'#XMT':
+      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+      values.append(Ping(time, *struct.unpack_from('<4d4f', data, info + 8)))
   return sorted(values)
 
 
@@ -121,6 +132,22 @@ class KmallInputsTest(unittest.TestCase):
       self.assertNotEqual(swath, logged)
       self.assertAlmostEqual(swath.heading, logged.heading, delta=0.03)
       self.assertLess(distance(swath, logged), 0.1)
+
+  def testChosenMotionSensor(self):
+    """A motion sensor chosen by the user has its own angular offsets: those of the first sensor of the EM 712 are 0.29,
+    -0.15 and -0.10, of the second one, which the sonar uses, 0.28, -0.14 and -0.32 degrees (roll, pitch, heading)."""
+    for sensor, options, offsets in ((0, ['--heading-async=29', '--attitude-async=29'], (0.29, -0.15, -0.10)),
+                                     (1, ['--heading-async=30', '--attitude-async=30'], (0.28, -0.14, -0.32)),
+                                     (1, [], (0.28, -0.14, -0.32))):
+      with self.subTest(sensor=sensor, options=options):
+        output, _ = self.preprocess(self.em712, *options)
+        swath, = swaths(output)
+        ping, = pings(output)
+        sample = interpolate(samples(self.em712, sensor), swath.time)
+        # the angles are combined as rotations, which differs a little from the sum of the angles
+        self.assertAlmostEqual(ping.roll, sample.roll + offsets[0], delta=0.012)
+        self.assertAlmostEqual(ping.pitch, sample.pitch + offsets[1], delta=0.012)
+        self.assertAlmostEqual(swath.heading, sample.heading + offsets[2], delta=0.012)
 
 
 if __name__ == '__main__':

@@ -3408,6 +3408,18 @@ int main(int argc, char **argv) {
           int platform_error = MB_ERROR_NO_ERROR;
           if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&platform,
                                   &platform_error) == MB_SUCCESS && platform != nullptr) {
+            /* the model uses the angular offsets of the active motion system - if the user has
+               chosen the system, use those of the sensor of that one */
+            const auto set_motion_sensor = [&](merge_t mode_option, int async_kind, int *source) {
+              const int sensor = async_kind == MB_DATA_NAV1   ? platform->source_rollpitch1
+                                 : async_kind == MB_DATA_NAV2 ? platform->source_rollpitch2
+                                                              : -1;
+              if (mode_option == MBPREPROCESS_MERGE_ASYNC && sensor >= 0)
+                *source = sensor;
+            };
+            set_motion_sensor(heading_mode_option, heading_async, &platform->source_heading);
+            set_motion_sensor(attitude_mode_option, attitude_async, &platform->source_rollpitch);
+            set_motion_sensor(attitude_mode_option, attitude_async, &platform->source_heave);
             apply_platform_sources();
             const std::vector<double> platform_values = mbpreprocess_platform_values(platform);
             if (platform_values != platform_values_prior)
