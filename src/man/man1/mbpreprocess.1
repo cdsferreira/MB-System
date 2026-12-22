@@ -503,6 +503,17 @@ derives from asynchronous records in the data stream or from an external
 navigation file. Note that if the external navigation has been calculated to
 define the location of the target survey sensor, then the sensor id should be
 the same as the survey sensor so that a null lever arm correction is made.
+This is the case for the navigation that \fBMB-System\fP writes, for example in the "fnv"
+files and with \fBmbnavadjust\fP. The option can also be used with the platform model of
+kmall data, in which the multibeam is sensor 0:
+.br
+     mbpreprocess --input=file.kmall \\
+.br
+          --nav-file=file.fnv --nav-file-format=9 --nav-sensor=0
+.br
+For kmall data the position is then that of the sonar reference point described with
+\fB--platform-file\fP. The ids of the other sensors are listed in the platform file that
+\fBmbmakeplatform\fP writes with \fB--swath\fP=file.kmall and \fB--output\fP.
 .br
 .TP
 .B --sensordepth-file=\fIFILE\fP
@@ -674,7 +685,10 @@ always overrides this automatic selection.
 If a platform file has been specified, this option defines the id of the sensor
 description associated with the heading data being used, whether that
 derives from asynchronous records in the data stream or from an external
-navigation file.
+navigation file. The angular offsets of this sensor are applied. The heading that
+\fBMB-System\fP writes, for example in the "fnv" files, already includes them, so that
+a sensor without angular offsets has to be chosen for it, for example the navigation
+sensor. The option can also be used with the platform model of kmall data.
 .br
 .TP
 .B --altitude-file=\fIFILE\fP
@@ -818,9 +832,10 @@ always overrides this automatic selection.
 .TP
 .B --attitude-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor
-description associated with the navigation data being used, whether that
+description associated with the attitude data being used, whether that
 derives from asynchronous records in the data stream or from an external
-navigation file.
+navigation file. The angular offsets of this sensor are applied, as with
+\fB--heading-sensor\fP.
 .br
 .TP
 .B --attitude-zero-heave

@@ -193,6 +193,19 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(beam.time, other.time, delta=1e-6)
       self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
 
+  def testSonarTrack(self):
+    """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
+    sonar reference point is acrosstrack that of the receive array, 1.29 m from the transmit array."""
+    output, _ = self.preprocess(self.em712)
+    swath, = swaths(output)
+    ping, = pings(output)
+    self.assertGreater(distance(swath, ping), 2.0)
+    self.write('track.txt', ''.join('%.6f %.10f %.10f 5.0\n' % (ping.time + seconds, ping.longitude, ping.latitude)
+                                    for seconds in (-20, 20)))
+    output, _ = self.preprocess(self.em712, '--nav-file=track.txt', '--nav-file-format=1', '--nav-sensor=0')
+    self.assertLess(distance(swaths(output)[0], swath), 0.002)
+    self.assertLess(distance(pings(output)[0], ping), 0.002)
+
 
   def testSensordepthOfEachPing(self):
     """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the

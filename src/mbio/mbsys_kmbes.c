@@ -768,6 +768,53 @@ static bool mbsys_kmbes_interp_heading(int verbose, const struct mb_preprocess_s
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the horizontal displacement (m) of the sonar reference point from the vessel
+    reference point (the platform origin), in the heading-aligned surface coordinate
+    system. The alongtrack position of a sounding is set by the transmit array and the
+    acrosstrack position by the receive array, so the sonar reference point is taken to be
+    at the alongtrack position of the transmit array (the first offset of the sensor) and
+    the acrosstrack position of the receive array (the second one). */
+static void mbsys_kmbes_sonar_lever(int verbose, struct mb_platform_struct *platform, int sensor, double roll,
+                                    double pitch, double *acrosstrack, double *alongtrack) {
+  const int rx_array = platform->sensors[sensor].num_offsets > 1 ? 1 : 0;
+  double lever_x;
+  double lever_y;
+  double lever_z;
+  int error = MB_ERROR_NO_ERROR;
+  mb_platform_lever_origin(verbose, (void *)platform, sensor, 0, 0.0, roll, pitch, &lever_x, &lever_y, &lever_z, &error);
+  *alongtrack = lever_y;
+  mb_platform_lever_origin(verbose, (void *)platform, sensor, rx_array, 0.0, roll, pitch, &lever_x, &lever_y, &lever_z,
+                           &error);
+  *acrosstrack = lever_x;
+}
+
+/*--------------------------------------------------------------------*/
+/* Move a position from the navigation sensor and a depth from the depth sensor to the
+    vessel reference point (the platform origin), given the orientation of the platform. If
+    the navigation sensor is the sonar, the position is that of the sonar reference point,
+    as MB-System reports it. */
+static void mbsys_kmbes_position_to_origin(int verbose, const struct mb_preprocess_struct *pars,
+                                           struct mb_platform_struct *platform, const mb_3D_orientation *orientation,
+                                           double *lon, double *lat, double *depth) {
+  const double navlon = *lon;
+  const double navlat = *lat;
+  int error = MB_ERROR_NO_ERROR;
+  if (mb_platform_position_platform(verbose, (void *)platform, -1, 0, navlon, navlat, *depth, orientation->heading,
+                                    orientation->roll, orientation->pitch, lon, lat, depth, &error) == MB_SUCCESS
+      && platform->source_position == pars->target_sensor) {
+    double acrosstrack;
+    double alongtrack;
+    double dlon;
+    double dlat;
+    mbsys_kmbes_sonar_lever(verbose, platform, pars->target_sensor, orientation->roll, orientation->pitch, &acrosstrack,
+                            &alongtrack);
+    mb_platform_displacement_to_lonlat(navlat, orientation->heading, -acrosstrack, -alongtrack, &dlon, &dlat);
+    *lon = navlon + dlon;
+    *lat = navlat + dlat;
+  }
+}
+
+/*--------------------------------------------------------------------*/
 /* Interpolate the navigation and sensordepth arrays at time_d and move the values from
     the sensors to the vessel reference point (the platform origin), given the heading,
     roll and pitch of the platform at that time. The depth is 0.0 without sensordepth
@@ -794,8 +841,7 @@ static bool mbsys_kmbes_interp_origin(int verbose, const struct mb_preprocess_st
     usable = mbsys_kmbes_samples_usable(pars->nav_time_d, pars->n_nav, jnav, time_d, pars->nav_gap_max);
   }
   if (platform != NULL)
-    mb_platform_position_platform(verbose, (void *)platform, -1, 0, *lon, *lat, *depth, orientation->heading,
-                                  orientation->roll, orientation->pitch, lon, lat, depth, &interp_error);
+    mbsys_kmbes_position_to_origin(verbose, pars, platform, orientation, lon, lat, depth);
   if (pars->n_sensordepth <= 0)
     *depth = 0.0; /* without the lever arm of a depth sensor that measured nothing */
   return usable;
@@ -1324,13 +1370,13 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                 || mrz->pingInfo.longitude_deg == MBSYS_KMBES_UNAVAILABLE_LONGITUDE)) {
           double origin_lon = navlon;
           double origin_lat = navlat;
-          double origin_depth;
-          int lever_error = MB_ERROR_NO_ERROR;
-          if (platform == NULL
-              || mb_platform_position_platform(verbose, (void *)platform, -1, 0, navlon, navlat, 0.0, heading, roll,
-                                               pitch, &origin_lon, &origin_lat, &origin_depth, &lever_error) != MB_SUCCESS) {
-            origin_lon = navlon;
-            origin_lat = navlat;
+          double origin_depth = 0.0;
+          if (platform != NULL) {
+            mb_3D_orientation orientation;
+            orientation.roll = roll;
+            orientation.pitch = pitch;
+            orientation.heading = heading;
+            mbsys_kmbes_position_to_origin(verbose, pars, platform, &orientation, &origin_lon, &origin_lat, &origin_depth);
           }
           mrz->pingInfo.longitude_deg = origin_lon;
           mrz->pingInfo.latitude_deg = origin_lat;
@@ -1476,21 +1522,14 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         /* The MRZ navigation and the soundings x/y_reRefPoint_m are relative to the vessel
             reference point (the platform origin), but the navigation reported by MB-System is
             that of the sonar, and so are bathymetry raytraced from the XMT travel times and
-            angles. The alongtrack position of a sounding is set by the transmit array and the
-            acrosstrack position by the receive array, so the sonar reference point is taken to
-            be at the alongtrack position of the transmit array and the acrosstrack position of
-            the receive array. Save its horizontal displacement from the vessel reference point,
-            in the heading-aligned surface coordinate system, as the lever arm. */
-        double lever_x;
-        double lever_y;
-        double lever_z;
-        int lever_error = MB_ERROR_NO_ERROR;
-        if (mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, 0, 0.0, roll, pitch,
-                                     &lever_x, &lever_y, &lever_z, &lever_error) == MB_SUCCESS)
-          xmt->xmtPingInfo.lever_alongtrack = lever_y;
-        if (mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, rx_array, 0.0, roll, pitch,
-                                     &lever_x, &lever_y, &lever_z, &lever_error) == MB_SUCCESS)
-          xmt->xmtPingInfo.lever_acrosstrack = lever_x;
+            angles. Save the horizontal displacement of the sonar reference point from the vessel
+            reference point as the lever arm. */
+        double lever_acrosstrack;
+        double lever_alongtrack;
+        mbsys_kmbes_sonar_lever(verbose, platform, pars->target_sensor, roll, pitch, &lever_acrosstrack,
+                                &lever_alongtrack);
+        xmt->xmtPingInfo.lever_acrosstrack = lever_acrosstrack;
+        xmt->xmtPingInfo.lever_alongtrack = lever_alongtrack;
 
         /* The #XMT navigation is the position of the sonar reference point, which is what
             MB-System reports as the navigation: the vessel reference point position of the
