@@ -329,8 +329,11 @@ already exist and are up to date relative to the inputs.
 .TP
 .B \-\-nav-file\fP=\fIfilename\fP
 .br
-Specifies an external time series file from which to merge sonar position (navigation),
-replacing navigation data included in the data stream.
+Specifies an external time series file from which to merge positions (navigation),
+replacing navigation data included in the data stream. The positions have to be those of the
+navigation sensor (see \fB\-\-nav-sensor\fP), from which the positions of the sonar are
+calculated. For kmall data without a platform file this is the position sensor of the
+installation parameters, normally at the vessel reference point.
 By default \fBmbpreprocess\fP attempts to use navigation values included in the
 input data. The file has to cover the time of the survey data: a ping before its first or
 after its last value has that value, and \fBmbpreprocess\fP then prints a warning with the
@@ -766,7 +769,10 @@ navigation file.
 .TP
 .B --attitude-file=\fIFILE\fP
 Specifies an external time series file from which to merge attitude data (roll and pitch, often also heave),
-replacing attitude data included in the data stream.
+replacing attitude data included in the data stream. The file needs several samples per second if the
+attitude at the time of each echo is used, as with kmall data: an fnv file, with one value for each
+ping, is too coarse. For kmall data the values need the signs of these data: roll is positive with
+the port side up, pitch with the bow up, and heave is positive down.
 By default \fBmbpreprocess\fP attempts to use attitude values included in the
 input data.
 .TP

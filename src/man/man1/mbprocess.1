@@ -289,6 +289,14 @@ The \fBmbprocess\fP commands found in parameter files are:
         \- roll = positive starboard up, degrees
         \- pitch = positive forward up, degrees
         \- heave = positive up, meters
+        \- for kmall data (format 261) the values need the
+          signs of these data: roll = positive port side up,
+          heave = positive down. The beam angles are changed
+          by the difference between these values and the
+          stored ones at the time of the ping, and the heave
+          is only stored. For another attitude than that of
+          the data \-\-attitude\-file of mbpreprocess is more
+          accurate, which uses it at the time of each echo.
 
   SONARDEPTH MERGING:
     SONARDEPTHMODE mode

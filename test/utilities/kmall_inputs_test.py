@@ -238,6 +238,18 @@ class KmallInputsTest(unittest.TestCase):
           self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
           self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
 
+  def testAttitudeFile(self):
+    """The values of an attitude file have the signs of the KMALL data (roll positive with the port side up, heave down): the
+    samples of the sensor that the sonar uses, given back as a file, change nothing."""
+    self.write('attitude.txt', ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch, sample.heave)
+                                       for sample in samples(self.em712, 1)))
+    expected, _ = self.preprocess(self.em712)
+    output, _ = self.preprocess(self.em712, '--attitude-file=attitude.txt', '--attitude-file-format=1')
+    self.assertEqual(len(beams(output)), len(beams(expected)))
+    for name in Ping._fields:
+      self.assertAlmostEqual(getattr(pings(output)[0], name), getattr(pings(expected)[0], name), delta=1e-5)
+    self.assertLess(max(abs(a - b) for new, old in zip(beams(output), beams(expected)) for a, b in zip(new, old)), 1e-4)
+
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
     sonar reference point is acrosstrack that of the receive array, 1.29 m from the transmit array."""
@@ -288,6 +300,24 @@ class KmallInputsTest(unittest.TestCase):
         listing, _ = self.run_program('mblist', '--input=filep.mb261', '--format=261', '--output-format=MYX')
         position = Fix(*(float(value) for value in listing.splitlines()[1].split()))
         self.assertLess(distance(position, interpolate(positions, position.time)), 0.02)
+
+  def testDamagedNmeaLines(self):
+    """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""
+    _, lines = fixes(self.em304, 0)
+    clock, receiver = lines[1:3]
+    self.assertTrue('ZDA' in clock and 'GGA' in receiver)
+    fields = receiver.split(',')
+    for name, index, line in (('wrong digit in the time', 2, receiver.replace(',00', ',20', 1)),
+                              ('end lost within the longitude', 2, ','.join(fields[:4]) + ',' + fields[4][:4]),
+                              ('two sentences joined', 2, receiver[:10] + receiver),
+                              ('wrong day', 1, clock.replace(',02,', ',22,', 1))):
+      with self.subTest(name=name):
+        self.assertNotEqual(line, lines[index])
+        outputs = []
+        for damaged in ([], [line]):
+          self.write('nav.nmea', '\n'.join(lines[:index] + damaged + lines[index + 1:]) + '\n')
+          outputs.append(self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')[0])
+        self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
 
   def testKmallNavigation(self):
     """A KMALL file as navigation file gives the positions, heading and attitude of the motion sensors that the sonar uses,
@@ -384,24 +414,6 @@ class KmallInputsTest(unittest.TestCase):
       self.assertTrue(output == expected, option + ' changes the survey file')
       self.assertIn('the sound speed in the survey data is kept', messages)
 
-
-  def testDamagedNmeaLines(self):
-    """A damaged sentence is skipped, and the others are used as before, even if it seems to be of another day."""
-    _, lines = fixes(self.em304, 0)
-    clock, receiver = lines[1:3]
-    self.assertTrue('ZDA' in clock and 'GGA' in receiver)
-    fields = receiver.split(',')
-    for name, index, line in (('wrong digit in the time', 2, receiver.replace(',00', ',20', 1)),
-                              ('end lost within the longitude', 2, ','.join(fields[:4]) + ',' + fields[4][:4]),
-                              ('two sentences joined', 2, receiver[:10] + receiver),
-                              ('wrong day', 1, clock.replace(',02,', ',22,', 1))):
-      with self.subTest(name=name):
-        self.assertNotEqual(line, lines[index])
-        outputs = []
-        for damaged in ([], [line]):
-          self.write('nav.nmea', '\n'.join(lines[:index] + damaged + lines[index + 1:]) + '\n')
-          outputs.append(self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')[0])
-        self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
 
 if __name__ == '__main__':
   unittest.main()
