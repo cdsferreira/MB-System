@@ -2255,6 +2255,12 @@ int main(int argc, char **argv) {
 				}
 			}
 	
+			/* kmall data without sensordepth records of their own keep the sonar depth of the ping
+				 records - sensordepth records of other files are those of another platform */
+			if (iformat == MBF_KEMKMALL && sensordepth_mode_option == MBPREPROCESS_MERGE_OFF
+			    && n_sensordepth == sensordepth_starts.back())
+				sources[ifile].no_sensordepth = true;
+
 			/* copy data record index if used for this format */
 			status &= mb_indextable(verbose, imbio_ptr, &i_num_indextable, (void **)&i_indextable, &error);
 			if (i_num_indextable > 0) {

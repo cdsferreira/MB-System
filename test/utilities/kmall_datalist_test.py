@@ -47,6 +47,19 @@ def later(data, seconds):
   return bytes(data)
 
 
+def with_sensor_depth(data, depth):
+  """The KMALL file with the sensor depth (m) of a depth sensor (#SDE) at each second of its motion data."""
+  text = b'$KMXDR,P,%.2f,M,DEPTH' % depth
+  size = 20 + 8 + 4 * 4 + 2 * 8 + len(text) + 4
+  added = b''
+  for start, _, kind, _ in datagrams(data):
+    if kind == b'#SKM':
+      seconds = struct.unpack_from('<I', data, start + 12)[0]
+      added += struct.pack('<I4sBBHII', size, b'#SDE', 1, *struct.unpack_from('<BH', data, start + 9), seconds, 0)
+      added += struct.pack('<HHHHffffdd', 8, 0, 0, 0, depth, depth, 0.0, 1.0, 0.0, 0.0) + text + struct.pack('<I', size)
+  return data + added
+
+
 def with_wrong_times(data):
   """The KMALL file with wrong times of the first sample of its motion data, a year too early, and of the last one,
   a year too late, for each of its motion sensors."""
@@ -186,6 +199,26 @@ class KmallDatalistTest(unittest.TestCase):
       alone, _ = self.preprocess([file])
       self.assertEqual(len(alone[navigation].splitlines()), 3)
       self.assertEqual(outputs.get(navigation), alone[navigation])
+
+  def testSensorDepthOfOtherFiles(self):
+    """A file without a depth sensor of its own keeps the transducer depths that the sonar logged."""
+    def pings(outputs, name):
+      mb261 = outputs[name]
+      return [mb261[start:start + size] for start, size, kind, _ in datagrams(mb261) if kind == b'#MRZ']
+
+    ship = ('ship.kmall', 261, self.kmall)
+    vehicle = ('vehicle.kmall', 261, later(self.kmall, 3600))
+    vehicle_with_sensor = ('vehicle.kmall', 261, with_sensor_depth(vehicle[2], 100.0))
+    self.checkOrders([ship, vehicle_with_sensor], ((0, 1), (1, 0)))
+    outputs, _ = self.preprocess([ship, vehicle_with_sensor])
+    self.assertNotEqual(pings(outputs, 'vehicle.mb261'), pings(self.preprocess([vehicle])[0], 'vehicle.mb261'))
+    self.assertTrue(pings(outputs, 'ship.mb261') == pings(self.preprocess([ship])[0], 'ship.mb261'))
+
+  def testSensorDepthOfTwoVehicles(self):
+    """The data of depth sensors are put in time order too."""
+    files = [('first.kmall', 261, with_sensor_depth(self.kmall, 100.0)),
+             ('second.kmall', 261, with_sensor_depth(later(self.kmall, 3600), 200.0))]
+    self.checkOrders(files, ((0, 1), (1, 0)))
 
 
 if __name__ == '__main__':
