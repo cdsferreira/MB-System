@@ -6,6 +6,7 @@
 
 """Tests for mbpreprocess command line app."""
 
+import math
 import os
 import shutil
 import struct
@@ -146,6 +147,53 @@ class MbpreprocessTest(unittest.TestCase):
           for raw_value, value in zip(raw, preprocessed):
             self.assertAlmostEqual(raw_value, value, delta=0.1,
                                    msg='%s (environment padding %d)' % (filename, pad))
+
+  def testKmallTravelTimeCorrection(self):
+    # Kongsberg KMALL data (format 261): the sonar has already applied the
+    # twoWayTravelTimeCorrection_sec of each sounding to its
+    # twoWayTravelTime_sec, so mbsys_kmbes_preprocess() must use the travel
+    # time as recorded. It used to add the correction a second time; the
+    # depths that mbprocess then raytraced with the file's own sound speed
+    # profile differed from Kongsberg's depths in the same file by 3.6 m rms
+    # (up to 5.9 m) in this ping at 4.7 km depth, against 0.25 m rms (up to
+    # 0.45 m) with the travel time as recorded. The test data are one ping of
+    # an EM304 line of NOAA Ship Okeanos Explorer (cruise EX2401, 3 May 2024)
+    # with the installation, runtime, sound speed profile, attitude, position,
+    # surface sound speed and clock datagrams around it, copied unchanged from
+    # the original file.
+    cmd_dir = os.path.dirname(os.path.abspath(self.cmd))
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261')
+    src_name = '0367_20240503_073513_EX2401_MB.snipped.kmall'
+    ofile = os.path.splitext(src_name)[0] + '.mb261'
+    pfile = os.path.splitext(src_name)[0] + 'p.mb261'
+    env = dict(os.environ)
+    env['PATH'] = cmd_dir + os.pathsep + env.get('PATH', '')
+
+    def run(tmpdir, program, *args):
+      cmd = [os.path.join(cmd_dir, program)] + list(args)
+      subprocess.check_output(cmd, stderr=subprocess.STDOUT, cwd=tmpdir, env=env)
+
+    def depths(tmpdir, filename):
+      cmd = [os.path.join(cmd_dir, 'mblist'), '-F261', '-I' + filename, '-MA', '-ON#z']
+      output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, cwd=tmpdir, env=env).decode()
+      return {(int(ping), int(beam)): float(depth)
+              for ping, beam, depth in (line.split() for line in output.splitlines() if line.strip())}
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+      shutil.copy(os.path.join(testdata, src_name), tmpdir)
+      run(tmpdir, 'mbpreprocess', '--input=' + src_name, '--format=261')
+      run(tmpdir, 'mbsvplist', '-I', ofile, '-P')
+      run(tmpdir, 'mbprocess', '-I', ofile)
+      kongsberg = depths(tmpdir, src_name)
+      processed = depths(tmpdir, pfile)
+      self.assertEqual(757, len(kongsberg))
+      self.assertEqual(sorted(kongsberg), sorted(processed))
+      dz = [processed[key] - kongsberg[key] for key in kongsberg]
+      # the depths were raytraced again, not copied
+      self.assertGreater(sum(abs(d) > 0.001 for d in dz), 0.9 * len(dz))
+      # 1 m is about 0.02 % of the depth
+      rms = math.sqrt(sum(d * d for d in dz) / len(dz))
+      self.assertLess(rms, 1.0)
 
 
 if __name__ == '__main__':
