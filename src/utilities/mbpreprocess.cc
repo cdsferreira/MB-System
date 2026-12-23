@@ -75,8 +75,12 @@ constexpr double MBPREPROCESS_OVERLAP_MAX = 60.0;
    longer gaps, or before the first or after the last sample, keep the position and
    heading logged in them (see nav_gap_max in mb_process.h). They have no roll, pitch
    and heave of their own, so they get values interpolated between, or taken from,
-   the nearest samples, with a warning (for the heave see heave_gap_max there). */
+   the nearest samples, with a warning. */
 constexpr double MBPREPROCESS_GAP_MAX = 2.0;
+
+/* Longest time between two attitude samples (s) from which the depth of the sonar gets a new
+   heave, which changes faster (see heave_gap_max in mb_process.h) */
+constexpr double MBPREPROCESS_HEAVE_GAP_MAX = 0.25;
 
 typedef enum {
     MBPREPROCESS_MERGE_OFF = 0,
@@ -3010,21 +3014,22 @@ int main(int argc, char **argv) {
                                       & (MBPREPROCESS_TIME_LATENCY_APPLY_SENSORDEPTH | MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE
                                          | MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY)));
 
-  /* The sonar depth logged in kmall data contains the heave that the sonar used. The heave of the
-      attitude data replaces it if the user has given, chosen or changed these data or the times of
-      the pings, but not if they have no heave (zero throughout) or if the survey data must not
-      change. */
-  bool replace_heave = zero_heave || attitude_mode_option != MBPREPROCESS_MERGE_OFF
-                       || (filter_apply & MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE)
-                       || (time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE
-                           && (time_latency_apply
-                               & (MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE | MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY)))
-                       || (sensor_rollpitch != nullptr && sensor_rollpitch->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE)
-                       || (sensor_target != nullptr && sensor_target->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE);
-  if (preprocess_pars.no_change_survey
-      || (!zero_heave
-          && std::all_of(attitude_heave, attitude_heave + n_attitude, [](double value) { return value == 0.0; })))
-    replace_heave = false;
+  /* The sonar depth logged in kmall data contains the heave, roll and pitch that the sonar used.
+      Those of the attitude data replace them if the user has given, chosen or changed these data or
+      the times of the pings, but not if the survey data must not change. Data without heave (zero
+      throughout) replace only roll and pitch. */
+  const bool replace_heave = !preprocess_pars.no_change_survey
+                             && (zero_heave || attitude_mode_option != MBPREPROCESS_MERGE_OFF
+                                 || (filter_apply & MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE)
+                                 || (time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE
+                                     && (time_latency_apply
+                                         & (MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE | MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY)))
+                                 || (sensor_rollpitch != nullptr
+                                     && sensor_rollpitch->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE)
+                                 || (sensor_target != nullptr
+                                     && sensor_target->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE));
+  const bool heave_missing = !zero_heave
+                             && std::all_of(attitude_heave, attitude_heave + n_attitude, [](double value) { return value == 0.0; });
 
   /*-------------------------------------------------------------------*/
 
@@ -3045,6 +3050,7 @@ int main(int argc, char **argv) {
   int n_rf_dup_timestamp = 0;
   int n_rf_data_missing = 0;
   int n_rf_attitude_missing = 0;
+  int n_rf_attitude_coarse = 0;
   double attitude_missing_max = 0.0;
   outside_records nav_outside;
   outside_records sensordepth_outside;
@@ -3455,6 +3461,7 @@ int main(int argc, char **argv) {
 	    n_rf_dup_timestamp = 0;
       n_rf_data_missing = 0;
       n_rf_attitude_missing = 0;
+      n_rf_attitude_coarse = 0;
       attitude_missing_max = 0.0;
       nav_outside = outside_records();
       sensordepth_outside = outside_records();
@@ -3745,6 +3752,10 @@ int main(int argc, char **argv) {
                 n_rf_attitude_missing++;
                 attitude_missing_max = std::max(attitude_missing_max, std::min(fabs(time_before), fabs(time_after)));
               }
+              else if (replace_heave && !zero_heave && n_sensordepth < 1
+                       && time_before + time_after > MBPREPROCESS_HEAVE_GAP_MAX) {
+                n_rf_attitude_coarse++;
+              }
             }
             else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
               attitude_outside.add(attitude_time_d, n_attitude, time_d);
@@ -3800,7 +3811,10 @@ int main(int argc, char **argv) {
           preprocess_pars.nav_gap_max = nav_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.heading_gap_max = heading_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.move_soundings = move_soundings;
-          preprocess_pars.heave_gap_max = replace_heave ? MBPREPROCESS_GAP_MAX : 0.0;
+          preprocess_pars.heave_gap_max = replace_heave ? MBPREPROCESS_HEAVE_GAP_MAX : 0.0;
+          if (zero_heave)
+            preprocess_pars.heave_gap_max *= -1.0;
+          preprocess_pars.heave_missing = heave_missing;
 
           /* Execute a preprocess function for these data - mb_preprocess()
            * dispatches to this format's own mb_io_preprocess function if one
@@ -4109,6 +4123,11 @@ int main(int argc, char **argv) {
                 "or taken from, the nearest samples, and soundings (depths and positions) recalculated for them\n"
                 "are unreliable\n",
                 n_rf_attitude_missing, n_rf_data, ifile, attitude_missing_max);
+      }
+      if (n_rf_attitude_coarse > 0) {
+        fprintf(stderr, "\nWarning: the attitude samples around %d of %d survey records of %s are more\n"
+                "than %.2f s apart, too far for the heave: the depth of the sonar is kept as logged there\n",
+                n_rf_attitude_coarse, n_rf_data, ifile, MBPREPROCESS_HEAVE_GAP_MAX);
       }
 
       /* warn about survey records that files given by options do not cover */

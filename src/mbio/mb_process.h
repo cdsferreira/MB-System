@@ -898,11 +898,14 @@ struct mb_preprocess_struct {
      the soundings move with the sonar. So far only mbsys_kmbes_preprocess() uses this. */
   bool move_soundings;
 
-  /* The user has given, chosen or changed the heave: it replaces the heave that the sonar used,
-     which is part of the sonar depth logged with a ping, if the attitude samples around the ping
-     are at most this time (s) apart. 0 = keep the heave of the sonar. So far only
-     mbsys_kmbes_preprocess() uses this. */
+  /* The user has given, chosen or changed the attitude: heave, roll and pitch replace those that
+     the sonar used, which are part of the sonar depth logged with a ping, if the attitude samples
+     around the ping are at most this time (s) apart. 0 = keep the logged depth, negative = the
+     same time, but the heave of the arrays (zero) is used for all pings. If these data have no
+     heave, only roll and pitch replace those of the sonar. So far only mbsys_kmbes_preprocess()
+     uses this. */
   double heave_gap_max;
+  bool heave_missing;
 };
 
 /** structure holding mbprocess parameters */

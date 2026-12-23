@@ -137,6 +137,13 @@ def vehicle(data):
   return b''.join(part for _, part in sorted(parts, key=lambda pair: pair[0]))
 
 
+def array_height(sample, roll, pitch):
+  """Height (m, positive down) of the transmit array of the EM 712 relative to the reference point (TRAI_TX1 line of the
+  installation text) for the roll and pitch of a motion sample and the angular offsets of the sensor (degrees)."""
+  roll, pitch = math.radians(sample.roll + roll), math.radians(sample.pitch + pitch)
+  return 2.841 * math.sin(pitch) + (-0.143 * math.sin(roll) + 7.835 * math.cos(roll)) * math.cos(pitch)
+
+
 def distance(position, other):
   """Horizontal distance (m) between two positions."""
   north = math.radians(position.latitude - other.latitude) * 6371000.0
@@ -336,41 +343,67 @@ class KmallInputsTest(unittest.TestCase):
 
   def testAttitudeFile(self):
     """The values of an attitude file have the signs of the KMALL data (roll positive with the port side up, heave down): the
-    samples of the sensor that the sonar uses, given back as a file, change nothing."""
+    samples of the sensor that the sonar uses, given back as a file, change nothing, and the depth of the sonar by less than
+    0.001 m (the sonar adds the angular offsets, here they are combined as rotations)."""
     self.write('attitude.txt', ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch, sample.heave)
                                        for sample in samples(self.em712, 1)))
     expected, _ = self.preprocess(self.em712)
     output, _ = self.preprocess(self.em712, '--attitude-file=attitude.txt', '--attitude-file-format=1')
     self.assertEqual(len(beams(output)), len(beams(expected)))
     for name in Ping._fields:
-      self.assertAlmostEqual(getattr(pings(output)[0], name), getattr(pings(expected)[0], name), delta=1e-5)
+      self.assertAlmostEqual(getattr(pings(output)[0], name), getattr(pings(expected)[0], name),
+                             delta=1e-3 if name == 'depth' else 1e-5)
     self.assertLess(max(abs(a - b) for new, old in zip(beams(output), beams(expected)) for a, b in zip(new, old)), 1e-4)
 
   def testHeave(self):
     """The heave of another motion sensor, or that of a file, replaces the one that is part of the logged depth of the sonar,
-    and the soundings move with the sonar. Nothing changes if the user does not want the survey data to change, with a file
-    without heave, or with one that does not cover the ping."""
+    and so do roll and pitch, which change the height of the transmit array. The soundings move with the sonar. A file
+    without heave (zero throughout) changes only roll and pitch. Nothing changes if the user does not want the survey data to
+    change, with a file that does not cover the ping, or with one whose samples are too far apart (0.5 s)."""
     motion = samples(self.em712, 1)
     time, depth = swaths(self.em712)[0].time, swaths(self.em712)[0].depth
-    used, other = [interpolate(samples(self.em712, sensor), time).heave for sensor in (1, 0)]
-    for name, heave, end in (('higher', lambda sample: sample.heave + 1.0, math.inf), ('none', lambda sample: 0.0, math.inf),
-                             ('early', lambda sample: sample.heave + 1.0, time - 1.0)):
-      self.write(name, ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch, heave(sample))
-                               for sample in motion if sample.time < end))
+    used, other = [interpolate(samples(self.em712, sensor), time) for sensor in (1, 0)]
+    height = array_height(used, 0.28, -0.14)
+    for name, heave, pitch, end, step in (('own', 0.0, 0.0, math.inf, 1), ('higher', 1.0, 0.0, math.inf, 1),
+                                          ('pitched', 0.0, 5.0, math.inf, 1), ('none', None, 0.0, math.inf, 1),
+                                          ('pitched_only', None, 5.0, math.inf, 1),
+                                          ('early', 1.0, 0.0, time - 1.0, 1), ('coarse', 1.0, 0.0, math.inf, 50)):
+      self.write(name, ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch + pitch,
+                                                          0.0 if heave is None else sample.heave + heave)
+                               for sample in motion[::step] if sample.time < end))
     self.preprocess(self.em712)
     before = self.soundings()
-    for options, change in ((['--attitude-async=29'], other - used), (['--attitude-async=29', '--no-change-survey'], 0.0),
-                            (['--attitude-zero-heave'], -used), (['--attitude-file=higher', '--attitude-file-format=1'], 1.0),
+    higher = array_height(other, 0.29, -0.15) - height
+    pitched = array_height(used, 0.28, -0.14 + 5.0) - height
+    self.assertGreater(pitched, 0.2)
+    for options, change in ((['--attitude-async=29'], other.heave - used.heave + higher),
+                            (['--attitude-async=29', '--no-change-survey'], 0.0), (['--attitude-zero-heave'], -used.heave),
+                            (['--attitude-file=own', '--attitude-file-format=1'], 0.0),
+                            (['--attitude-file=higher', '--attitude-file-format=1'], 1.0),
+                            (['--attitude-file=pitched', '--attitude-file-format=1'], pitched),
                             (['--attitude-file=none', '--attitude-file-format=1'], 0.0),
-                            (['--attitude-file=early', '--attitude-file-format=1'], 0.0)):
+                            (['--attitude-file=pitched_only', '--attitude-file-format=1'], pitched),
+                            (['--attitude-file=early', '--attitude-file-format=1'], 0.0),
+                            (['--attitude-file=coarse', '--attitude-file-format=1'], 0.0)):
       with self.subTest(options=options):
         output, _ = self.preprocess(self.em712, *options)
-        self.assertAlmostEqual(swaths(output)[0].depth - depth, change, delta=0.0005)
+        self.assertAlmostEqual(swaths(output)[0].depth - depth, change, delta=0.001)
         after = self.soundings()
         self.assertGreater(len(after), 100)
         self.assertEqual(len(before), len(after))
         for old, new in zip(before, after):
           self.assertAlmostEqual(new[1] - old[1], change, delta=0.002)
+
+  def testZeroHeave(self):
+    """Without heave the depth of the sonar loses the heave that the sonar used in all pings, also in the first one, which has
+    no motion samples. This heave is the height of the water level at rest (SWLZ=1.800 in the installation text) minus that
+    in the #MRZ."""
+    output, _ = self.preprocess(self.em304, '--attitude-zero-heave')
+    self.assertGreater(samples(self.em304, 0)[0].time, swaths(self.em304)[1].time)
+    self.assertEqual(len(swaths(output)), 4)
+    for swath, logged in zip(swaths(output), swaths(self.em304)):
+      self.assertAlmostEqual(swath.depth, logged.depth - (1.8 - logged.water_level), delta=0.001)
+      self.assertAlmostEqual(swath.water_level, 1.8, delta=0.001)
 
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The

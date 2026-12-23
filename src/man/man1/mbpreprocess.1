@@ -279,7 +279,9 @@ pitch measured by the heading and attitude sensors
 are converted to the vessel frame. The installation angles that Kongsberg reports for
 these sensors (the ATTI lines of the installation datagram) are corrections that are added
 to the measured angles, and are handled accordingly. They are those of the motion system
-that is used, also if that is chosen with \fB--heading-async\fP or \fB--attitude-async\fP. Fourth, the horizontal displacement of the
+that is used, also if that is chosen with \fB--heading-async\fP or \fB--attitude-async\fP (with
+\fB--platform-file\fP choose the sensor in this file as well, with \fB--heading-sensor\fP and
+\fB--attitude-sensor\fP). Fourth, the horizontal displacement of the
 sonar reference point from the vessel reference point (the lever arm), together with the array
 mounting angles, is used to construct the #XMT datagrams that \fBmbprocess\fP uses to recalculate
 bathymetry by raytracing. The lever arm is stored in the #XMT datagram, whose navigation is the
@@ -290,12 +292,13 @@ are version 1 #XMT datagrams; version 0 datagrams written by earlier versions of
 \fBMB-System\fP are still read and used, but do not contain the sonar lever arm.
 .br
 \fBmbpreprocess\fP does not recalculate the soundings of kmall data. Those logged by the sonar
-move with the vessel if its position or heading, or the depth or heave of the sonar, changes. Other
-values of roll, pitch, sound speed and the angular offsets, and another position of the sonar on the
-vessel, act on the soundings only when \fBmbprocess\fP recalculates them with a sound speed profile
-(see \fBmbsvplist\fP). The depth of the transmit array logged by the sonar is kept if there is no
-depth sensor: it changes with \fB--sensordepth-file\fP or with the heave, not with the vertical offset
-of the sonar in a platform file.
+move with the vessel if its position or heading, or the depth of the sonar, changes. Other values of
+roll, pitch and sound speed, other angular offsets of roll and pitch, and another position of the
+sonar on the vessel, change the directions of the beams only when \fBmbprocess\fP recalculates the
+soundings with a sound speed profile (see \fBmbsvplist\fP). The heading offset of the motion sensor
+acts at once, like the heading. The depth of the transmit array logged by the sonar is kept if there
+is no depth sensor: it changes with \fB--sensordepth-file\fP or with another heave, roll or pitch (see
+\fB--attitude-file\fP), not with the offsets in a platform file.
 .br
 In cases where the sonar control and data logging software have a full platform
 description and apply that to fully correct the survey data in real time, no
@@ -790,12 +793,16 @@ the port side up, pitch with the bow up, and heave, that of the vessel reference
 By default \fBmbpreprocess\fP attempts to use attitude values included in the
 input data.
 .br
-The depth of the sonar logged in kmall data contains the heave that the sonar used. The heave of the
-file replaces it, and the soundings move with the sonar. So does the heave that
-\fB--attitude-async\fP, \fB--attitude-zero-heave\fP, \fB--filter-apply-attitude\fP or a time latency
-of the attitude or of the survey data gives. The heave that the sonar used is kept for pings that the
-attitude data do not cover, if these have no heave (zero throughout), and with a depth sensor, as on an
-autonomous vehicle.
+The depth of the sonar logged in kmall data contains the heave that the sonar used, and the height of
+the transmit array at the roll and pitch that it used. The values of the file replace them, and the
+soundings move with the sonar. So do those that \fB--attitude-async\fP, \fB--filter-apply-attitude\fP
+or a time latency of the attitude or of the survey data gives. The logged depth is kept for pings that
+the attitude data do not cover, or cover only with samples more than 0.25 s apart. If the heave of
+these data is zero throughout, they are taken as data without heave: only roll and pitch are replaced.
+With two transmit arrays only the heave is replaced. With a depth sensor, as on an autonomous
+vehicle, no heave is used: the depth of the sonar is that of this sensor, moved to the transmit array
+with the roll and pitch of the file. Give all options in one run with the raw file: a second run with
+one of these options also replaces a depth that came from \fB--sensordepth-file\fP in the first one.
 .TP
 .B --attitude-file-format=\fIFORMATID\fP
 Specifies the format of an external attitude time series file from which attitude values
@@ -883,7 +890,8 @@ navigation file. The angular offsets of this sensor are applied, as with
 .br
 .TP
 .B --attitude-zero-heave
-Sets all heave values in the attitude time series to zero.
+Sets all heave values in the attitude time series to zero. In kmall data the heave that the sonar
+used is taken out of the depth of the sonar and of the soundings in all pings.
 .TP
 .B --soundspeed-file=\fIFILE\fP
 Specifies an external time series file from which to merge sound speed data,
@@ -1043,7 +1051,7 @@ It has no effect on kmall data, whose bathymetry is recalculated by \fBmbprocess
 .B --no-change-survey
 This option forces \fBmbpreprocess\fP to not modify the survey data. The soundings of kmall data
 keep the depths logged by the sonar then, also if the depth of the sonar changes, and this depth
-keeps the heave that the sonar used.
+keeps the heave, roll and pitch that the sonar used.
 .TP
 .B --multibeam-sidescan-source=\fISOURCE\fP
 This option defines the source type for the backscatter used in calculating
