@@ -4141,17 +4141,31 @@ int mbr_kemkmall_rd_xms(int verbose, char *buffer, void *store_ptr, void *header
     xms->unused[i] = buffer[index];
     index++;
   }
-  for (int i=0;i<xms->pixels_ss;i++) {
-    mb_get_binary_float(true, &buffer[index], &xms->ss[i]);
-    index += 4;
+
+  /* a damaged number of pixels leads out of the arrays or of the datagram - the soundings of
+     the ping are good, so keep it with an empty sidescan */
+  if (xms->pixels_ss < 0 || xms->pixels_ss > MBSYS_KMBES_MAX_PIXELS
+      || MBSYS_KMBES_HEADER_SIZE + 8 * xms->pixels_ss + 48 > (int)header->numBytesDgm) {
+    xms->header.numBytesDgm = MBSYS_KMBES_HEADER_SIZE + 8 * MBSYS_KMBES_MAX_PIXELS + 48;
+    xms->pixels_ss = MBSYS_KMBES_MAX_PIXELS;
+    for (int i=0;i<xms->pixels_ss;i++) {
+      xms->ss[i] = MB_SIDESCAN_NULL;
+      xms->ss_alongtrack[i] = 0.0;
+    }
   }
-  for (int i=0;i<xms->pixels_ss;i++) {
-    mb_get_binary_float(true, &buffer[index], &xms->ss_alongtrack[i]);
-    index += 4;
+  else {
+    for (int i=0;i<xms->pixels_ss;i++) {
+      mb_get_binary_float(true, &buffer[index], &xms->ss[i]);
+      index += 4;
+    }
+    for (int i=0;i<xms->pixels_ss;i++) {
+      mb_get_binary_float(true, &buffer[index], &xms->ss_alongtrack[i]);
+      index += 4;
+    }
   }
-  
-  /* fix num_swaths for older data in which it was not defined */
-  if (xms->num_swaths <= 0)
+
+  /* fix num_swaths for older data in which it was not defined, or if it is damaged */
+  if (xms->num_swaths <= 0 || xms->num_swaths > MBSYS_KMBES_MAX_NUM_MRZ_DGMS)
 		xms->num_swaths = (store->n_mrz_read > 0)
 													 ? store->mrz[0].cmnPart.swathsPerPing
 													 : 1;

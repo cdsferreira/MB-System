@@ -193,6 +193,24 @@ class KmallSidescanTest(unittest.TestCase):
       self.assertEqual(sorted(set(after) - set(before)), gaps)
       self.assertEqual({pixel: after[pixel] for pixel in before}, before)
 
+  def testDamagedSidescanRecord(self):
+    """A sidescan record with an impossible number of pixels or swaths does not harm the soundings and the other pings."""
+    with open(os.path.join(self.dir, 'raw.mb261'), 'rb') as f:
+      data = f.read()
+    start = [start for start, _ in datagrams(data, b'#XMS')][0]
+    self.assertEqual(struct.unpack_from('<2i', data, start + 28), (2 * PIXELS, 2))
+    soundings = self.pings('raw.mb261', '-MA', '-OM#zD')
+    pixels = self.pings('raw.mb261', '-NA', '-OM#bD')
+    for place, values in (28, (5000, -1, 2**31 - 1)), (32, (10**9, -7)):
+      for value in values:
+        with self.subTest(place=place, value=value):
+          damaged = bytearray(data)
+          struct.pack_into('<i', damaged, start + place, value)
+          with open(os.path.join(self.dir, 'damaged.mb261'), 'wb') as f:
+            f.write(damaged)
+          self.assertEqual(self.pings('damaged.mb261', '-MA', '-OM#zD'), soundings)
+          self.assertEqual(self.pings('damaged.mb261', '-NA', '-OM#bD')[-1], pixels[-1])
+
 
 if __name__ == '__main__':
   unittest.main()
