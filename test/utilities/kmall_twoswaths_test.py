@@ -13,6 +13,7 @@ survey EX2101) with 800 beams in each swath.
 import lzma
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -162,6 +163,16 @@ class KmallTwoSwathsTest(unittest.TestCase):
     expected = {(time, beam) for time, beam in outside if not 30 <= beam % BEAMS <= BEAMS - 30}
     self.assertGreater(len(expected), 0)
     self.assertEqual(self.edits('mbareaclean', '-S20000', '-D1', '-N-30'), expected)
+
+  def testMbgetesfImplicitGood(self):
+    """An edit file that marks all beams without an edit as good does not make empty beams good."""
+    for mode in ('-M4', '-M6'):
+      with self.subTest(mode=mode):
+        shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'implicit.mb261'))
+        run('mbgetesf', '-F261', '-Iimplicit.mb261', '-Oimplicit.mb261.esf', mode, cwd=self.dir)
+        run('mbset', '-F261', '-Iimplicit.mb261', '-PEDITSAVEFILE:implicit.mb261.esf', '-PEDITSAVEMODE:1', cwd=self.dir)
+        run('mbprocess', '-F261', '-Iimplicit.mb261', cwd=self.dir)
+        self.assertEqual(self.beams('implicitp.mb261', 'M#DzF'), self.beams('raw.mb261', 'M#DzF'))
 
 
 if __name__ == '__main__':

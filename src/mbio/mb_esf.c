@@ -682,15 +682,16 @@ int mb_esf_apply(int verbose, struct mb_esf_struct *esf, double time_d, int ping
 			 *      MB_ESF_MODE_IMPLICIT_GOOD == 2
 			 * then the esf file will include events for all beams different from the
 			 * implicit value. Such files will only be created by mbgetesf
-			 * using the -M4 or -M5 commands. If a beam is not set by an edit event,
-			 * set it to the implicit value
+			 * using the -M4, -M5 or -M6 commands. If a beam is not set by an edit event,
+			 * set it to the implicit value. A beam without a detection has no depth and
+			 * stays null.
 			 */
 			if (!apply) {
 				if (esf->mode == MB_ESF_MODE_IMPLICIT_NULL) {
 					beamflag[i] = MB_FLAG_NULL;
 					action = MBP_EDIT_ZERO;
 				}
-				else if (esf->mode == MB_ESF_MODE_IMPLICIT_GOOD) {
+				else if (esf->mode == MB_ESF_MODE_IMPLICIT_GOOD && !mb_beam_check_flag_unusable(beamflag[i])) {
 					beamflag[i] = MB_FLAG_NONE;
 					action = MBP_EDIT_UNFLAG;
 				}
