@@ -77,9 +77,9 @@ filter 1 1 5 3 1 2 1 3 4 1 100 300 1 40 -40
 flags
 quit
 """
-EXPECTED_CRC = ['10622225487573310549', '2682625277257691130', '8342860203784730180', '5302615849540673597']
+EXPECTED_CRC = ['10622225487573310549', '2682625277257691130', '17287151765231839443', '5302615849540673597']
 EXPECTED_ESF = "b47cc8669c20db3dc11de342cd2742d82c167e29f3f379460106b97a5234a13d"
-EXPECTED_STREAM = "4760addb5fce5b727b0ff75adc3d8a6816c81ffb3fa4915299ec02c17c35dc20"
+EXPECTED_STREAM = "33f439d38931114c438788be6e9611e39b21473c6d79e0349ca752dae560ba3e"
 
 
 def records(path):
@@ -404,6 +404,29 @@ class MbeditQtTest(unittest.TestCase):
     self.assertEqual(len(pings), 2)
     beams = moved + tuple(beam + 800 for beam in moved)
     self.assertEqual(sorted(record[:2] for record in flagged), [(ping, beam) for ping in pings for beam in beams])
+
+  def test_left_and_right_two_swaths(self):
+    """The keys for the beams to the left and right of the picked one flag beams of the picked swath only."""
+    swaths = set()
+    for x, y in ((500, 400), (650, 420), (500, 450), (600, 500)):
+      with self.subTest(x=x, y=y):
+        d = self.two_swaths("leftright%d_%d" % (x, y))
+        esf = os.path.join(d, "line.kmall.esf")
+        edits = {}
+        for key in ("bad", "left", "right"):
+          if os.path.exists(esf):
+            os.remove(esf)
+          self.replay(d, "open line.kmall 261 0 edit\npick %d %d\n%s\nquit\n" % (x, y, key))
+          edits[key] = records(esf)
+        self.assertEqual(len({record[0] for key in edits for record in edits[key]}), 1)
+        beams = {key: {record[1] for record in edits[key]} for key in edits}  # "bad" flags the whole ping
+        self.assertGreater(len(beams["bad"]), 1500)
+        picked, = beams["left"] & beams["right"]
+        first = picked // 800 * 800
+        swaths.add(first)
+        self.assertEqual(beams["left"], {beam for beam in beams["bad"] if first <= beam <= picked})
+        self.assertEqual(beams["right"], {beam for beam in beams["bad"] if picked <= beam < first + 800})
+    self.assertEqual(swaths, {0, 800})
 
 
 if __name__ == "__main__":

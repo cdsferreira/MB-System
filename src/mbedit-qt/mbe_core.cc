@@ -1904,7 +1904,12 @@ int Session::leftPing() {
   if (!file_open_ || !beam_save_)
     return MB_FAILURE;
   const Ping &p = ping_[iping_save_];
-  for (int j = 0; j <= jbeam_save_; j++) {
+  int first[MB_SWATHPARTS_MAX + 1];
+  int middle[MB_SWATHPARTS_MAX];
+  int iswath = swath_parts(p, first, middle) - 1;
+  while (iswath > 0 && jbeam_save_ < first[iswath])
+    iswath--;
+  for (int j = first[iswath]; j <= jbeam_save_; j++) {
     if (mb_beam_ok(p.beamflag[j]))
       flagBeam(iping_save_, j);
   }
@@ -1919,7 +1924,12 @@ int Session::rightPing() {
   if (!file_open_ || !beam_save_)
     return MB_FAILURE;
   const Ping &p = ping_[iping_save_];
-  for (int j = jbeam_save_; j < p.beams_bath; j++) {
+  int first[MB_SWATHPARTS_MAX + 1];
+  int middle[MB_SWATHPARTS_MAX];
+  int iswath = swath_parts(p, first, middle) - 1;
+  while (iswath > 0 && jbeam_save_ < first[iswath])
+    iswath--;
+  for (int j = jbeam_save_; j < first[iswath + 1]; j++) {
     if (mb_beam_ok(p.beamflag[j]))
       flagBeam(iping_save_, j);
   }

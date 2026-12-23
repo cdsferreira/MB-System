@@ -2608,6 +2608,21 @@ int mbedit_action_good_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt_
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+/* get the first and last beam of the swath that holds the picked beam: a ping of some
+   formats (e.g. KMALL) holds two swaths, each with its beams from port to starboard */
+static void mbedit_picked_swath(int *jfirst, int *jlast) {
+	int nswath = 1;
+	int swath_first[MB_SWATHPARTS_MAX + 1];
+	int swath_middle[MB_SWATHPARTS_MAX];
+	mb_swathparts(verbose, ping[iping_save].beams_bath, ping[iping_save].bathacrosstrack, MB_SWATHPARTS_MAX, &nswath,
+	              swath_first, swath_middle, &error);
+	int iswath = nswath - 1;
+	while (iswath > 0 && jbeam_save < swath_first[iswath])
+		iswath--;
+	*jfirst = swath_first[iswath];
+	*jlast = swath_first[iswath + 1] - 1;
+}
+/*--------------------------------------------------------------------*/
 int mbedit_action_left_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt_size, int sh_mode, int sh_flggdsdg, int sh_flggdprf, int sh_time,
                             int *nbuffer, int *ngood, int *icurrent, int *nplt) {
 	if (verbose >= 2) {
@@ -2640,9 +2655,13 @@ int mbedit_action_left_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt_
 	/* check if a file has been opened
 	    and a beam has been picked and saved */
 	if (file_open && beam_save) {
+		int jfirst;
+		int jlast;
+		mbedit_picked_swath(&jfirst, &jlast);
+
 		/* write edits to save file */
 		if (esffile_open) {
-			for (int j = 0; j <= jbeam_save; j++)
+			for (int j = jfirst; j <= jbeam_save; j++)
 				if (mb_beam_ok(ping[iping_save].beamflag[j]))
 					mb_ess_save(verbose, &esf, ping[iping_save].time_d,
 					            j + ping[iping_save].multiplicity * MB_ESF_MULTIPLICITY_FACTOR, MBP_EDIT_FLAG, &error);
@@ -2656,7 +2675,7 @@ int mbedit_action_left_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt_
 		/* flag beams to left of picked beam */
 		if (verbose >= 1)
 			fprintf(stderr, "\nbeams in ping: %d left of beam: %d flagged\n", iping_save, jbeam_save);
-		for (int j = 0; j <= jbeam_save; j++) {
+		for (int j = jfirst; j <= jbeam_save; j++) {
 			if (mb_beam_ok(ping[iping_save].beamflag[j])) {
 				/* reset the beam value - if beam was originally flagged
 				     then reset to the original flag value */
@@ -2738,9 +2757,13 @@ int mbedit_action_right_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt
 	/* check if a file has been opened
 	    and a beam has been picked and saved */
 	if (file_open && beam_save) {
+		int jfirst;
+		int jlast;
+		mbedit_picked_swath(&jfirst, &jlast);
+
 		/* write edits to save file */
 		if (esffile_open) {
-			for (int j = jbeam_save; j < ping[iping_save].beams_bath; j++)
+			for (int j = jbeam_save; j <= jlast; j++)
 				if (mb_beam_ok(ping[iping_save].beamflag[j]))
 					mb_ess_save(verbose, &esf, ping[iping_save].time_d,
 					            j + ping[iping_save].multiplicity * MB_ESF_MULTIPLICITY_FACTOR, MBP_EDIT_FLAG, &error);
@@ -2754,7 +2777,7 @@ int mbedit_action_right_ping(int plwd, int exgr, int xntrvl, int yntrvl, int plt
 		/* flag beams to right of picked beam */
 		if (verbose >= 1)
 			fprintf(stderr, "\nbeams in ping: %d right of beam: %d flagged\n", iping_save, jbeam_save);
-		for (int j = jbeam_save; j < ping[iping_save].beams_bath; j++) {
+		for (int j = jbeam_save; j <= jlast; j++) {
 			if (mb_beam_ok(ping[iping_save].beamflag[j])) {
 				/* reset the beam value - if beam was originally flagged
 				     then reset to the original flag value */

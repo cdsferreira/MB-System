@@ -253,7 +253,10 @@ int main(int argc, char **argv) {
   tap(canvas, 's');
   click(canvas, where(window, 3, picked));
   tap(canvas, 'd');
-  CHECK(!mb_beam_ok(flag(window, 3, s.pings()[3].beams_bath - 1)));
+  const int swath_beams = s.pings()[3].beams_bath / 2; /* each ping holds two swaths */
+  CHECK(picked < swath_beams);
+  CHECK(!mb_beam_ok(flag(window, 3, swath_beams - 1)));
+  CHECK(mb_beam_ok(flag(window, 3, swath_beams)));
   CHECK(mb_beam_ok(flag(window, 3, 0)));
   tap(canvas, 's');
   CHECK(s.changes() == 0);
