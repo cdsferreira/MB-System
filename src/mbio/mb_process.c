@@ -244,6 +244,13 @@ static void mb_pr_read_path(const char *buffer, char *value, size_t size) {
 	memmove(value, start, len);
 	value[len] = '\0';
 }
+
+/* read the value of a line with a boolean - the names of the kluges are written by
+	mb_pr_writepar() without a value and are then true */
+static bool mb_pr_read_boolean(const char *buffer) {
+	int value;
+	return sscanf(buffer, "%*s %d", &value) != 1 || value != 0;
+}
 /*--------------------------------------------------------------------*/
 int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_struct *process, int *error) {
 	if (verbose >= 2) {
@@ -457,9 +464,11 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				if (len > 0) {
 					if (buffer[len - 1] == '\n')
 						buffer[len - 1] = '\0';
-					if (buffer[len - 2] == '\r')
+					if (len > 1 && buffer[len - 2] == '\r')
 						buffer[len - 2] = '\0';
 				}
+
+				bool used = true;
 
 				/* general parameters */
 				if (strncmp(buffer, "EXPLICIT", 8) == 0) {
@@ -568,17 +577,21 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 					sscanf(buffer, "%s %d", dummy, &process->mbp_attitude_format);
 				}
 
-				/* sensordepth merging */
-				else if (strncmp(buffer, "sensordepthMODE", 15) == 0) {
+				/* sensordepth merging - mb_pr_writepar() writes the names in small letters, the man pages
+				    and older parameter files use capital letters */
+				else if (strncmp(buffer, "sensordepthMODE", 15) == 0 || strncmp(buffer, "SENSORDEPTHMODE", 15) == 0 ||
+				         strncmp(buffer, "SONARDEPTHMODE", 14) == 0) {
 					sscanf(buffer, "%s %d", dummy, &process->mbp_sensordepth_mode);
 				}
-				else if (strncmp(buffer, "sensordepthFILE", 15) == 0) {
+				else if (strncmp(buffer, "sensordepthFILE", 15) == 0 || strncmp(buffer, "SENSORDEPTHFILE", 15) == 0 ||
+				         strncmp(buffer, "SONARDEPTHFILE", 14) == 0) {
 					mb_pr_read_path(buffer, process->mbp_sensordepthfile, sizeof(process->mbp_sensordepthfile));
 					if (!explicit) {
 						process->mbp_sensordepth_mode = MBP_SENSORDEPTH_ON;
 					}
 				}
-				else if (strncmp(buffer, "sensordepthFORMAT", 17) == 0) {
+				else if (strncmp(buffer, "sensordepthFORMAT", 17) == 0 || strncmp(buffer, "SENSORDEPTHFORMAT", 17) == 0 ||
+				         strncmp(buffer, "SONARDEPTHFORMAT", 16) == 0) {
 					sscanf(buffer, "%s %d", dummy, &process->mbp_sensordepth_format);
 				}
 
@@ -587,93 +600,122 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 					process->mbp_cut_num = 0;
 				}
 				else if (strncmp(buffer, "DATACUT", 7) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %d %d %lf %lf", dummy, &process->mbp_cut_kind[process->mbp_cut_num],
-							&process->mbp_cut_mode[process->mbp_cut_num],
-							&process->mbp_cut_min[process->mbp_cut_num],
-							&process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %d %d %lf %lf", dummy, &process->mbp_cut_kind[process->mbp_cut_num],
+					           &process->mbp_cut_mode[process->mbp_cut_num], &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 5) {
 						process->mbp_cut_num++;
+					}
+					else {
+						used = false;
 					}
 				}
 				else if (strncmp(buffer, "BATHCUTNUMBER", 13) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_BATH;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_NUMBER;
 						process->mbp_cut_num++;
+					}
+					else {
+						used = false;
 					}
 				}
 				else if (strncmp(buffer, "BATHCUTDISTANCE", 15) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_BATH;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
 						process->mbp_cut_num++;
+					}
+					else {
+						used = false;
 					}
 				}
 				else if (strncmp(buffer, "BATHCUTSPEED", 12) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_BATH;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_SPEED;
 						process->mbp_cut_num++;
 					}
+					else {
+						used = false;
+					}
 				}
 				else if (strncmp(buffer, "AMPCUTNUMBER", 12) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_AMP;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_NUMBER;
 						process->mbp_cut_num++;
+					}
+					else {
+						used = false;
 					}
 				}
 				else if (strncmp(buffer, "AMPCUTDISTANCE", 14) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_AMP;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
 						process->mbp_cut_num++;
 					}
+					else {
+						used = false;
+					}
 				}
 				else if (strncmp(buffer, "AMPCUTSPEED", 11) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_AMP;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_SPEED;
 						process->mbp_cut_num++;
 					}
+					else {
+						used = false;
+					}
 				}
 				else if (strncmp(buffer, "SSCUTNUMBER", 11) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_SS;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_NUMBER;
 						process->mbp_cut_num++;
 					}
+					else {
+						used = false;
+					}
 				}
 				else if (strncmp(buffer, "SSCUTDISTANCE", 13) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_SS;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
 						process->mbp_cut_num++;
 					}
+					else {
+						used = false;
+					}
 				}
 				else if (strncmp(buffer, "SSCUTSPEED", 10) == 0) {
-					if (process->mbp_cut_num < MBP_CUT_NUM_MAX) {
-						sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
-						       &process->mbp_cut_max[process->mbp_cut_num]);
+					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
+					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
+					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
 						process->mbp_cut_kind[process->mbp_cut_num] = MBP_CUT_DATA_SS;
 						process->mbp_cut_mode[process->mbp_cut_num] = MBP_CUT_MODE_SPEED;
 						process->mbp_cut_num++;
+					}
+					else {
+						used = false;
 					}
 				}
 
@@ -995,34 +1037,42 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 
 				/* processing kluges */
 				else if (strncmp(buffer, "KLUGE001", 8) == 0) {
-					process->mbp_kluge001 = true;
+					process->mbp_kluge001 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE002", 8) == 0) {
-					process->mbp_kluge002 = true;
+					process->mbp_kluge002 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE003", 8) == 0) {
-					process->mbp_kluge003 = true;
+					process->mbp_kluge003 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE004", 8) == 0) {
-					process->mbp_kluge004 = true;
+					process->mbp_kluge004 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE005", 8) == 0) {
-					process->mbp_kluge005 = true;
+					process->mbp_kluge005 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE006", 8) == 0) {
-					process->mbp_kluge006 = true;
+					process->mbp_kluge006 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE007", 8) == 0) {
-					process->mbp_kluge007 = true;
+					process->mbp_kluge007 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE008", 8) == 0) {
-					process->mbp_kluge008 = true;
+					process->mbp_kluge008 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE009", 8) == 0) {
-					process->mbp_kluge009 = true;
+					process->mbp_kluge009 = mb_pr_read_boolean(buffer);
 				}
 				else if (strncmp(buffer, "KLUGE010", 8) == 0) {
-					process->mbp_kluge010 = true;
+					process->mbp_kluge010 = mb_pr_read_boolean(buffer);
+				}
+
+				/* a line that is not understood changes nothing: say so */
+				else if (sscanf(buffer, "%s", dummy) == 1) {
+					used = false;
+				}
+				if (!used) {
+					fprintf(stderr, "Line not used in parameter file %s: %s\n", parfile, buffer);
 				}
 			}
 		}

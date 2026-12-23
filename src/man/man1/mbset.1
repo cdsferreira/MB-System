@@ -98,10 +98,18 @@ All of them can be set with the \fB\-P\fP option except EXPLICIT and INFILE, whi
 
  GENERAL PARAMETERS:
    EXPLICIT
-        causes mbprocess to set modes implicitely
-        \- e.g. the SVPFILE command will also set
-          raytracing on even if the RAYTRACE command
-          is not given [explicit mode commands required]
+        only the commands with names ending in MODE
+        switch processing steps on. Without EXPLICIT
+        NAVFILE, NAVADJFILE, ATTITUDEFILE,
+        SONARDEPTHFILE, EDITSAVEFILE, SVPFILE,
+        STATICFILE, TIDEFILE, AMPCORRFILE and
+        SSCORRFILE also switch on the step that
+        uses the file
+        \- all other steps always need the MODE
+          command in the file, e.g. DRAFTMODE for
+          DRAFTOFFSET
+        \- mbset writes EXPLICIT and all MODE
+          commands
    FORMAT constant
         sets format id [no default]
    INFILE filename

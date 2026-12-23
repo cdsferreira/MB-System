@@ -485,6 +485,34 @@ class KmallProgramsTest(unittest.TestCase):
     for (_, _, depth_before, sonar_depth), (_, _, depth, _) in zip(before, after):
       self.assertAlmostEqual((depth - sonar_depth) / (depth_before - sonar_depth), 1.01, delta=0.001)
 
+  def testParameterFile(self):
+    """Lines of a parameter file that is not written by mbset are used or reported."""
+    with open(os.path.join(self.dir, 'sonardepth.txt'), 'w') as f:
+      f.write('1619914000.0 20.0\n1619915000.0 20.0\n')
+
+    def processed(*lines):
+      shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'hand.mb261'))
+      with open(os.path.join(self.dir, 'hand.mb261.par'), 'w') as f:
+        f.write(''.join(line + '\n' for line in ('FORMAT 261', 'OUTFILE handp.mb261') + lines))
+      messages = run('mbprocess', '-F261', '-Ihand.mb261', '-P', cwd=self.dir, output='stderr')
+      return self.rows('mblist', '-F261', '-Ihandp.mb261', '-MA', '-OM#zc'), 'Line not used' in messages
+
+    before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#zc')
+    for name in 'sensordepth', 'SENSORDEPTH', 'SONARDEPTH':
+      with self.subTest(name=name):
+        after, reported = processed(name + 'FILE sonardepth.txt', name + 'FORMAT 1')
+        self.assertFalse(reported)
+        for row, row_before in zip(after, before):
+          self.assertAlmostEqual(row[3], 20.0, delta=0.002)
+          self.assertAlmostEqual(row[2] - row[3], row_before[2] - row_before[3], delta=0.002)
+    for lines in ('KLUGE002 0',), ('BATHCUTSPEED 10 20', ''):
+      with self.subTest(lines=lines):
+        self.assertEqual(processed(*lines), (before, False))
+    self.assertNotEqual(processed('KLUGE002')[0], before)
+    for line in 'BATHCUTSPEED 10', 'BATHCUTSPEED:10:20', 'TIDFILE sonardepth.txt':
+      with self.subTest(line=line):
+        self.assertEqual(processed(line), (before, True))
+
 
 if __name__ == '__main__':
   unittest.main()

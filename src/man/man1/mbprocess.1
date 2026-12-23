@@ -127,14 +127,26 @@ corresponds to the number of CPU cores available on the relevant computer.
 
 .SH MBPROCESS PARAMETER FILE COMMANDS
 
-The \fBmbprocess\fP commands found in parameter files are:
+Each line of a parameter file has one command, its values separated
+by blanks. A line that starts with '#' is a comment. \fBmbprocess\fP
+reports lines that it does not understand, such as a misspelled command
+or a data cutting command without both limits, and does not use them.
+The commands found in parameter files are:
 
  GENERAL PARAMETERS:
    EXPLICIT
-        causes mbprocess to set modes implicitly
-        \- e.g. the SVPFILE command will also set
-          raytracing on even if the RAYTRACE command
-          is not given [explicit mode commands required]
+        only the commands with names ending in MODE
+        switch processing steps on. Without EXPLICIT
+        NAVFILE, NAVADJFILE, ATTITUDEFILE,
+        SONARDEPTHFILE, EDITSAVEFILE, SVPFILE,
+        STATICFILE, TIDEFILE, AMPCORRFILE and
+        SSCORRFILE also switch on the step that
+        uses the file
+        \- all other steps always need the MODE
+          command in the file, e.g. DRAFTMODE for
+          DRAFTOFFSET
+        \- mbset writes EXPLICIT and all MODE
+          commands
    FORMAT constant
         sets format id [no default]
    INFILE filename
