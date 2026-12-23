@@ -288,6 +288,15 @@ reference point. Without a platform model the lever arm is zero, and the navigat
 is that of the vessel reference point. The datagrams written by \fBmbpreprocess\fP
 are version 1 #XMT datagrams; version 0 datagrams written by earlier versions of
 \fBMB-System\fP are still read and used, but do not contain the sonar lever arm.
+.br
+\fBmbpreprocess\fP does not recalculate the soundings of kmall data. Those logged by the sonar
+move with the vessel if its position or heading, or the depth or heave of the sonar, changes. Other
+values of roll, pitch, sound speed and the angular offsets, and another position of the sonar on the
+vessel, act on the soundings only when \fBmbprocess\fP recalculates them with a sound speed profile
+(see \fBmbsvplist\fP). The depth of the transmit array logged by the sonar is kept if there is no
+depth sensor: it changes with \fB--sensordepth-file\fP or with the heave, not with the vertical offset
+of the sonar in a platform file.
+.br
 In cases where the sonar control and data logging software have a full platform
 description and apply that to fully correct the survey data in real time, no
 platform file is needed for the preprocessing stage in \fBMB-System\fP. Specifically,
@@ -1025,6 +1034,8 @@ navigation, sensor depth, heading, attitude, and altitude data).
 .B --recalculate-bathymetry
 This option causes the bathymetry in the survey data to be recalculated during
 preprocessing. The specifics of the recalculation are format dependent.
+It has no effect on kmall data, whose bathymetry is recalculated by \fBmbprocess\fP
+(see \fB--platform-file\fP).
 .TP
 .B --no-change-survey
 This option forces \fBmbpreprocess\fP to not modify the survey data. The soundings of kmall data
