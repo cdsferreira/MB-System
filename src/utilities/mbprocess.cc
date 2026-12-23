@@ -5698,20 +5698,22 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                 rad_absorption, rad_source_level, rad_receive_sensitivity, rad_tvg, rad_ss_mean,
                                 rad_rx_angle, &rad_error) == MB_SUCCESS &&
           rad_nbeams == nbath) {
+        /* a ping can hold several swaths, each has its own depth profile and its own pixels */
+        int nswath;
+        int ifirst[MB_SWATHPARTS_MAX + 1];
+        int ipixel[MB_SWATHPARTS_MAX + 1];
+        int imiddle[MB_SWATHPARTS_MAX];
+        mb_swathparts(verbose, nbath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, &rad_error);
+        mb_swathparts_pixels(verbose, nss, ssacrosstrack, &nswath, ifirst, ipixel, &rad_error);
+
         /* seafloor geometry of the ping */
-        int ndepths_bs = 0;
-        int nslopes_bs = 0;
-        mb_pr_set_bathyslope(verbose, nsmooth, nbath, beamflag, bath, bathacrosstrack, &ndepths_bs, depths,
-                             depthacrosstrack, &nslopes_bs, slopes, slopeacrosstrack, depthsmooth, &rad_error);
         struct mb_pr_bs_geometry_struct geometry;
         memset(&geometry, 0, sizeof(geometry));
         geometry.slope_mode = process->mbp_bslevel_slope;
         geometry.sensordepth = sensordepth;
         geometry.altitude = altitude > 0.0 ? altitude : altitude_default;
-        geometry.ndepths = ndepths_bs;
         geometry.depths = depths;
         geometry.depthacrosstrack = depthacrosstrack;
-        geometry.nslopes = nslopes_bs;
         geometry.slopes = slopes;
         geometry.slopeacrosstrack = slopeacrosstrack;
         geometry.navlon = navlon;
@@ -5756,14 +5758,31 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
               ctd_nping_logged++;
           }
 
-          mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
-                              soundspeed > 0.0 ? soundspeed : 1500.0,
-                              process->mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
-                              range_normal, amp_state, ss_state, nbath, beamflag,
-                              bathacrosstrack, bathalongtrack, amp, rad_tvg, rad_absorption,
-                              ctd != nullptr ? rad_absorption_use : nullptr, rad_pulse_length,
-                              rad_rx_angle, rad_ss_mean, nss, ss, ssacrosstrack, ssalongtrack, &amp_state_new,
-                              &ss_state_new, &namp_reduced, &nss_reduced, &rad_error);
+          for (int iswath = 0; iswath < nswath; iswath++) {
+            const int i = ifirst[iswath];
+            const int j = ipixel[iswath];
+            const int nbath_swath = ifirst[iswath + 1] - i;
+            const int nss_swath = ipixel[iswath + 1] - j;
+            int amp_state_swath, ss_state_swath, namp_swath_reduced, nss_swath_reduced;
+            mb_pr_set_bathyslope(verbose, nsmooth, nbath_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
+                                 &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
+                                 slopeacrosstrack, depthsmooth, &rad_error);
+            mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
+                                soundspeed > 0.0 ? soundspeed : 1500.0,
+                                process->mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique,
+                                crossover_angle, range_normal, amp_state, ss_state, nbath_swath, &beamflag[i],
+                                &bathacrosstrack[i], &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
+                                ctd != nullptr ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i],
+                                &rad_rx_angle[i], &rad_ss_mean[i], nss_swath, &ss[j], &ssacrosstrack[j],
+                                &ssalongtrack[j], &amp_state_swath, &ss_state_swath, &namp_swath_reduced,
+                                &nss_swath_reduced, &rad_error);
+            if (namp_swath_reduced > 0)
+              amp_state_new = amp_state_swath;
+            if (nss_swath_reduced > 0)
+              ss_state_new = ss_state_swath;
+            namp_reduced += namp_swath_reduced;
+            nss_reduced += nss_swath_reduced;
+          }
           bslevel_namp_total += namp_reduced;
           bslevel_nss_total += nss_reduced;
         }
@@ -5784,9 +5803,19 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         else if (bspattern != nullptr) {
           /* the mean samples, not used any more, take the place of amplitudes that are to be kept */
           int namp_fallback = 0;
-          mb_pr_bspattern_apply(verbose, bspattern, nbath, beamflag, bathacrosstrack, amp_pattern ? amp : rad_ss_mean,
-                                rad_sector, rad_frequency, rad_pulse_length, rad_rx_angle, ss_pattern ? nss : 0, ss,
-                                ssacrosstrack, &namp_corrected, &nss_corrected, &namp_fallback, &rad_error);
+          for (int iswath = 0; iswath < nswath; iswath++) {
+            const int i = ifirst[iswath];
+            const int j = ipixel[iswath];
+            int namp_swath_corrected, nss_swath_corrected, namp_swath_fallback;
+            mb_pr_bspattern_apply(verbose, bspattern, ifirst[iswath + 1] - i, &beamflag[i], &bathacrosstrack[i],
+                                  amp_pattern ? &amp[i] : &rad_ss_mean[i], &rad_sector[i], &rad_frequency[i],
+                                  &rad_pulse_length[i], &rad_rx_angle[i], ss_pattern ? ipixel[iswath + 1] - j : 0,
+                                  &ss[j], &ssacrosstrack[j], &namp_swath_corrected, &nss_swath_corrected,
+                                  &namp_swath_fallback, &rad_error);
+            namp_corrected += namp_swath_corrected;
+            nss_corrected += nss_swath_corrected;
+            namp_fallback += namp_swath_fallback;
+          }
           if (!amp_pattern) {
             namp_corrected = 0;
             namp_fallback = 0;

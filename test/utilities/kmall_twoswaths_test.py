@@ -389,6 +389,30 @@ class KmallTwoSwathsTest(unittest.TestCase):
     """mbbackangle takes the slopes of the seafloor from the soundings of each swath."""
     self.compare_tables([])
 
+  def testMbprocessLevels(self):
+    """mbprocess reduces the backscatter of each swath with the depths, slopes and pixels of that swath."""
+    for slope in 0, 1:
+      with self.subTest(slope=slope):
+        self.compare_processed(['BSLEVELMODE:1', 'BSLEVELBEAMWIDTH:1.0/1.0', 'BSLEVELSLOPE:%d' % slope])
+
+  def testBeamPattern(self):
+    """mbbackpattern and mbprocess use the beam pattern with the angles and pixels of each swath."""
+    with open(os.path.join(self.dir, 'files.mb-1'), 'w') as f:
+      f.write(''.join(name + ' 261 1.0\n' for name in self.single_swaths()))
+    run('mbbackpattern', '-Ifiles.mb-1', '-Oswaths.bsp', '-Lkeep', '-N1', cwd=self.dir)
+    run('mbbackpattern', '-F261', '-Iraw.mb261', '-Ofile.bsp', '-Lkeep', '-N1', cwd=self.dir)
+    tables = []
+    for name in 'swaths.bsp', 'file.bsp':
+      with open(os.path.join(self.dir, name)) as f:
+        tables.append([line for line in f if line.strip() and line[0] != '#'])
+    self.assertGreater(len(tables[0]), 100)
+    self.assertEqual(tables[0], tables[1])
+    self.compare_processed(['BSPATTERNMODE:1', 'BSPATTERNFILE:swaths.bsp'])
+
+  def testMbbackangleLevels(self):
+    """mbbackangle reduces the backscatter of each swath with the depths, slopes and pixels of that swath."""
+    self.compare_tables(['BSLEVELMODE:1', 'BSLEVELBEAMWIDTH:1.0/1.0', 'BSLEVELSLOPE:1'])
+
 
 if __name__ == '__main__':
   unittest.main()

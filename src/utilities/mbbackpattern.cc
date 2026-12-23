@@ -262,11 +262,11 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 				const int check_half = iping < npings_half ? MBBP_CHECK_FIRST : MBBP_CHECK_SECOND;
 				const int check_parity = (iping / MBBP_PARITY_BLOCK) % 2 == 1 ? MBBP_CHECK_ODD : MBBP_CHECK_EVEN;
 
-				/* seafloor geometry */
-				int ndepths = 0;
-				int nslopes = 0;
-				mb_pr_set_bathyslope(verbose, 5, beams_bath, beamflag, bath, bathacrosstrack, &ndepths, depths,
-				                     depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth, &rad_error);
+				/* seafloor geometry - a ping can hold several swaths, each has its own depth profile */
+				int nswath;
+				int ifirst[MB_SWATHPARTS_MAX + 1];
+				int imiddle[MB_SWATHPARTS_MAX];
+				mb_swathparts(verbose, beams_bath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, &rad_error);
 				struct mb_pr_bs_geometry_struct geometry;
 				memset(&geometry, 0, sizeof(geometry));
 				geometry.slope_mode = bslevel_on ? process.mbp_bslevel_slope : MBP_AMPCORR_IGNORESLOPE;
@@ -276,10 +276,8 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 					geometry.slope_mode = MBP_AMPCORR_USESLOPE;
 				geometry.sensordepth = sensordepth;
 				geometry.altitude = altitude > 0.0 ? altitude : 1000.0;
-				geometry.ndepths = ndepths;
 				geometry.depths = depths;
 				geometry.depthacrosstrack = depthacrosstrack;
-				geometry.nslopes = nslopes;
 				geometry.slopes = slopes;
 				geometry.slopeacrosstrack = slopeacrosstrack;
 				geometry.navlon = navlon;
@@ -305,16 +303,31 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 						mb_pr_ctd_absorption_beams(verbose, &ctd, sensordepth, beams_bath, bath, rad_frequency, rad_absorption,
 						                           rad_absorption_use, &nreplaced, &rad_error);
 					}
-					mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
-					                    soundspeed > 0.0 ? soundspeed : 1500.0, process.mbp_bslevel_lambert == MBP_BSLEVEL_ON,
-					                    bs_normal, bs_oblique, crossover_angle, range_normal, amp_state, ss_state, beams_bath, beamflag, bathacrosstrack, bathalongtrack, amp,
-					                    rad_tvg, rad_absorption, ctd_on ? rad_absorption_use : nullptr, rad_pulse_length, rad_rx_angle, rad_ss_mean, 0, nullptr,
-					                    nullptr, nullptr, &amp_state_new, &ss_state_new, &namp_reduced, &nss_reduced,
-					                    &rad_error);
+					for (int iswath = 0; iswath < nswath; iswath++) {
+						const int i = ifirst[iswath];
+						const int nbeams_swath = ifirst[iswath + 1] - i;
+						mb_pr_set_bathyslope(verbose, 5, nbeams_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
+						                     &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
+						                     slopeacrosstrack, depthsmooth, &rad_error);
+						mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
+						                    soundspeed > 0.0 ? soundspeed : 1500.0,
+						                    process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
+						                    range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i], &bathacrosstrack[i],
+						                    &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
+						                    ctd_on ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i], &rad_rx_angle[i],
+						                    &rad_ss_mean[i], 0, nullptr, nullptr, nullptr, &amp_state_new, &ss_state_new,
+						                    &namp_reduced, &nss_reduced, &rad_error);
+					}
 				}
 
 				/* levels against incidence angle, or residuals against the fit */
-				for (int i = 0; i < beams_bath; i++) {
+				for (int i = 0, iswath = 0; i < beams_bath; i++) {
+					if (i == ifirst[iswath]) {
+						iswath++;
+						mb_pr_set_bathyslope(verbose, 5, ifirst[iswath] - i, &beamflag[i], &bath[i], &bathacrosstrack[i],
+						                     &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
+						                     slopeacrosstrack, depthsmooth, &rad_error);
+					}
 					if (!mb_beam_ok(beamflag[i]) || !std::isfinite(amp[i]))
 						continue;
 					double incidence_across, incidence_along, range;

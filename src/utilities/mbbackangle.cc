@@ -1881,19 +1881,20 @@ int main(int argc, char **argv) {
 					    rad_nbeams == beams_bath) {
 						ping_amp_state = amp_state;
 						ping_ss_state = ss_state;
-						int ndepths_bs = 0;
-						int nslopes_bs = 0;
-						mb_pr_set_bathyslope(verbose, nsmooth, beams_bath, beamflag, bath, bathacrosstrack, &ndepths_bs, depths,
-						                     depthacrosstrack, &nslopes_bs, slopes, slopeacrosstrack, depthsmooth, &rad_error);
+						/* a ping can hold several swaths, each has its own depth profile and its own pixels */
+						int nswath;
+						int ifirst[MB_SWATHPARTS_MAX + 1];
+						int ipixel[MB_SWATHPARTS_MAX + 1];
+						int imiddle[MB_SWATHPARTS_MAX];
+						mb_swathparts(verbose, beams_bath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, &rad_error);
+						mb_swathparts_pixels(verbose, pixels_ss, ssacrosstrack, &nswath, ifirst, ipixel, &rad_error);
 						struct mb_pr_bs_geometry_struct geometry;
 						memset(&geometry, 0, sizeof(geometry));
 						geometry.slope_mode = bs_process.mbp_bslevel_slope;
 						geometry.sensordepth = sensordepth;
 						geometry.altitude = altitude > 0.0 ? altitude : altitude_default;
-						geometry.ndepths = ndepths_bs;
 						geometry.depths = depths;
 						geometry.depthacrosstrack = depthacrosstrack;
-						geometry.nslopes = nslopes_bs;
 						geometry.slopes = slopes;
 						geometry.slopeacrosstrack = slopeacrosstrack;
 						geometry.navlon = navlon;
@@ -1923,20 +1924,33 @@ int main(int argc, char **argv) {
 								if (beamwidth_along <= 0.0)
 									beamwidth_along = data_ltrack;
 							}
-							int namp_reduced, nss_reduced;
 							if (bs_ctd_on) {
 								int nreplaced = 0;
 								mb_pr_ctd_absorption_beams(verbose, &bs_ctd, sensordepth, beams_bath, bath, rad_frequency,
 								                           rad_absorption, rad_absorption_use, &nreplaced, &rad_error);
 							}
-							mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
-							                    soundspeed > 0.0 ? soundspeed : 1500.0,
-							                    bs_process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
-							                    range_normal, amp_state, ss_state, beams_bath, beamflag,
-							                    bathacrosstrack, bathalongtrack, amp, rad_tvg, rad_absorption,
-							                    bs_ctd_on ? rad_absorption_use : nullptr, rad_pulse_length,
-							                    rad_rx_angle, rad_ss_mean, pixels_ss, ss, ssacrosstrack, ssalongtrack,
-							                    &amp_state_new, &ss_state_new, &namp_reduced, &nss_reduced, &rad_error);
+							for (int iswath = 0; iswath < nswath; iswath++) {
+								const int i = ifirst[iswath];
+								const int j = ipixel[iswath];
+								const int nbeams_swath = ifirst[iswath + 1] - i;
+								int amp_state_swath, ss_state_swath, namp_reduced, nss_reduced;
+								mb_pr_set_bathyslope(verbose, nsmooth, nbeams_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
+								                     &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
+								                     slopeacrosstrack, depthsmooth, &rad_error);
+								mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
+								                    soundspeed > 0.0 ? soundspeed : 1500.0,
+								                    bs_process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
+								                    range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i],
+								                    &bathacrosstrack[i], &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
+								                    bs_ctd_on ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i],
+								                    &rad_rx_angle[i], &rad_ss_mean[i], ipixel[iswath + 1] - j, &ss[j], &ssacrosstrack[j],
+								                    &ssalongtrack[j], &amp_state_swath, &ss_state_swath, &namp_reduced, &nss_reduced,
+								                    &rad_error);
+								if (namp_reduced > 0)
+									amp_state_new = amp_state_swath;
+								if (nss_reduced > 0)
+									ss_state_new = ss_state_swath;
+							}
 							ping_amp_state = amp_state_new;
 							ping_ss_state = ss_state_new;
 						}
@@ -1949,11 +1963,16 @@ int main(int argc, char **argv) {
 						const bool ss_pattern =
 						    bs_pattern_on && mb_pr_bspattern_state_ok(bs_pattern, ping_state | (ss_state_new & MB_RADIO_BEAM_PATTERN));
 						if (amp_pattern || ss_pattern) {
-							int namp_corrected, nss_corrected, namp_fallback;
-							mb_pr_bspattern_apply(verbose, bs_pattern, beams_bath, beamflag, bathacrosstrack,
-							                      amp_pattern ? amp : rad_ss_mean, rad_sector,
-							                      rad_frequency, rad_pulse_length, rad_rx_angle, ss_pattern ? pixels_ss : 0, ss,
-							                      ssacrosstrack, &namp_corrected, &nss_corrected, &namp_fallback, &rad_error);
+							for (int iswath = 0; iswath < nswath; iswath++) {
+								const int i = ifirst[iswath];
+								const int j = ipixel[iswath];
+								int namp_corrected, nss_corrected, namp_fallback;
+								mb_pr_bspattern_apply(verbose, bs_pattern, ifirst[iswath + 1] - i, &beamflag[i], &bathacrosstrack[i],
+								                      amp_pattern ? &amp[i] : &rad_ss_mean[i], &rad_sector[i], &rad_frequency[i],
+								                      &rad_pulse_length[i], &rad_rx_angle[i], ss_pattern ? ipixel[iswath + 1] - j : 0,
+								                      &ss[j], &ssacrosstrack[j], &namp_corrected, &nss_corrected, &namp_fallback,
+								                      &rad_error);
+							}
 							if (amp_pattern)
 								ping_amp_state |= MB_RADIO_BEAM_PATTERN;
 							if (ss_pattern)
