@@ -1244,6 +1244,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         time_d += time_change;
         mrz->header.time_sec = (unsigned int)floor(time_d);
         mrz->header.time_nanosec = (unsigned int)((time_d - (double)mrz->header.time_sec) * 1.0e9);
+        /* the #XMS datagram of a ping has the time of its first swath: the reader puts the
+            datagrams of a file in order by their times */
+        if (imrz == 0) {
+          store->xms.header.time_sec = mrz->header.time_sec;
+          store->xms.header.time_nanosec = mrz->header.time_nanosec;
+        }
       }
 
       // construct xmt basics

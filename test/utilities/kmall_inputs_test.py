@@ -387,6 +387,14 @@ class KmallInputsTest(unittest.TestCase):
       self.assertGreater(separation, 0.2)
       self.assertAlmostEqual(distance(after[swath], after[swath + 1]), separation, delta=0.02)
 
+  def testSurveyLatencyReadable(self):
+    """All pings can be read after their times have changed by more than the time between two pings."""
+    for latency in ('5', '-5'):
+      with self.subTest(latency=latency):
+        self.preprocess(self.em304, '--time-latency-constant=' + latency, '--time-latency-apply-survey')
+        listing, _ = self.run_program('mblist', '--input=file.mb261', '--format=261', '--output-format=M')
+        self.assertEqual(len(listing.split()), 2)
+
   def testLatencyTable(self):
     """A time latency that changes with time, given as a table in a platform file: the values of the motion sensor are those
     logged later by the latency, and the swaths are earlier by it. mbmakeplatform can read the table that it writes."""
