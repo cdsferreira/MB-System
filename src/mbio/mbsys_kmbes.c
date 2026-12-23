@@ -830,6 +830,27 @@ static bool mbsys_kmbes_sonar_depth(int verbose, void *mbio_ptr, void *store_ptr
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the depth (m) that the depth sensor (DPHI) of a vehicle had at the time of a swath: its height
+    (positive down) relative to the vessel reference point, from its place in the installation text and
+    the roll and pitch of the vehicle (degrees), minus that of the water level in the MRZ, which the
+    sonar calculated from this depth. Return false without depth sensor. */
+static bool mbsys_kmbes_depth_sensor_depth(void *store_ptr, const struct mbsys_kmbes_mrz *mrz, double roll, double pitch,
+                                           double *depth) {
+  const char *start;
+  const char *end;
+  double x;
+  double y;
+  double z;
+  if (!mbsys_kmbes_depth_sensor_active(store_ptr) || !mbsys_kmbes_iip_segment(store_ptr, "DPHI:", &start, &end)
+      || !mbsys_kmbes_iip_double(start, end, "X", &x) || !mbsys_kmbes_iip_double(start, end, "Y", &y)
+      || !mbsys_kmbes_iip_double(start, end, "Z", &z))
+    return false;
+  *depth = -x * sin(DTR * pitch) + (y * sin(DTR * roll) + z * cos(DTR * roll)) * cos(DTR * pitch)
+           - mrz->pingInfo.z_waterLevelReRefPoint_m;
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
 /* Return true if the samples of the sensordepth array cannot show how the depth changes with
     the heave at time_d, during a ping: they are too far apart, as those of an fnv file with
     one for each ping, or time_d is before the first or after the last one. */
@@ -1227,6 +1248,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       ignore_water_column:           %d\n", pars->ignore_water_column);
     fprintf(stderr, "dbg2       nav_gap_max:                   %f\n", pars->nav_gap_max);
     fprintf(stderr, "dbg2       heading_gap_max:               %f\n", pars->heading_gap_max);
+    fprintf(stderr, "dbg2       sensordepth_gap_max:           %f\n", pars->sensordepth_gap_max);
     fprintf(stderr, "dbg2       move_soundings:                %d\n", pars->move_soundings);
     fprintf(stderr, "dbg2       heave_gap_max:                 %f\n", pars->heave_gap_max);
     fprintf(stderr, "dbg2       heave_missing:                 %d\n", pars->heave_missing);
@@ -1540,6 +1562,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       if (pars->n_sensordepth > 0) {
         /* interp_status = */ mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
                                         pars->n_sensordepth, time_d, &sensordepth, &jsensordepth, &interp_error);
+        /* the first pings of a file are often older than its first depth sample */
+        double sonar_sensordepth;
+        if (!mbsys_kmbes_samples_usable(pars->sensordepth_time_d, pars->n_sensordepth, jsensordepth, time_d,
+                                        pars->sensordepth_gap_max)
+            && mbsys_kmbes_depth_sensor_depth(store_ptr, mrz, roll, pitch, &sonar_sensordepth))
+          sensordepth = sonar_sensordepth;
         if (platform != NULL) {
           double target_lon;
           double target_lat;

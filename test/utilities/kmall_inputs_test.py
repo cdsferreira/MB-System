@@ -393,6 +393,27 @@ class KmallInputsTest(unittest.TestCase):
         for old, new in list(zip(expected, swaths(output)))[2 if changed else 0:]:
           self.assertAlmostEqual(new.depth + new.water_level, old.depth + old.water_level, delta=0.0005)
 
+  def testDepthOfFirstPing(self):
+    """The first ping of a vehicle file is often older than the first sample of its depth sensor, here by 1 s. The depth of
+    this ping comes then from the height of the water level that the sonar stored with it, not from the first sample."""
+    data = vehicle(self.em304)
+    expected = swaths(self.preprocess(data)[0])
+    start, end = expected[0].time, expected[-1].time
+    data = b''.join(data[place:place + size] for place, size, kind, time in datagrams(data)
+                    if kind != b'#SDE' or start + 1.0 < time < end - 1.0)
+    self.write('file.kmall', data)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=own.plf')
+    self.write('lower.plf', re.sub('(?m)^(OFFSET_POSITION +0 +0 +[^ ]+ +[^ ]+ +)([^ ]+)',
+                                   lambda match: '%s%f' % (match.group(1), float(match.group(2)) - 0.5),
+                                   self.read('own.plf').decode()))
+    for options, change in (([], 0.0), (['--platform-file=own.plf'], 0.0), (['--platform-file=lower.plf'], 0.5)):
+      with self.subTest(options=options):
+        output = swaths(self.preprocess(data, *options)[0])
+        self.assertEqual(len(output), len(expected))
+        for swath, other in zip(output, expected):
+          self.assertAlmostEqual(swath.depth, other.depth + change, delta=0.01)
+          self.assertAlmostEqual(swath.depth + swath.water_level, other.depth + other.water_level, delta=0.01)
+
   def testAttitudeFile(self):
     """The values of an attitude file have the signs of the KMALL data (roll positive with the port side up, heave down): the
     samples of the sensor that the sonar uses, given back as a file, change nothing, and the depth of the sonar by less than

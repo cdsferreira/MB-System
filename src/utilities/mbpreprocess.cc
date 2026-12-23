@@ -3837,6 +3837,8 @@ int main(int argc, char **argv) {
           preprocess_pars.soundspeed_soundspeed = soundspeed_soundspeed;
           preprocess_pars.nav_gap_max = nav_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.heading_gap_max = heading_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
+          preprocess_pars.sensordepth_gap_max =
+              sensordepth_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.move_soundings = move_soundings;
           preprocess_pars.heave_gap_max = replace_heave ? MBPREPROCESS_HEAVE_GAP_MAX : 0.0;
           if (zero_heave)

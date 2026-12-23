@@ -885,13 +885,14 @@ struct mb_preprocess_struct {
   int kluge_id[MB_PR_KLUGE_NUM_MAX];
   char kluge_pars[MB_PR_KLUGE_NUM_MAX * MB_PR_KLUGE_PAR_SIZE];
 
-  /* Longest time between two navigation (heading) samples over which the values
-     are interpolated (s; 0 = no limit). A ping between samples farther apart, or
-     before the first or after the last sample, keeps the position (heading) logged
+  /* Longest time between two navigation (heading, sensordepth) samples over which the
+     values are interpolated (s; 0 = no limit). A ping between samples farther apart, or
+     before the first or after the last sample, keeps the position (heading, depth) logged
      in it, if the format has one. With 0 it gets the interpolated value or that of
      the first or last sample. So far only mbsys_kmbes_preprocess() uses these. */
   double nav_gap_max;
   double heading_gap_max;
+  double sensordepth_gap_max;
 
   /* The user has given, chosen or changed the sensordepth or something else that the depth of the
      sonar follows from: if this depth differs from the one that the sonar used for the soundings,
