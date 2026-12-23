@@ -7,8 +7,10 @@
 The sonar logs the position and the heading of the vessel at the time of each swath (#MRZ).
 mbpreprocess replaces them by values interpolated from the motion data (#SKM). A swath before
 the first or after the last motion sample, or between two samples more than 2 s apart, must
-keep the logged values, and mbpreprocess must warn that its roll, pitch and heave are those
-of other times. The data are two pings of an EM 304 (NOAA Ship Okeanos Explorer, cruise
+keep the logged values. Roll and pitch are not logged: without motion samples, or between two
+samples more than 0.5 s apart, mbpreprocess calculates them from the soundings that the sonar
+stored (see also kmall_raytrace_test.py), and must say for how many pings. The data are two
+pings of an EM 304 (NOAA Ship Okeanos Explorer, cruise
 EX2101, whole datagrams copied from the raw file), each with two swaths. As usual, the first
 ping is older than the motion data of the file, by 2 s; the ship sails 8.5 m in this time.
 """
@@ -136,21 +138,29 @@ class KmallFirstpingTest(unittest.TestCase):
   def testHeadingOfBeams(self):
     """Motion data that start between the transmission and the echoes of the second ping: its beams are sent with the
     logged heading and received with that of the samples, so logged headings 5 degrees higher turn them by 5 degrees
-    (the beams next to the vertical, which turn most, a little less because of the motion of the arrays)."""
-    kmall = bytearray(later(self.kmall, lambda kind, sensor: 3.0 if kind == b'#SKM' else 0.0))
-    (before,), _ = self.preprocess(bytes(kmall), read=azimuths)
-    for start, _, kind, _ in datagrams(self.kmall):
-      if kind == b'#MRZ':
-        struct.pack_into('<f', kmall, start + HEADING, struct.unpack_from('<f', kmall, start + HEADING)[0] + 5.0)
-    (after,), _ = self.preprocess(bytes(kmall), read=azimuths)
-    turns = [max(abs(math.remainder(new - old, 360.0)) for new, old in zip(*beams)) for beams in zip(after, before)]
-    self.assertEqual(len(turns), 4)
-    for turn in turns[2:]:
-      self.assertAlmostEqual(turn, 5.0, delta=0.2)
+    (the beams next to the vertical, which turn most, a little less because of the motion of the arrays). But not if the
+    file has a sound speed profile: then these beams point to the soundings of the sonar whatever the heading."""
+    for profile, expected in ((False, 5.0), (True, 0.0)):
+      with self.subTest(profile=profile):
+        kmall = bytearray(later(b''.join(self.kmall[start:start + size] for start, size, kind, _ in datagrams(self.kmall)
+                                         if profile or kind != b'#SVP'),
+                                lambda kind, sensor: 3.0 if kind == b'#SKM' else 0.0))
+        (before,), messages = self.preprocess(bytes(kmall), read=azimuths)
+        self.assertEqual('beams are calculated from' in messages, profile)
+        self.assertEqual('are unreliable' in messages.replace('\n', ' '), not profile)
+        for start, _, kind, _ in datagrams(bytes(kmall)):
+          if kind == b'#MRZ':
+            struct.pack_into('<f', kmall, start + HEADING, struct.unpack_from('<f', kmall, start + HEADING)[0] + 5.0)
+        (after,), _ = self.preprocess(bytes(kmall), read=azimuths)
+        turns = [max(abs(math.remainder(new - old, 360.0)) for new, old in zip(*beams)) for beams in zip(after, before)]
+        self.assertEqual(len(turns), 4)
+        for turn in turns[2:]:
+          self.assertAlmostEqual(turn, expected, delta=0.2)
 
   def testMissingSamples(self):
     """The second ping, 4.4 s after the first, without the #SKM datagrams that start in these seconds: it is after
-    the last sample, in a gap of 2.04 s, and in a gap of 1.02 s, over which the samples are interpolated."""
+    the last sample, in a gap of 2.04 s, and in a gap of 1.02 s, over which position and heading are interpolated, but
+    not roll and pitch."""
     for first, last, covered in ((3.3, 9.0, False), (3.0, 5.0, False), (3.5, 4.2, True)):
       with self.subTest(first=first, last=last):
         kmall = b''.join(self.kmall[start:start + size] for start, size, kind, time in datagrams(self.kmall)
@@ -162,7 +172,7 @@ class KmallFirstpingTest(unittest.TestCase):
             self.checkFromSamples(swath, logged)
           else:
             self.assertEqual(swath, logged)
-        self.assertIn('Warning: %d of 2 survey records of file0.kmall' % (1 if covered else 2), messages)
+        self.assertIn('Warning: 2 of 2 survey records of file0.kmall are not covered by attitude data', messages)
 
   def testFileBefore(self):
     """The first ping of a file uses the motion data of the file before it if they reach it, but not over a gap."""

@@ -229,14 +229,12 @@ other's values, and the files should be preprocessed separately. The options
 as one series, including the gaps between the files, and should only be used with single
 files, or with files that follow each other without a gap and are listed in time order.
 .br
-The files of a survey line of Kongsberg kmall data should be preprocessed together in a
+The files of a survey line of Kongsberg kmall data are best preprocessed together in a
 datalist. The first ping of a kmall file is usually older than the first motion sample in the
 file, by up to 18 seconds in deep water, because that sample was logged after the sonar had
-transmitted. If the file is preprocessed alone, this ping gets the roll, pitch and heave of
-the first sample. The soundings of the sonar are still right, but those that \fBmbprocess\fP
-recalculates for this ping can be wrong by tens of meters, in the outer beams by more than
-100 meters. In a datalist, the samples at the end of the file before are used. The first ping
-of the first file of the datalist should be checked, and flagged if necessary.
+transmitted. In a datalist, the samples at the end of the file before are used. If there are
+none, the roll and pitch of this ping are calculated from its soundings, as described for the
+\fB--nav-async\fP option.
 .TP
 .B --format=\fIFORMATID\fP
 Sets the \fBMBIO\fP integer format identifier
@@ -520,19 +518,35 @@ of the sonar reference point derived from it. Reading kmall data without \fBmbpr
 leaves the logged MRZ navigation, heading, and sensor depth unchanged.
 .br
 Kmall pings that the navigation (heading) data do not cover keep the position (heading) logged
-in the MRZ datagrams, which the sonar computed for the time of the ping with the offsets of its
-own installation, not with those of a platform file, and without a time latency given by an
-option. These are pings before the first sample,
+in the MRZ datagrams, which the sonar computed for the time of the ping, without a time latency
+given by an option. These are pings before the first sample,
 after the last one, or between two samples more than 2 seconds apart. The first ping of a file
 is often one of them, as it can be several seconds older than the first #SKM samples of the
 file. This does not apply to navigation or heading read from external files (\fB\-\-nav-file\fP,
-\fB\-\-heading-file\fP), whose first or last value is used. The MRZ datagrams do not hold roll,
-pitch and heave, so pings not covered by the attitude data get values interpolated between, or
-taken from, the nearest samples. \fBmbpreprocess\fP prints a warning with the number of these
-pings in each file, or if there are no attitude data at all: the soundings logged by the sonar
-are not affected, but the depths and positions recalculated by \fBmbprocess\fP are unreliable.
-So are those of pings whose echoes were received while the attitude data were missing, which can
-be several seconds after the ping in deep water; they are not counted in the warning.
+\fB\-\-heading-file\fP), whose first or last value is used.
+.br
+The MRZ datagrams do not hold roll and pitch, but the sonar had them when it calculated the
+soundings stored there. So for pings that the attitude data do not cover (sent before the first
+sample, after the last one, or between two samples more than 0.5 seconds apart), and for beams
+of other pings that were sent or received at such times, \fBmbpreprocess\fP calculates roll and
+pitch from the stored soundings, with the sound speed profile and the installation text in the
+file. \fBmbprocess\fP then puts these soundings where the sonar had them. Those of an underwater
+vehicle move like all other soundings of the vehicle: the sonars of the vehicles seen so far start
+the rays at the top of the sound speed profile, but \fBmbprocess\fP at the depth of the vehicle.
+Other sensor offsets in a platform file, another sound speed or sound speed profile change the
+soundings of these pings and beams like all others. A time latency, a filter or a change of sign
+given by an option, or the choice of another sensor, does not. The roll stored for such a ping is
+that at its first echo, which in deep water arrives seconds after the ping. Heave is taken from
+the logged depth of the sonar.
+Attitude read from an external file (\fB\-\-attitude-file\fP) is used for all pings, those not
+covered by it get its first or last value.
+\fBmbpreprocess\fP prints a warning with the number of pings in each file that the attitude
+data do not cover, or if there are no attitude data at all. Without a sound speed profile or
+installation text in the file such pings get values interpolated between, or taken from, the
+nearest samples, and the depths and positions recalculated by \fBmbprocess\fP are unreliable.
+To change the sensor offsets or the sound speed later, preprocess the original kmall files again
+and not the "*.mb261" files made from them: a second run leaves the heading and position of such
+pings as they are, and their beams lose a sound speed given in the first run.
 .br
 For Teledyne Reson 7k data (format 89), each of \fB\-\-nav-async\fP, \fB\-\-sensordepth-async\fP,
 \fB\-\-heading-async\fP and \fB\-\-attitude-async\fP that is not specified is chosen from the

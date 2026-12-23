@@ -39,8 +39,8 @@ def datagrams(path):
 def read_swaths(path):
   """The values of each swath, by ping counter and receiver fan: those of the ping, and under
   'soundings' the depth, acrosstrack and alongtrack distance of each beam with a detection, under
-  'no detection' the distances of the others. For each beam also the transmit delay of its sector
-  and the alongtrack offset made from it."""
+  'no detection' the distances of the others. For each beam also the travel time, the transmit
+  delay of its sector and the alongtrack offset made from it."""
   swaths = {}
   for kind, d in datagrams(path):
     if kind not in ('#MRZ', '#XMT'):
@@ -55,8 +55,8 @@ def read_swaths(path):
         v[name] = struct.unpack_from('<' + form, d, k + offset)[0]
       v['lever arm'] = struct.unpack_from('<ff', d, k + 60)
       size, sounding_size = struct.unpack_from('<HH', d, k)
-      v['offsets'] = [struct.unpack_from('<f', d, k + size + i * sounding_size + 20)[0]
-                      for i in range(struct.unpack_from('<i', d, k + 56)[0])]
+      v['times'], v['offsets'] = zip(*[struct.unpack_from('<4xf12xf', d, k + size + i * sounding_size)
+                                       for i in range(struct.unpack_from('<i', d, k + 56)[0])])
       continue
     size, nsectors, sector_size = struct.unpack_from('<H', d, k)[0], *struct.unpack_from('<HH', d, k + 92)
     v['heading #MRZ'], v['sonar depth #MRZ'] = struct.unpack_from('<f', d, k + 96)[0], struct.unpack_from('<f', d, k + 104)[0]
@@ -113,17 +113,22 @@ class KmallDepthTest(unittest.TestCase):
   def testSpeed(self):
     """mbpreprocess stores the speed over ground in m/s and with it the way of the ship from the time of
     the ping to the pulse of each transmit sector: both were 3.6 times too large. (Roll and pitch move
-    the arrays by up to 0.03 m more.)"""
+    the arrays by up to 0.03 m more.) Only the beams of the second ping whose echoes came back within 2 s
+    have motion data: the others are made from the soundings of the sonar, in which this way is contained."""
     position_data = [d for kind, d in datagrams(os.path.join(self.tmp.name, 'line.kmall')) if kind == '#SPO']
     speed = statistics.median(struct.unpack_from('<f', d, 20 + struct.unpack_from('<H', d, 20)[0] + 28)[0] for d in position_data)
     self.assertAlmostEqual(speed, 4.15, delta=0.05)
     for key, v in self.swaths.items():
       with self.subTest(ping=key[0], swath=key[1]):
         self.assertAlmostEqual(v['speed'], speed, delta=0.1)
-        self.assertGreater(max(v['delays']), 0.06)
         self.assertEqual(len(v['offsets']), len(v['delays']))
-        for offset, delay in zip(v['offsets'], v['delays']):
-          self.assertAlmostEqual(offset, delay * speed, delta=0.05)
+        beams = list(zip(v['offsets'], v['delays'], v['times']))
+        self.assertGreater(max(delay for _, delay, time in beams if delay + time < 2.0), 0.06)
+        for offset, delay, time in beams:
+          if key[0] == 507 or delay + time > 2.2:
+            self.assertEqual(offset, 0.0)
+          elif delay + time < 2.0:
+            self.assertAlmostEqual(offset, delay * speed, delta=0.05)
     for listed in self.run_program('mblist', '-F261', '-I', 'line.mb261', '-OS').split():
       self.assertAlmostEqual(float(listed), 3.6 * speed, delta=0.4)  # km/h
 

@@ -748,7 +748,8 @@ static bool mbsys_kmbes_depth_sensor_active(void *store_ptr) {
     transducer depth logged in the MRZ. The MRZ has the height of the water level relative to
     the vessel reference point at the time of the swath, which is the static one of the
     installation (SWLZ) minus this heave. Return false if the heave is not known: without
-    installation text, or with a depth sensor (DPHI), whose depth changes the water level. */
+    installation text, with a damaged height of the water level, or with a depth sensor (DPHI), whose
+    depth changes the water level. */
 static bool mbsys_kmbes_sonar_heave(void *store_ptr, const struct mbsys_kmbes_mrz *mrz, double *heave) {
   if (mbsys_kmbes_depth_sensor_active(store_ptr))
     return false;
@@ -758,7 +759,7 @@ static bool mbsys_kmbes_sonar_heave(void *store_ptr, const struct mbsys_kmbes_mr
   if (!mbsys_kmbes_iip_segment(store_ptr, "EMXI:", &start, &end) || !mbsys_kmbes_iip_double(start, end, "SWLZ", &water_level))
     return false;
   *heave = water_level - mrz->pingInfo.z_waterLevelReRefPoint_m;
-  return true;
+  return isfinite(*heave);
 }
 
 /*--------------------------------------------------------------------*/
@@ -888,8 +889,8 @@ static bool mbsys_kmbes_interp_heading(int verbose, const struct mb_preprocess_s
     values interpolated from the attitude and heading arrays are those of the sensors, which are
     converted to the platform frame if a platform model is defined. Without attitude array, and
     where the samples of the heading array cannot be used (see above), take the sensor values at
-    the ping time. */
-static void mbsys_kmbes_beam_orientation(int verbose, const struct mb_preprocess_struct *pars,
+    the ping time. Return false if the samples of the attitude array cannot be used at time_d. */
+static bool mbsys_kmbes_beam_orientation(int verbose, const struct mb_preprocess_struct *pars,
                                          struct mb_platform_struct *platform, const mb_3D_orientation *ping_sensors,
                                          double heading_gap_max, double time_d, mb_3D_orientation *orientation) {
   double heading = ping_sensors->heading;
@@ -906,6 +907,7 @@ static void mbsys_kmbes_beam_orientation(int verbose, const struct mb_preprocess
   const bool heading_from_array = mbsys_kmbes_interp_heading(verbose, pars, time_d, heading_gap_max, &heading);
   mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, heading, roll, pitch, &orientation->heading,
                                    &orientation->roll, &orientation->pitch);
+  return mbsys_kmbes_samples_usable(pars->attitude_time_d, pars->n_attitude, jattitude, time_d, pars->attitude_gap_max);
 }
 
 /*--------------------------------------------------------------------*/
@@ -1185,6 +1187,356 @@ static void mbsys_kmbes_shift_beam(double soundspeed, double starboard, double d
 }
 
 /*--------------------------------------------------------------------*/
+/* Most files start with a ping that is older than their first motion sample, and samples can also
+    be missing later. But the sonar had the motion when it calculated the soundings that are stored
+    in the MRZ. The ray from the sonar to such a sounding, together with the angles to which the
+    TX and RX arrays were steered, gives the pitch of the vessel when the sector fired and its
+    roll when the echo arrived. The following functions get them for the beams that the attitude
+    array does not cover. This is what they need of a swath: all of it is as logged and as in the
+    installation text, because this is what the sonar used. */
+struct mbsys_kmbes_stored_swath {
+  struct mb_platform_struct *platform; /* made from the installation text */
+  mb_3D_orientation sensors;           /* sensor values at the ping time (degrees) */
+  mb_3D_orientation orientation;       /* of this platform at the ping time (degrees) */
+  mb_3D_orientation tx_align;          /* see mbsys_kmbes_array_align() */
+  mb_3D_orientation rx_align;
+  int tx_sign;
+  int rx_sign;
+  double lever_acrosstrack;            /* start of the rays relative to the vessel reference point (m) */
+  double lever_alongtrack;
+  double lever_down;
+  double start_depth;                  /* where the rays start in the sound speed profile (m) */
+  double soundspeed;                   /* at the sonar (m/s) */
+  void *profile;                       /* sound speed profile for mb_rt() */
+};
+
+/*--------------------------------------------------------------------*/
+/* Return true if this can be the sound speed of water (m/s). With other values, from damaged data,
+    mb_rt() may never end. */
+static bool mbsys_kmbes_soundspeed_possible(double soundspeed) { return soundspeed > 1000.0 && soundspeed < 2000.0; }
+
+/*--------------------------------------------------------------------*/
+/* Get the sound speed profile of the file for mb_rt(). Like in mbprocess it goes from the surface
+    to 12000 m, and points that are not deeper than the one before are left out. Return NULL if
+    there is none. */
+static void *mbsys_kmbes_stored_profile(int verbose, const struct mbsys_kmbes_svp *svp) {
+  double depth[MBSYS_KMBES_MAX_SVP_POINTS + 2];
+  double velocity[MBSYS_KMBES_MAX_SVP_POINTS + 2];
+  int n = 0;
+  for (int i = 0; i < svp->numSamples && i < MBSYS_KMBES_MAX_SVP_POINTS; i++) {
+    if (mbsys_kmbes_soundspeed_possible(svp->sensorData[i].soundVelocity_mPerSec)) {
+      if (n == 0) {
+        depth[0] = 0.0;
+        velocity[0] = svp->sensorData[i].soundVelocity_mPerSec;
+        n = 1;
+      }
+      if (svp->sensorData[i].depth_m > depth[n - 1] && svp->sensorData[i].depth_m <= 12000.0) {
+        depth[n] = svp->sensorData[i].depth_m;
+        velocity[n] = svp->sensorData[i].soundVelocity_mPerSec;
+        n++;
+      }
+    }
+  }
+  if (n < 2)
+    return NULL;
+  if (depth[n - 1] < 12000.0) {
+    depth[n] = 12000.0;
+    velocity[n] = velocity[n - 1];
+    n++;
+  }
+  void *profile = NULL;
+  int error = MB_ERROR_NO_ERROR;
+  return mb_rt_init(verbose, n, depth, velocity, &profile, &error) == MB_SUCCESS ? profile : NULL;
+}
+
+/*--------------------------------------------------------------------*/
+/* Find the ray from the sonar to a stored sounding: its angle from the vertical at the sonar (degrees)
+    and its two way travel time (s). Return false if there is none. */
+static bool mbsys_kmbes_stored_ray(const struct mbsys_kmbes_stored_swath *stored,
+                                   const struct mbsys_kmbes_mrz_sounding *sounding, double *angle, double *ttime) {
+  const double acrosstrack = sounding->y_reRefPoint_m - stored->lever_acrosstrack;
+  const double alongtrack = sounding->x_reRefPoint_m - stored->lever_alongtrack;
+  const double distance = sqrt(acrosstrack * acrosstrack + alongtrack * alongtrack);
+  const double down = sounding->z_reRefPoint_m - stored->lever_down;
+  const double range = sqrt(distance * distance + down * down);
+  if (!(down > 0.0 && range < 1.0e5))
+    return false;
+
+  /* start with a straight line, and correct its direction and length until the ray ends at the
+      sounding: refraction changes only little from one step to the next. As in mbprocess the
+      angle belongs to the sound speed at the sonar, not to that of the profile. */
+  const double direction = RTD * atan2(distance, down);
+  double takeoff = direction;
+  double time = range / stored->soundspeed;
+  for (int step = 0; step < 20; step++) {
+    double x;
+    double z;
+    double ray_time;
+    int ray_status;
+    int error = MB_ERROR_NO_ERROR;
+    if (mb_rt(0, stored->profile, stored->start_depth, takeoff, time, MBP_ANGLES_SNELL, stored->soundspeed, 0.0, 0, NULL,
+              NULL, NULL, NULL, &x, &z, &ray_time, &ray_status, &error) != MB_SUCCESS)
+      return false;
+    z -= stored->start_depth;
+    if (fabs(x - distance) + fabs(z - down) < 1.0e-7 * range) {
+      *angle = takeoff;
+      *ttime = 2.0 * time;
+      return true;
+    }
+    takeoff += direction - RTD * atan2(x, z);
+    time *= range / sqrt(x * x + z * z);
+  }
+  return false;
+}
+
+/*--------------------------------------------------------------------*/
+/* Get the start of the rays relative to the vessel reference point at the ping time. Its height is
+    logged, but with a depth sensor the logged depth of the transducer is not the one used for the
+    soundings, see mbsys_kmbes_sonar_depth(). */
+static void mbsys_kmbes_stored_lever(int verbose, void *store_ptr, struct mbsys_kmbes_stored_swath *stored) {
+  mbsys_kmbes_sonar_lever(verbose, stored->platform, stored->platform->source_bathymetry, stored->orientation.roll,
+                          stored->orientation.pitch, &stored->lever_acrosstrack, &stored->lever_alongtrack);
+  if (mbsys_kmbes_depth_sensor_active(store_ptr))
+    mbsys_kmbes_transmitter_height(store_ptr, false, stored->orientation.roll, stored->orientation.pitch,
+                                   &stored->lever_down);
+}
+
+/*--------------------------------------------------------------------*/
+/* Change one angle of an orientation (its roll or its pitch, degrees) such that a beam has the given
+    sine of its angle to the plane across the long axis of an array. The axis is given in the array
+    itself. There are two solutions: take the one closest to the given angle. */
+static void mbsys_kmbes_fit_angle(int verbose, mb_3D_vector axis, mb_3D_orientation align, mb_3D_vector beam,
+                                  double sine, mb_3D_orientation *orientation, double *angle) {
+  int error = MB_ERROR_NO_ERROR;
+  mb_beaudoin_unrotate(verbose, axis, align, &axis, &error);
+
+  /* the sine is constant + a cos(angle) + b sin(angle): get these from the angles 0, 90 and 180 */
+  const double given = *angle;
+  double sines[3];
+  for (int i = 0; i < 3; i++) {
+    mb_3D_vector turned;
+    *angle = 90.0 * i;
+    mb_beaudoin_unrotate(verbose, axis, *orientation, &turned, &error);
+    sines[i] = mbsys_kmbes_dot(turned, beam);
+  }
+  *angle = given;
+  const double constant = 0.5 * (sines[0] + sines[2]);
+  const double a = sines[0] - constant;
+  const double b = sines[1] - constant;
+  const double amplitude = sqrt(a * a + b * b);
+  if (amplitude > 0.0) {
+    const double middle = RTD * atan2(b, a);
+    const double half = RTD * acos(MAX(-1.0, MIN(1.0, (sine - constant) / amplitude)));
+    const double change = remainder(middle + half - given, 360.0);
+    const double other_change = remainder(middle - half - given, 360.0);
+    *angle += fabs(change) < fabs(other_change) ? change : other_change;
+  }
+}
+
+/*--------------------------------------------------------------------*/
+/* Get by how much (degrees) the pitch at transmission and the roll at reception of a stored sounding
+    differ from those of the given orientations of the platform of the installation text, and the
+    two way travel time (s) of the ray from the sonar to the sounding. This time replaces the
+    recorded one, because the way of the vessel between transmission and reception is already
+    part of the stored sounding. Return false if there is no such ray, or with damaged angles. */
+static bool mbsys_kmbes_stored_attitude(int verbose, const struct mbsys_kmbes_stored_swath *stored,
+                                        const struct mbsys_kmbes_mrz *mrz, const struct mbsys_kmbes_mrz_sounding *sounding,
+                                        mb_3D_orientation tx_orientation, mb_3D_orientation rx_orientation,
+                                        double *pitch_change, double *roll_change, double *ttime) {
+  double angle;
+  if (!mbsys_kmbes_stored_ray(stored, sounding, &angle, ttime))
+    return false;
+  const double azimuth = tx_orientation.heading
+                         + RTD * atan2(sounding->y_reRefPoint_m - stored->lever_acrosstrack,
+                                       sounding->x_reRefPoint_m - stored->lever_alongtrack);
+  mb_3D_vector beam;
+  beam.x = sin(DTR * angle) * cos(DTR * azimuth);
+  beam.y = sin(DTR * angle) * sin(DTR * azimuth);
+  beam.z = cos(DTR * angle);
+
+  /* the same angles and signs as for mb_beaudoin(), see mbsys_kmbes_preprocess() */
+  const mb_3D_vector tx_axis = {1.0, 0.0, 0.0};
+  const mb_3D_vector rx_axis = {0.0, 1.0, 0.0};
+  const double tx_steer = stored->tx_sign * mrz->sectorInfo[sounding->txSectorNumb].tiltAngleReTx_deg;
+  const double rx_steer = stored->rx_sign * (sounding->beamAngleReRx_deg - sounding->beamAngleCorrection_deg);
+  const double pitch = tx_orientation.pitch;
+  const double roll = rx_orientation.roll;
+  mbsys_kmbes_fit_angle(verbose, tx_axis, stored->tx_align, beam, sin(DTR * tx_steer), &tx_orientation,
+                        &tx_orientation.pitch);
+  mbsys_kmbes_fit_angle(verbose, rx_axis, stored->rx_align, beam, -sin(DTR * rx_steer), &rx_orientation,
+                        &rx_orientation.roll);
+  *pitch_change = tx_orientation.pitch - pitch;
+  *roll_change = rx_orientation.roll - roll;
+  return isfinite(*pitch_change) && isfinite(*roll_change);
+}
+
+/*--------------------------------------------------------------------*/
+/* Get by how much (degrees) the roll and pitch of the vessel at the ping time differ from those in the
+    given values of the swath, and correct these. The soundings have the pitch when their sectors
+    fired and the roll when their echoes arrived: take the first of each. In deep water this roll is
+    not that of the ping time, which is not known, but for the beams of the ping only their own roll
+    counts. The start of the rays depends on roll and pitch: repeat until they stay the same. */
+static void mbsys_kmbes_stored_ping(int verbose, void *store_ptr, const struct mbsys_kmbes_mrz *mrz,
+                                    struct mbsys_kmbes_stored_swath *stored, double *roll_change, double *pitch_change) {
+  const double roll_given = stored->orientation.roll;
+  const double pitch_given = stored->orientation.pitch;
+  for (int pass = 0; pass < 10; pass++) {
+    double first_pulse = HUGE_VAL;
+    double first_echo = HUGE_VAL;
+    double roll_step = 0.0;
+    double pitch_step = 0.0;
+    for (int i = 0; i < mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections; i++) {
+      const struct mbsys_kmbes_mrz_sounding *sounding = &mrz->sounding[i];
+      const double pulse = mrz->sectorInfo[sounding->txSectorNumb].sectorTransmitDelay_sec;
+      const double echo = pulse + sounding->twoWayTravelTime_sec;
+      double pitch;
+      double roll;
+      double ttime;
+      if ((pulse < first_pulse || echo < first_echo)
+          && mbsys_kmbes_stored_attitude(verbose, stored, mrz, sounding, stored->orientation, stored->orientation, &pitch,
+                                         &roll, &ttime)) {
+        if (pulse < first_pulse) {
+          first_pulse = pulse;
+          pitch_step = pitch;
+        }
+        if (echo < first_echo) {
+          first_echo = echo;
+          roll_step = roll;
+        }
+      }
+    }
+    stored->orientation.roll += roll_step;
+    stored->orientation.pitch += pitch_step;
+    mbsys_kmbes_stored_lever(verbose, store_ptr, stored);
+    if (fabs(roll_step) + fabs(pitch_step) < 0.001)
+      break;
+  }
+  *roll_change = stored->orientation.roll - roll_given;
+  *pitch_change = stored->orientation.pitch - pitch_given;
+}
+
+/*--------------------------------------------------------------------*/
+/* Get what is needed of a swath, given its ping info as logged and the sensor values at the ping
+    time. Return false if this is not possible: without installation text or sound speed profile.
+    In both cases mbsys_kmbes_stored_close() has to be called at the end. */
+static bool mbsys_kmbes_stored_open(int verbose, void *mbio_ptr, void *store_ptr, const struct mbsys_kmbes_mrz *mrz,
+                                    const struct mbsys_kmbes_mrz_ping_info *logged,
+                                    const struct mb_platform_struct *platform, bool heading_from_array,
+                                    const mb_3D_orientation *ping_sensors, struct mbsys_kmbes_stored_swath *stored) {
+  int kind = MB_DATA_DATA;
+  int error = MB_ERROR_NO_ERROR;
+  memset(stored, 0, sizeof(struct mbsys_kmbes_stored_swath));
+  stored->soundspeed = logged->soundSpeedAtTxDepth_mPerSec;
+  stored->profile = mbsys_kmbes_stored_profile(verbose, &((struct mbsys_kmbes_struct *)store_ptr)->svp);
+  mbsys_kmbes_extract_platform(verbose, mbio_ptr, store_ptr, &kind, (void **)&stored->platform, &error);
+  struct mb_platform_struct *installed = stored->platform;
+  if (stored->profile == NULL || !mbsys_kmbes_soundspeed_possible(stored->soundspeed) || installed == NULL
+      || installed->source_bathymetry < 0)
+    return false;
+  const struct mb_sensor_struct *sonar = &installed->sensors[installed->source_bathymetry];
+  stored->tx_align = mbsys_kmbes_array_align(sonar, 0, &stored->tx_sign);
+  stored->rx_align = mbsys_kmbes_array_align(sonar, sonar->num_offsets > 1 ? 1 : 0, &stored->rx_sign);
+
+  /* the attitude and heading arrays can be those of sensors that the sonar did not use */
+  if (platform != NULL) {
+    const int rollpitch = platform->source_rollpitch;
+    const int heading = platform->source_heading;
+    if (rollpitch >= 0 && rollpitch < installed->num_sensors
+        && installed->sensors[rollpitch].type == platform->sensors[rollpitch].type)
+      installed->source_rollpitch = rollpitch;
+    if (heading >= 0 && heading < installed->num_sensors
+        && installed->sensors[heading].type == platform->sensors[heading].type)
+      installed->source_heading = heading;
+  }
+
+  stored->sensors = *ping_sensors;
+  mbsys_kmbes_platform_orientation(verbose, installed, heading_from_array, ping_sensors->heading, ping_sensors->roll,
+                                   ping_sensors->pitch, &stored->orientation.heading, &stored->orientation.roll,
+                                   &stored->orientation.pitch);
+  stored->lever_down = logged->txTransducerDepth_m + logged->z_waterLevelReRefPoint_m;
+  mbsys_kmbes_stored_lever(verbose, store_ptr, stored);
+  stored->start_depth = MAX(0.0, stored->lever_down - logged->z_waterLevelReRefPoint_m);
+
+  /* The sonars of all underwater vehicles seen so far start their rays at the top of the sound speed
+      profile and not at the depth of the vehicle: take what fits the recorded travel times, each
+      with the roll and pitch that belong to it. */
+  if (mbsys_kmbes_depth_sensor_active(store_ptr)) {
+    struct mbsys_kmbes_stored_swath from_depth = *stored;
+    struct mbsys_kmbes_stored_swath from_top = *stored;
+    from_top.start_depth = 0.0;
+    double roll_change;
+    double pitch_change;
+    mbsys_kmbes_stored_ping(verbose, store_ptr, mrz, &from_depth, &roll_change, &pitch_change);
+    mbsys_kmbes_stored_ping(verbose, store_ptr, mrz, &from_top, &roll_change, &pitch_change);
+    double misfit = 0.0;
+    for (int i = 0; i < mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections; i += 10) {
+      const double recorded = mrz->sounding[i].twoWayTravelTime_sec;
+      double angle;
+      double ttime_depth;
+      double ttime_top;
+      if (isfinite(recorded) && mbsys_kmbes_stored_ray(&from_depth, &mrz->sounding[i], &angle, &ttime_depth)
+          && mbsys_kmbes_stored_ray(&from_top, &mrz->sounding[i], &angle, &ttime_top))
+        misfit += fabs(ttime_depth - recorded) - fabs(ttime_top - recorded);
+    }
+    if (misfit > 0.0)
+      stored->start_depth = 0.0;
+  }
+  return true;
+}
+
+static void mbsys_kmbes_stored_close(int verbose, struct mbsys_kmbes_stored_swath *stored) {
+  int error = MB_ERROR_NO_ERROR;
+  if (stored->profile != NULL)
+    mb_rt_deall(verbose, &stored->profile, &error);
+  if (stored->platform != NULL)
+    mb_platform_deall(verbose, (void **)&stored->platform, &error);
+}
+
+/*--------------------------------------------------------------------*/
+/* The logged heading and position of a ping are those of the vessel. The sonar calculated them from
+    the values of its sensors with the offsets in the installation text: if the platform model has
+    other offsets, change them like these offsets change the values of the heading and navigation
+    arrays. The orientation is that of the vessel at the ping time. Data written by mbpreprocess
+    already have these changes (done): get back the heading that the sonar used for the soundings. */
+static void mbsys_kmbes_stored_navigation(int verbose, const struct mb_preprocess_struct *pars,
+                                          struct mb_platform_struct *platform, struct mbsys_kmbes_stored_swath *stored,
+                                          bool heading_from_array, bool done, mb_3D_orientation *orientation,
+                                          double *longitude, double *latitude) {
+  if (platform == NULL)
+    return;
+  if (!heading_from_array) {
+    const mb_3D_orientation *sensors = &stored->sensors;
+    mb_3D_orientation given;
+    mb_3D_orientation installed;
+    mbsys_kmbes_platform_orientation(verbose, platform, true, sensors->heading, sensors->roll, sensors->pitch,
+                                     &given.heading, &given.roll, &given.pitch);
+    mbsys_kmbes_platform_orientation(verbose, stored->platform, true, sensors->heading, sensors->roll, sensors->pitch,
+                                     &installed.heading, &installed.roll, &installed.pitch);
+    const double change = remainder(given.heading - installed.heading, 360.0);
+    if (done)
+      stored->sensors.heading -= change;
+    else
+      orientation->heading += change;
+    if (orientation->heading < 0.0)
+      orientation->heading += 360.0;
+    else if (orientation->heading >= 360.0)
+      orientation->heading -= 360.0;
+  }
+  if (!done && platform->source_position == stored->platform->source_position) {
+    double given_lon = *longitude;
+    double given_lat = *latitude;
+    double installed_lon = *longitude;
+    double installed_lat = *latitude;
+    double depth = 0.0;
+    mbsys_kmbes_position_to_origin(verbose, pars, platform, orientation, &given_lon, &given_lat, &depth);
+    mbsys_kmbes_position_to_origin(verbose, pars, stored->platform, &stored->orientation, &installed_lon, &installed_lat,
+                                   &depth);
+    *longitude += given_lon - installed_lon;
+    *latitude += given_lat - installed_lat;
+  }
+}
+
+/*--------------------------------------------------------------------*/
 int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                              void *platform_ptr, void *preprocess_pars_ptr,
                              int *error) {
@@ -1304,6 +1656,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       nav_gap_max:                   %f\n", pars->nav_gap_max);
     fprintf(stderr, "dbg2       heading_gap_max:               %f\n", pars->heading_gap_max);
     fprintf(stderr, "dbg2       sensordepth_gap_max:           %f\n", pars->sensordepth_gap_max);
+    fprintf(stderr, "dbg2       attitude_gap_max:              %f\n", pars->attitude_gap_max);
     fprintf(stderr, "dbg2       move_soundings:                %d\n", pars->move_soundings);
     fprintf(stderr, "dbg2       heave_gap_max:                 %f\n", pars->heave_gap_max);
     fprintf(stderr, "dbg2       heave_missing:                 %d\n", pars->heave_missing);
@@ -1352,6 +1705,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     				pars->attitude_time_d[i], pars->attitude_roll[i], pars->attitude_pitch[i], pars->attitude_heave[i]);
     }
   }
+
+  pars->attitude_unknown = false;
 
   int status = MB_SUCCESS;
 
@@ -1437,6 +1792,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         }
       }
 
+      /* the values below change in the following */
+      const struct mbsys_kmbes_mrz_ping_info logged = mrz->pingInfo;
+
       // construct xmt basics
       xmt->header = mrz->header;
       memcpy(xmt->header.dgmType, "#XMT", 4);
@@ -1519,9 +1877,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       }
       else if (skm->infoPart.numSamplesArray == 0 && !pars_is_mbio_internal && verbose >= 1) {
         fprintf(stderr, "Warning: mbsys_kmbes_preprocess: no attitude data (external or embedded "
-                "in this ping) available for ping at time %.6f - roll/pitch/heave defaulted to 0.0.\n",
+                "in this ping) available for ping at time %.6f - roll/pitch/heave set to 0.0 unless the "
+                "stored soundings and transducer depth give them.\n",
                 time_d);
       }
+      const bool attitude_usable = mbsys_kmbes_samples_usable(pars->attitude_time_d, pars->n_attitude, jattitude, time_d,
+                                                              pars->attitude_gap_max);
 
       /* Heading, roll and pitch interpolated from sensor arrays are in the frame of
           the sensors that measured them. Keep those values for the per-sounding
@@ -1534,10 +1895,46 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       ping_sensors.heading = heading;
       mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, ping_sensors.heading, ping_sensors.roll,
                                        ping_sensors.pitch, &heading, &roll, &pitch);
-      if (heading_from_array) {
-        mrz->pingInfo.headingVessel_deg = heading;
-        xmt->xmtPingInfo.heading = heading;
+
+      /* Where the attitude array does not cover the ping, the values of the nearest samples can be
+          wrong by many degrees: get the differences from the soundings that the sonar stored. They
+          are differences from the same sensor values in the platform model of the installation text,
+          so that other offsets given by the user change this ping like all others. The heave that
+          the sonar used is part of the logged depth. */
+      struct mbsys_kmbes_stored_swath stored;
+      bool stored_opened = false;
+      bool stored_usable = false;
+      if (!attitude_usable) {
+        stored_usable = mbsys_kmbes_stored_open(verbose, mbio_ptr, store_ptr, mrz, &logged, platform, heading_from_array,
+                                                &ping_sensors, &stored);
+        stored_opened = true;
+        if (stored_usable) {
+          double roll_change;
+          double pitch_change;
+          mb_3D_orientation orientation;
+          mbsys_kmbes_stored_ping(verbose, store_ptr, mrz, &stored, &roll_change, &pitch_change);
+          roll += roll_change;
+          pitch += pitch_change;
+          orientation.roll = roll;
+          orientation.pitch = pitch;
+          orientation.heading = heading;
+          mbsys_kmbes_stored_navigation(verbose, pars, platform, &stored, heading_from_array,
+                                        store->xmb.mbsystem_extensions != 0, &orientation, &mrz->pingInfo.longitude_deg,
+                                        &mrz->pingInfo.latitude_deg);
+          xmt->xmtPingInfo.longitude = mrz->pingInfo.longitude_deg;
+          xmt->xmtPingInfo.latitude = mrz->pingInfo.latitude_deg;
+          heading = orientation.heading;
+          if (!heading_from_array)
+            ping_sensors.heading = heading;
+        }
+        else
+          pars->attitude_unknown = true;
+        double sonar_heave;
+        if (pars->heave_gap_max >= 0.0 && mbsys_kmbes_sonar_heave(store_ptr, mrz, &sonar_heave))
+          heave = sonar_heave;
       }
+      mrz->pingInfo.headingVessel_deg = heading;
+      xmt->xmtPingInfo.heading = heading;
       xmt->xmtPingInfo.roll = roll;
       xmt->xmtPingInfo.pitch = pitch;
       xmt->xmtPingInfo.heave = kluge_auvsentrysensordepth ? 0.0 : heave;
@@ -1560,8 +1957,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             the ping time, unless the logged position is marked as unavailable. */
         if (!pars_is_mbio_internal
             && (mbsys_kmbes_samples_usable(pars->nav_time_d, pars->n_nav, jnav, time_d, pars->nav_gap_max)
-                || mrz->pingInfo.latitude_deg == MBSYS_KMBES_UNAVAILABLE_LATITUDE
-                || mrz->pingInfo.longitude_deg == MBSYS_KMBES_UNAVAILABLE_LONGITUDE)) {
+                || logged.latitude_deg == MBSYS_KMBES_UNAVAILABLE_LATITUDE
+                || logged.longitude_deg == MBSYS_KMBES_UNAVAILABLE_LONGITUDE)) {
           double origin_lon = navlon;
           double origin_lat = navlat;
           double origin_depth = 0.0;
@@ -1648,7 +2045,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             and not the one that the sonar used for the soundings */
         if (pars->move_soundings && !pars->no_change_survey) {
           double sonar_depth;
-          if (!mbsys_kmbes_sonar_depth(verbose, mbio_ptr, store_ptr, mrz, time_d - time_change, roll, pitch, &sonar_depth))
+          if (!attitude_usable && stored_usable)
+            sonar_depth = stored.lever_down - mrz->pingInfo.z_waterLevelReRefPoint_m;
+          else if (!mbsys_kmbes_sonar_depth(verbose, mbio_ptr, store_ptr, mrz, time_d - time_change, roll, pitch, &sonar_depth))
             sonar_depth = mrz->pingInfo.txTransducerDepth_m;
           mrz->pingInfo.z_waterLevelReRefPoint_m -= sensordepth - sonar_depth;
         }
@@ -1807,10 +2206,38 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         const double s_heading_gap_max = heading_from_array ? 0.0 : pars->heading_gap_max;
         mb_3D_orientation tx_orientation;
         mb_3D_orientation rx_orientation;
-        mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max, transmit_time_d,
-                                     &tx_orientation);
-        mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max, receive_time_d,
-                                     &rx_orientation);
+        const bool tx_usable = mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max,
+                                                            transmit_time_d, &tx_orientation);
+        const bool rx_usable = mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max,
+                                                            receive_time_d, &rx_orientation);
+
+        /* Where the attitude array does not cover the ping or the beam, get the differences of the
+            pitch at transmission and of the roll at reception from its stored sounding, like above
+            for the ping. A sound speed given by the user also changes these beams like all others. */
+        bool from_stored = false;
+        if (!attitude_usable || !tx_usable || !rx_usable) {
+          if (!stored_opened) {
+            stored_usable = mbsys_kmbes_stored_open(verbose, mbio_ptr, store_ptr, mrz, &logged, platform,
+                                                    heading_from_array, &ping_sensors, &stored);
+            stored_opened = true;
+          }
+          if (stored_usable) {
+            mb_3D_orientation stored_tx;
+            mb_3D_orientation stored_rx;
+            double pitch_change;
+            double roll_change;
+            mbsys_kmbes_beam_orientation(verbose, pars, stored.platform, &stored.sensors, s_heading_gap_max, transmit_time_d,
+                                         &stored_tx);
+            mbsys_kmbes_beam_orientation(verbose, pars, stored.platform, &stored.sensors, s_heading_gap_max, receive_time_d,
+                                         &stored_rx);
+            from_stored = mbsys_kmbes_stored_attitude(verbose, &stored, mrz, &mrz->sounding[i], stored_tx, stored_rx,
+                                                      &pitch_change, &roll_change, &ttime);
+            if (from_stored) {
+              tx_orientation.pitch += pitch_change;
+              rx_orientation.roll += roll_change;
+            }
+          }
+        }
 
         /* change the sound speed recorded for the current ping and
          * then use it to alter the beam angles and recalculate the Bathymetry */
@@ -1872,8 +2299,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         beam.x = sin(DTR * theta) * cos(DTR * (beamAzimuth + reference_heading));
         beam.y = sin(DTR * theta) * sin(DTR * (beamAzimuth + reference_heading));
         beam.z = cos(DTR * theta);
-        const mb_3D_vector offset = mbsys_kmbes_bistatic_offset(tx_position, rx_position, tx_axis, rx_axis, beam,
-                                                                0.5 * soundspeed * ttime);
+        mb_3D_vector offset = {0.0, 0.0, 0.0};
+        if (!from_stored)
+          offset = mbsys_kmbes_bistatic_offset(tx_position, rx_position, tx_axis, rx_axis, beam, 0.5 * soundspeed * ttime);
         const double alongtrack_offset = offset.x * headingy + offset.y * headingx;
         const double acrosstrack_offset = offset.y * headingy - offset.x * headingx;
 
@@ -1898,6 +2326,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
           mrz->pingInfo.z_waterLevelReRefPoint_m = -sensordepth;
         }
       }
+      if (stored_opened)
+        mbsys_kmbes_stored_close(verbose, &stored);
     }
 
     // generate pseudosidescan

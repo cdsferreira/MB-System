@@ -894,6 +894,16 @@ struct mb_preprocess_struct {
   double heading_gap_max;
   double sensordepth_gap_max;
 
+  /* Longest time between two attitude samples (s) over which the roll and pitch of a beam are
+     interpolated. If the samples are farther apart, or before the first or after the last one,
+     they are calculated from the sounding that the sonar stored. 0 = no limit, a beam always gets
+     the interpolated values or those of the first or last sample. So far only
+     mbsys_kmbes_preprocess() uses this. It sets attitude_unknown if the ping needs these soundings
+     but the file does not have what the calculation needs: the ping then gets the values of the
+     nearest samples. */
+  double attitude_gap_max;
+  bool attitude_unknown;
+
   /* The user has given, chosen or changed the sensordepth or something else that the depth of the
      sonar follows from: if this depth differs from the one that the sonar used for the soundings,
      the soundings move with the sonar. So far only mbsys_kmbes_preprocess() uses this. */
