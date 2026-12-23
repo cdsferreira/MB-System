@@ -67,6 +67,8 @@ Version 5.0
 .br
 \fB--attitude-sensor\fP=\fISENSORID\fP
 .br
+\fB--attitude-zero-heave\fP
+.br
 \fB--soundspeed-file\fP=\fIFILE\fP
 .br
 \fB--soundspeed-file-format\fP=\fIFORMATID\fP
@@ -226,6 +228,15 @@ other's values, and the files should be preprocessed separately. The options
 \fB--kluge-mbaripressure-time-jumps\fP treat the data of a datalist
 as one series, including the gaps between the files, and should only be used with single
 files, or with files that follow each other without a gap and are listed in time order.
+.br
+The files of a survey line of Kongsberg kmall data should be preprocessed together in a
+datalist. The first ping of a kmall file is usually older than the first motion sample in the
+file, by up to 18 seconds in deep water, because that sample was logged after the sonar had
+transmitted. If the file is preprocessed alone, this ping gets the roll, pitch and heave of
+the first sample. The soundings of the sonar are still right, but those that \fBmbprocess\fP
+recalculates for this ping can be wrong by tens of meters, in the outer beams by more than
+100 meters. In a datalist, the samples at the end of the file before are used. The first ping
+of the first file of the datalist should be checked, and flagged if necessary.
 .TP
 .B --format=\fIFORMATID\fP
 Sets the \fBMBIO\fP integer format identifier
@@ -730,7 +741,9 @@ datagram whether MB_DATA_NAV1 or MB_DATA_NAV2 is the active attitude/heading
 sensor system (see \fB\-\-nav-async\fP above) and uses it as the heading source,
 falling back to MB_DATA_NAV1 if the installation record does not unambiguously
 mark one sensor system as active. Specifying \fB\-\-heading-async\fP explicitly
-always overrides this automatic selection.
+always overrides this automatic selection. For kmall data choose only MB_DATA_NAV1 or
+MB_DATA_NAV2: the heading of the survey data already includes the angular offset of the
+sensor, which would be added again.
 .TP
 .B --heading-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor
@@ -893,7 +906,8 @@ datagram whether MB_DATA_NAV1 or MB_DATA_NAV2 is the active attitude/heading
 sensor system (see \fB\-\-nav-async\fP above) and uses it as the attitude source,
 falling back to MB_DATA_NAV1 if the installation record does not unambiguously
 mark one sensor system as active. Specifying \fB\-\-attitude-async\fP explicitly
-always overrides this automatic selection.
+always overrides this automatic selection. For kmall data choose only MB_DATA_NAV1 or
+MB_DATA_NAV2: the survey data have no roll and pitch of their own.
 .TP
 .B --attitude-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor
@@ -944,8 +958,8 @@ value are:
 Specifies the type of data records from which sound speed values
 are derived. \fBmbpreprocess\fP does not read sound speed values from the data
 records of any format: with this option it gives a warning, keeps the sound speed
-in the survey data, and recalculates the bathymetry with it. Use
-\fB--soundspeed-file\fP to change the sound speed.
+in the survey data, and recalculates the bathymetry with it (not for kmall data, see
+\fB--recalculate-bathymetry\fP). Use \fB--soundspeed-file\fP to change the sound speed.
 .TP
 .B --soundspeed-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor
