@@ -3531,11 +3531,13 @@ int mbsys_kmbes_pulses(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
       for (int i = 0;
             i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections);
             i++) {
-        if (mrz->sectorInfo[mrz->sounding[i].txSectorNumb].signalWaveForm == 0) {
+        /* signalWaveForm: 0 = CW, 1 = FM upsweep, 2 = FM downsweep */
+        const int signalWaveForm = mrz->sectorInfo[mrz->sounding[i].txSectorNumb].signalWaveForm;
+        if (signalWaveForm == 0) {
           pulses[numSoundings] = MB_PULSE_CW;
-        } else if (mrz->sounding[i].detectionMethod == 1) {
+        } else if (signalWaveForm == 1) {
           pulses[numSoundings] = MB_PULSE_UPCHIRP;
-        } else if (mrz->sounding[i].detectionMethod == 1) {
+        } else if (signalWaveForm == 2) {
           pulses[numSoundings] = MB_PULSE_DOWNCHIRP;
         } else {
           pulses[numSoundings] = MB_PULSE_UNKNOWN;

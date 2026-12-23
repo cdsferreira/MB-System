@@ -2,7 +2,7 @@
 message("In test/mbio")
 
 set(tests mb_angle_test mb_defaults_test mb_error_test mb_format_test mb_history_test
-          mb_jstar_test mb_mem_test mb_process_bs_level_test mb_process_bs_pattern_test mb_process_incidence_test
+          mb_jstar_test mb_kmall_test mb_mem_test mb_process_bs_level_test mb_process_bs_pattern_test mb_process_incidence_test
           mb_process_point_in_quad_test mb_process_paths_test mb_proj_test mb_read_init_test mb_rt_test
           mb_segy_test mb_swathparts_test mb_time_test mbr_kemkmall_index_test)
 
@@ -15,3 +15,5 @@ foreach(test ${tests})
   target_link_libraries(${test} PRIVATE mbio GTest::gmock_main)
   add_test(NAME ${test} COMMAND ${test})
 endforeach()
+
+target_compile_definitions(mb_kmall_test PRIVATE MB_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../utilities/testdata")
