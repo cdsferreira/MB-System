@@ -417,7 +417,8 @@ swath sonar swath; the "rails" refer to groups of outer beams which
 have crosstrack distances (and depths) much less than they should
 have.  These are identified when one or more outer beams lies
 more than \fIbackup\fP meters inboard of a more inner beam; all beams
-meeting this criteria are flagged.
+meeting this criteria are flagged. If a ping holds two swaths (e.g.
+Kongsberg KMALL data, format 261), each swath is searched on its own.
 .TP
 .B \-\-max\-heading\-rate=maxheadingrate \-Rmaxheadingrate
 The value \fImaxheadingrate\fP is the maximum acceptable rate of change in
@@ -462,7 +463,9 @@ another using \fBmbprocess\fP.
 This flag causes \fBmbclean\fP to search for port or starboard
 halves of pings which contain fewer than \fInmin\fP good bathymetry
 values. All bathymetry values in the affected half-pings are
-flagged.
+flagged. If a ping holds two swaths (e.g. Kongsberg KMALL data,
+format 261), the port and starboard halves of each swath are
+searched.
 .TP
 .B \-\-verbose \-V
 Normally, \fBmbclean\fP works "silently" without outputting
@@ -478,7 +481,9 @@ with navigation outside the specified acceptable bounds.
 .B \-\-zap\-beams=beamsleft/beamsright \-Xbeamsleft/beamsright
 If this option is used, the outermost \fIzap_beams\fP at both ends
 of the swath are flagged as bad; this is useful if the outer beams
-are known to be unreliable. Default: \fIzap_beams\fP = 0.
+are known to be unreliable. If a ping holds two swaths (e.g.
+Kongsberg KMALL data, format 261), the outermost beams of each swath
+are flagged. Default: \fIzap_beams\fP = 0.
 .TP
 .B \-\-flag\-distance\-angle=distanceleft/distanceright[/mode] \-Ydistanceleft/distanceright[/mode]
 This option causes \fBmbclean\fP to flag and/or unflag beams according to

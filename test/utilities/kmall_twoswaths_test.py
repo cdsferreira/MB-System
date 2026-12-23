@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+
+# See README file for copying and redistribution conditions.
+
+"""Tests of the programs with KMALL (format 261) pings that hold two swaths.
+
+Sonars such as the EM304 can record two swaths with each ping. MB-System reads both as one
+ping: the beam numbers run from port to starboard through the first swath, and then through
+the second one. The test file has two such pings of an EM304 (NOAA Ship Okeanos Explorer,
+survey EX2101) with 800 beams in each swath.
+"""
+
+import lzma
+import os
+import re
+import struct
+import subprocess
+import tempfile
+import unittest
+
+BEAMS = 800
+
+
+def run(*args, cwd, check=True):
+  """Runs a program of the build and returns what it prints. The programs that it starts are also those of the build."""
+  programs = os.path.abspath('../../src/utilities')
+  env = dict(os.environ, PATH=programs + os.pathsep + os.environ.get('PATH', ''))
+  process = subprocess.run([os.path.join(programs, args[0])] + list(args[1:]), cwd=cwd, env=env,
+                           capture_output=True, text=True, errors='replace')
+  if check and process.returncode:
+    raise AssertionError('%s failed (%d): %s' % (' '.join(args), process.returncode, process.stderr[-1000:]))
+  return process.stdout
+
+
+def other_order(data):
+  """A KMALL file in which the soundings of each swath run from starboard to port, as those of a sonar that is mounted
+  the other way round. Their seabed image samples follow in the same order."""
+  copy = bytearray(data)
+  start = 0
+  while start < len(data):
+    size, kind = struct.unpack_from('<I4s', data, start)
+    if kind == b'#MRZ':
+      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+      info_size, = struct.unpack_from('<H', data, info)
+      sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
+      receiver = info + info_size + sectors * sector_size
+      receiver_size, main, _, length = struct.unpack_from('<4H', data, receiver)
+      extra, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
+      first = receiver + receiver_size + classes * class_size
+      end = first + (main + extra) * length
+      soundings = []
+      for i in range(main + extra):
+        sounding = bytes(data[first + i * length:first + (i + 1) * length])
+        samples = 2 * struct.unpack_from('<H', sounding, 118)[0]
+        soundings.append((sounding, bytes(data[end:end + samples])))
+        end += samples
+      soundings[:main] = reversed(soundings[:main])
+      # each sounding begins with its number
+      copy[first:end] = b''.join([struct.pack('<H', i) + sounding[2:] for i, (sounding, _) in enumerate(soundings)] +
+                                 [samples for _, samples in soundings])
+    start += size
+  return bytes(copy)
+
+
+class KmallTwoSwathsTest(unittest.TestCase):
+
+  @classmethod
+  def setUpClass(cls):
+    tmp = tempfile.TemporaryDirectory()
+    cls.addClassCleanup(tmp.cleanup)
+    cls.dir = tmp.name
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261')
+    with lzma.open(os.path.join(testdata, 'EX2101_0351_cut.kmall.xz')) as f, \
+         open(os.path.join(cls.dir, 'raw.kmall'), 'wb') as g:
+      g.write(f.read())
+    run('mbpreprocess', '--input=raw.kmall', '--format=261', cwd=cls.dir)
+    # soundings by swath (time of the ping, number of the swath), each with beam number, distance across and depth
+    cls.swaths = {}
+    for time, beam, distance, depth in cls.beams('raw.mb261', 'M#Dz'):
+      cls.swaths.setdefault((round(time, 3), int(beam) // BEAMS), []).append((int(beam), distance, depth))
+
+  @classmethod
+  def beams(cls, name, fields):
+    """Rows of mblist for the beams of a file."""
+    text = run('mblist', '-F261', '-I' + name, '-MA', '-O' + fields, cwd=cls.dir)
+    return [[float(v) for v in line.split()] for line in text.splitlines()]
+
+  def edits(self, *args, name='raw.mb261'):
+    """The beams that a program flags in a preprocessed file: time of the ping and beam number."""
+    esf = os.path.join(self.dir, name + '.esf')
+    if os.path.exists(esf):
+      os.remove(esf)
+    run(args[0], '-F261', '-I' + name, *args[1:], cwd=self.dir)
+    text = run('mbdumpesf', '-I' + name + '.esf', cwd=self.dir)
+    return {(round(float(time), 3), int(beam)) for time, beam in re.findall(r' time: (\S+) .*? beam:(\d+) ', text)}
+
+  def testSwaths(self):
+    self.assertEqual(sorted(len(beams) for beams in self.swaths.values()), [779, 779, 795, 799])
+    for beams in self.swaths.values():
+      self.assertLess(beams[0][1], -2000.0)
+      self.assertGreater(beams[-1][1], 2000.0)
+
+  def testMbcleanRails(self):
+    """mbclean -Q flags the soundings that lie nearer to the middle of their own swath than one before them."""
+    expected = set()
+    for (time, _), beams in self.swaths.items():
+      for side in ([b for b in beams if b[1] >= 0.0], [b for b in reversed(beams) if b[1] < 0.0]):
+        farthest = 0.0
+        for beam, distance, _ in side:
+          if abs(distance) <= farthest - 2.0:
+            expected.add((time, beam))
+          farthest = max(farthest, abs(distance))
+    self.assertGreater(len(expected), 0)
+    self.assertEqual(self.edits('mbclean', '-Q2'), expected)
+
+  def make_other_order(self):
+    """Makes the file other.mb261, in which the beams of each swath run from starboard to port."""
+    with open(os.path.join(self.dir, 'raw.kmall'), 'rb') as f, open(os.path.join(self.dir, 'other.kmall'), 'wb') as g:
+      g.write(other_order(f.read()))
+    run('mbpreprocess', '--input=other.kmall', '--format=261', cwd=self.dir)
+
+  def testMbcleanOtherOrder(self):
+    """The same soundings are flagged if the beams run from starboard to port."""
+    self.make_other_order()
+    for option in ('-Q2', '-X25', '-U400'):
+      edits = {(time, beam // BEAMS * BEAMS + BEAMS - 1 - beam % BEAMS) for time, beam in self.edits('mbclean', option)}
+      self.assertGreater(len(edits), 0)
+      self.assertEqual(self.edits('mbclean', option, name='other.mb261'), edits, msg=option)
+
+  def testMbcleanOuterBeams(self):
+    """mbclean -X flags the outer beams of both swaths."""
+    expected = {(time, beam) for (time, _), beams in self.swaths.items() for beam, _, _ in beams
+                if beam % BEAMS < 25 or beam % BEAMS >= BEAMS - 25}
+    self.assertEqual(self.edits('mbclean', '-X25'), expected)
+
+  def testMbcleanMinimumOfGoodBeams(self):
+    """mbclean -U counts the good soundings on each side of each swath."""
+    sides = {}
+    for (time, swath), beams in self.swaths.items():
+      for beam, distance, _ in beams:
+        sides.setdefault((time, swath, distance >= 0.0), []).append((time, beam))
+    counts = sorted(len(beams) for beams in sides.values())
+    self.assertLess(counts[0], counts[-1])
+    expected = {beam for beams in sides.values() if len(beams) < counts[-1] for beam in beams}
+    self.assertEqual(self.edits('mbclean', '-U%d' % counts[-1]), expected)
+
+
+if __name__ == '__main__':
+  unittest.main()

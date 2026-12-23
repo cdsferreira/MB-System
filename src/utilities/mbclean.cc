@@ -1823,8 +1823,13 @@ int main(int argc, char **argv) {
   double dev;
   double ping_deviation;
 
+  /* first beam and first beam of the starboard side of each swath */
+  int nswath;
+  int swath_first[MB_SWATHPARTS_MAX + 1];
+  int swath_middle[MB_SWATHPARTS_MAX];
+  int swath_direction = 1;
+
   /* rail processing variables */
-  int center;
   double lowdist;
   double highdist;
 
@@ -2152,12 +2157,18 @@ int main(int argc, char **argv) {
           //   irec = 0;
           const int irec = nrec >= 2 ? 1 : 0;
 
-          /* get center beam */
-          center = ping[irec].beams_bath / 2;
+          /* a ping of some formats (e.g. KMALL) holds more than one swath,
+              each with its beams from port to starboard or from starboard to port */
+          if (zap_beams || zap_rails || check_num_good_min)
+            mb_swathparts(verbose, ping[irec].beams_bath, ping[irec].bathacrosstrack, MB_SWATHPARTS_MAX,
+                          &nswath, swath_first, swath_middle, &error);
+          if (zap_rails)
+            mb_swathparts_direction(verbose, ping[irec].beams_bath, ping[irec].bathacrosstrack, &swath_direction, &error);
 
-          /* zap outer beams by number if requested */
-          if (zap_beams) {
-            for (int i = 0; i < std::min(zap_beams_left, center); i++) {
+          /* zap outer beams of each swath by number if requested */
+          for (int iswath = 0; zap_beams && iswath < nswath; iswath++) {
+            const int half = (swath_first[iswath + 1] - swath_first[iswath]) / 2;
+            for (int i = swath_first[iswath]; i < swath_first[iswath] + std::min(zap_beams_left, half); i++) {
               if (mb_beam_ok(ping[irec].beamflag[i])) {
                 if (verbose >= 1)
                   fprintf(stderr, "x: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f\n", ping[irec].time_i[0],
@@ -2171,8 +2182,8 @@ int main(int argc, char **argv) {
                             i + ping[irec].multiplicity * MB_ESF_MULTIPLICITY_FACTOR, MBP_EDIT_FILTER, &error);
               }
             }
-            for (int i = 0; i < std::min(zap_beams_right, center); i++) {
-              int j = ping[irec].beams_bath - i - 1;
+            for (int i = 0; i < std::min(zap_beams_right, half); i++) {
+              int j = swath_first[iswath + 1] - i - 1;
               if (mb_beam_ok(ping[irec].beamflag[j])) {
                 if (verbose >= 1)
                   fprintf(stderr, "x: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f\n", ping[irec].time_i[0],
@@ -2413,14 +2424,17 @@ int main(int argc, char **argv) {
             }
           }
 
-          /* zap rails if requested */
-          if (zap_rails) {
+          /* zap rails of each swath if requested */
+          for (int iswath = 0; zap_rails && iswath < nswath; iswath++) {
             /* flag all beams with acrosstrack distance less than the maximum out to that beam */
             lowdist = 0.0;
             highdist = 0.0;
 
-            for (int j = center; j < ping[irec].beams_bath; j++) {
-              if (mb_beam_ok(ping[irec].beamflag[j]) && ping[irec].bathacrosstrack[j] <= highdist - backup_dist) {
+            for (int j = swath_middle[iswath]; j < swath_first[iswath + 1]; j++) {
+              if (!mb_beam_ok(ping[irec].beamflag[j]))
+                continue;
+              const double distance = swath_direction * ping[irec].bathacrosstrack[j];
+              if (distance <= highdist - backup_dist) {
                 if (verbose >= 1)
                   fprintf(stderr, "q: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f\n", ping[irec].time_i[0],
                           ping[irec].time_i[1], ping[irec].time_i[2], ping[irec].time_i[3],
@@ -2433,10 +2447,14 @@ int main(int argc, char **argv) {
                             j + ping[irec].multiplicity * MB_ESF_MULTIPLICITY_FACTOR, MBP_EDIT_FILTER, &error);
               }
               else
-                highdist = ping[irec].bathacrosstrack[j];
+                highdist = std::max(highdist, distance);
+            }
 
-              int k = center - (j - center) - 1;
-              if (mb_beam_ok(ping[irec].beamflag[k]) && ping[irec].bathacrosstrack[k] >= lowdist + backup_dist) {
+            for (int k = swath_middle[iswath] - 1; k >= swath_first[iswath]; k--) {
+              if (!mb_beam_ok(ping[irec].beamflag[k]))
+                continue;
+              const double distance = swath_direction * ping[irec].bathacrosstrack[k];
+              if (distance >= lowdist + backup_dist) {
                 if (verbose >= 1)
                   fprintf(stderr, "q: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f\n", ping[irec].time_i[0],
                           ping[irec].time_i[1], ping[irec].time_i[2], ping[irec].time_i[3],
@@ -2449,7 +2467,7 @@ int main(int argc, char **argv) {
                             k + ping[irec].multiplicity * MB_ESF_MULTIPLICITY_FACTOR, MBP_EDIT_FILTER, &error);
               }
               else
-                lowdist = ping[irec].bathacrosstrack[k];
+                lowdist = std::min(lowdist, distance);
             }
           } // if zap_rails
 
@@ -2714,16 +2732,16 @@ int main(int argc, char **argv) {
           }
 
           /* check for minimum number of good depths
-              on each side of swath */
-          if (check_num_good_min && num_good_min > 0) {
+              on each side of each swath */
+          for (int iswath = 0; check_num_good_min && num_good_min > 0 && iswath < nswath; iswath++) {
             /* do port */
             num_good = 0;
-            for (int i = 0; i < center; i++) {
+            for (int i = swath_first[iswath]; i < swath_middle[iswath]; i++) {
               if (mb_beam_ok(ping[irec].beamflag[i]))
                 num_good++;
             }
             if (num_good < num_good_min) {
-              for (int i = 0; i < center; i++) {
+              for (int i = swath_first[iswath]; i < swath_middle[iswath]; i++) {
                 if (mb_beam_ok(ping[irec].beamflag[i])) {
                   if (verbose >= 1)
                     fprintf(stderr, "n: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f %3d %3d\n",
@@ -2742,12 +2760,12 @@ int main(int argc, char **argv) {
 
             /* do starboard */
             num_good = 0;
-            for (int i = center + 1; i < ping[irec].beams_bath; i++) {
+            for (int i = swath_middle[iswath]; i < swath_first[iswath + 1]; i++) {
               if (mb_beam_ok(ping[irec].beamflag[i]))
                 num_good++;
             }
             if (num_good < num_good_min) {
-              for (int i = center + 1; i < ping[irec].beams_bath; i++) {
+              for (int i = swath_middle[iswath]; i < swath_first[iswath + 1]; i++) {
                 if (mb_beam_ok(ping[irec].beamflag[i])) {
                   if (verbose >= 1)
                     fprintf(stderr, "n: %4d %2d %2d %2.2d:%2.2d:%2.2d.%6.6d  %4d %8.2f %3d %3d\n",
