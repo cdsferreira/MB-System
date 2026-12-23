@@ -128,6 +128,22 @@ class KmallProgramsTest(unittest.TestCase):
       for a, b in zip(xyz, expected):
         self.assertAlmostEqual(a, b, delta=0.15)
 
+  def testMblistAveragesPings(self):
+    """mblist -P2 gives one ping with the averages of the two pings."""
+    first, second = self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXY')
+    average, = self.rows('mblist', '-F261', '-Iraw.mb261', '-P2', '-OMXY')
+    for i, delta in enumerate((1.0e-5, 1.0e-8, 1.0e-8)):
+      self.assertAlmostEqual(average[i], 0.5 * (first[i] + second[i]), delta=delta)
+    pings = {}
+    for time, beam, depth, distance in self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#zD'):
+      pings.setdefault(int(beam), []).append((depth, distance))
+    rows = self.rows('mblist', '-F261', '-Iraw.mb261', '-P2', '-MA', '-O#zD')
+    self.assertEqual({int(row[0]) for row in rows}, set(pings))
+    for beam, depth, distance in rows:
+      values = pings[int(beam)]
+      self.assertAlmostEqual(depth, sum(v[0] for v in values) / len(values), delta=0.0002)
+      self.assertAlmostEqual(distance, sum(v[1] for v in values) / len(values), delta=0.0002)
+
 
 if __name__ == '__main__':
   unittest.main()

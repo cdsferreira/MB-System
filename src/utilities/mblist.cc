@@ -1500,7 +1500,7 @@ int main(int argc, char **argv) {
   bool use_slope = false;
   bool use_attitude = false;
   bool use_gains = false;
-  bool use_detects = true;
+  bool use_detects = false;
   bool use_pingnumber = false;
   bool use_linenumber = false;
   bool use_time = false;
@@ -3647,7 +3647,7 @@ int main(int argc, char **argv) {
       error = MB_ERROR_NO_ERROR;
 
       /* read a ping of data */
-      if (pings == 1 || use_attitude || use_detects || use_pingnumber || use_linenumber  || use_raw || use_ttimes
+      if (pings == 1 || use_attitude || use_detects || use_pingnumber || use_linenumber || use_raw || use_gains || use_ttimes
           || dump_mode == DUMP_MODE_RADIOMETRY) {
 
         /* read next data record */
