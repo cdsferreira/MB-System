@@ -674,6 +674,43 @@ class KmallInputsTest(unittest.TestCase):
     swath, = swaths(self.preprocess(self.em712, '--platform-file=copy_sonar.plf')[0])
     self.assertAlmostEqual(swath.time, time - 1.0, delta=1e-5)
 
+  def testEmptyLatencyTable(self):
+    """mbmakeplatform stops with a message if the file for a table of time latencies has no values."""
+    self.write('file.kmall', self.em712)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
+    self.write('latency.txt', '# time (s), latency (s)\n')
+    for option in (['--modify-sensor=0', '--modify-time-latency-model=latency.txt'],
+                   ['--add-sensor-position', '--sensor-time-latency-model=latency.txt', '--end-sensor']):
+      with self.subTest(option=option):
+        result = subprocess.run([os.path.join(self.programs, 'mbmakeplatform'), '--input=file.plf', '--output=new.plf'] + option,
+                                cwd=self.directory.name, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No time latency values read from: latency.txt', result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.directory.name, 'new.plf')))
+
+  def testCombinedOptions(self):
+    """The options that name the data for a time latency add up, in any order. If the navigation and the survey data have the
+    same latency, the positions do not change."""
+    latency = '--time-latency-constant=0.5'
+    for names in (('nav', 'survey'), ('heading', 'survey'), ('survey', 'all-ancilliary')):
+      options = ['--time-latency-apply-' + name for name in names]
+      with self.subTest(options=options):
+        outputs = [self.preprocess(self.em712, latency, *order)[0] for order in (options, options[::-1])]
+        self.assertTrue(outputs[0] == outputs[1], 'the order of the options changes the survey file')
+    expected, = pings(self.preprocess(self.em712)[0])
+    ping, = pings(self.preprocess(self.em712, latency, '--time-latency-apply-nav', '--time-latency-apply-survey')[0])
+    self.assertAlmostEqual(ping.time, expected.time - 0.5, delta=1e-5)
+    self.assertLess(distance(ping, expected), 0.03)
+
+  def testFilterWithoutLength(self):
+    """An option that names the data for a filter has no effect without --filter, and a message says so."""
+    expected, _ = self.preprocess(self.em712)
+    for name in ('nav', 'heading', 'attitude'):
+      with self.subTest(name=name):
+        output, messages = self.preprocess(self.em712, '--filter-apply-' + name)
+        self.assertTrue(output == expected, 'the survey file is different')
+        self.assertIn('no data are filtered', messages)
+
   def testSensorNavigation(self):
     """The navigation files of the sensors have a row for each ping, and the survey file is the same with them. The
     receivers of this ship are at the reference point of the vessel, and the first offset of the sonar is the transmit

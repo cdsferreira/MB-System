@@ -982,7 +982,8 @@ positive if they are later than the times of the measurements.
 .TP
 .B --time-latency-apply-nav
 Specifies that the time latency correction will be applied to the time stamps
-associated with the navigation data merged with the survey data.
+associated with the navigation data merged with the survey data. Several of the options
+\fB--time-latency-apply-...\fP can be given together.
 .TP
 .B --time-latency-apply-sensordepth
 Specifies that the time latency correction will be applied to the time stamps
@@ -1017,7 +1018,8 @@ associated with survey data and ancilliary data.
 .B --filter=\fISECONDS\fP
 Specifies the half width in seconds of a Gaussian smoothing filter that can be applied to
 ancilliary time series data prior to merging with the survey data. This includes
-the navigation, heading, sensor depth, attitude and altitude data.
+the navigation, heading, sensor depth, attitude and altitude data, or only those given
+by the following options, which have no effect without this one.
 .TP
 .B --filter-apply-nav
 Specifies that the smoothing filtering will be applied to the navigation data

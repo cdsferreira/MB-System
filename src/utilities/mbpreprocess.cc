@@ -782,11 +782,11 @@ int main(int argc, char **argv) {
           preprocess_pars.recalculate_bathymetry = true;
         }
         else if (strcmp("time-latency-apply-all-ancilliary", options[option_index].name) == 0) {
-          time_latency_apply = MBPREPROCESS_TIME_LATENCY_APPLY_ALL_ANCILLIARY;
+          time_latency_apply = time_latency_apply | MBPREPROCESS_TIME_LATENCY_APPLY_ALL_ANCILLIARY;
           preprocess_pars.recalculate_bathymetry = true;
         }
         else if (strcmp("time-latency-apply-survey", options[option_index].name) == 0) {
-          time_latency_apply = MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY;
+          time_latency_apply = time_latency_apply | MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY;
           preprocess_pars.recalculate_bathymetry = true;
         }
         else if (strcmp("time-latency-apply-all", options[option_index].name) == 0) {
@@ -1076,6 +1076,12 @@ int main(int argc, char **argv) {
   /* if no affected data have been specified apply filtering to all ancillary data */
   if (filter_length > 0.0 && filter_apply == MBPREPROCESS_TIME_LATENCY_APPLY_NONE)
     filter_apply = MBPREPROCESS_TIME_LATENCY_APPLY_ALL_ANCILLIARY;
+
+  /* without a length a filter would only give values that are not numbers */
+  if (!(filter_length > 0.0) && filter_apply != MBPREPROCESS_TIME_LATENCY_APPLY_NONE) {
+    fprintf(stderr, "\nWarning: no data are filtered: --filter does not give the length of the filter in seconds\n");
+    filter_apply = MBPREPROCESS_TIME_LATENCY_APPLY_NONE;
+  }
 
   /* get read format if required */
   {

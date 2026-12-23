@@ -2018,6 +2018,11 @@ int main(int argc, char **argv) {
             }
           }
           fclose(tfp);
+          if (tmp_sensor.num_time_latency < 1) {
+            fprintf(stderr, "\nNo time latency values read from: %s\n", time_latency_model_file);
+            fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+            exit(MB_ERROR_OPEN_FAIL);
+          }
           break;
 
         case option_sensor_flipsign_heading:
@@ -2268,6 +2273,11 @@ int main(int argc, char **argv) {
               }
             }
             fclose(tfp);
+            if (active_sensor->num_time_latency < 1) {
+              fprintf(stderr, "\nNo time latency values read from: %s\n", time_latency_model_file);
+              fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+              exit(MB_ERROR_OPEN_FAIL);
+            }
           }
           break;
 
