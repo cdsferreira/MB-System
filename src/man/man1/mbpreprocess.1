@@ -914,6 +914,10 @@ sensor is used. Without \fB--soundspeed-file\fP this option has the same effect 
 .B --time-latency-file=\fIFILE\fP
 Specifies an external time series file from which to read a time latency model to be applied
 to some or all of the timestamps in the data stream.
+The time latency is subtracted from the time stamps: a positive value means that the
+time stamps are later than the times of the measurements. Between the times in the file
+the time latency is interpolated; before the first and after the last it is that of the
+nearest.
 .TP
 .B --time-latency-file-format=\fIFORMATID\fP
 Specifies the format of an external time latency time series file from which time latency values
@@ -941,7 +945,8 @@ value are:
       value is decimal, and timeshift values are in seconds.
 .TP
 .B --time-latency-constant=\fISECONDS\fP
-Specifies a constant time latency value
+Specifies a constant time latency value. It is subtracted from the time stamps, so it is
+positive if they are later than the times of the measurements.
 .TP
 .B --time-latency-apply-nav
 Specifies that the time latency correction will be applied to the time stamps

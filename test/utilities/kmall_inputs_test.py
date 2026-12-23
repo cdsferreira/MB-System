@@ -387,6 +387,29 @@ class KmallInputsTest(unittest.TestCase):
       self.assertGreater(separation, 0.2)
       self.assertAlmostEqual(distance(after[swath], after[swath + 1]), separation, delta=0.02)
 
+  def testLatencyTable(self):
+    """A time latency that changes with time, given as a table in a platform file: the values of the motion sensor are those
+    logged later by the latency, and the swaths are earlier by it. mbmakeplatform can read the table that it writes."""
+    self.write('file.kmall', self.em712)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
+    sensor = re.search('^SOURCE_ROLLPITCH +([0-9]+)', self.read('file.plf').decode(), re.MULTILINE).group(1)
+    time = swaths(self.em712)[0].time
+    self.write('latency.txt', '# time (s), latency (s)\n%.6f 0.5\n%.6f 1.0\n%.6f 2.0\n' % (time - 10, time, time + 10))
+    for number, name in ((sensor, 'motion.plf'), ('0', 'sonar.plf')):
+      self.run_program('mbmakeplatform', '--input=file.plf', '--modify-sensor=' + number,
+                       '--modify-time-latency-model=latency.txt', '--output=' + name)
+      self.run_program('mbmakeplatform', '--input=' + name, '--output=copy_' + name)
+      self.assertEqual(self.read(name).decode().count('## Seconds, Seconds\n'), 3)
+
+    ping, = pings(self.preprocess(self.em712, '--platform-file=copy_motion.plf')[0])
+    sample = interpolate(samples(self.em712, 1), time + 1.0 / (1 - 0.1))  # the latency grows by 0.1 s in each second
+    self.assertGreater(abs(sample.pitch - interpolate(samples(self.em712, 1), time + 1.0).pitch), 0.05)
+    self.assertAlmostEqual(ping.roll, sample.roll + 0.28, delta=0.012)
+    self.assertAlmostEqual(ping.pitch, sample.pitch - 0.14, delta=0.012)
+
+    swath, = swaths(self.preprocess(self.em712, '--platform-file=copy_sonar.plf')[0])
+    self.assertAlmostEqual(swath.time, time - 1.0, delta=1e-5)
+
   def testSensorNavigation(self):
     """The navigation files of the sensors have a row for each ping, and the survey file is the same with them. The
     receivers of this ship are at the reference point of the vessel, and the first offset of the sonar is the transmit

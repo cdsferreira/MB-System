@@ -1058,6 +1058,8 @@ offsets (e.g. vertical reference units (VRUs) that measure orientation only).
 .TP
 \fB--sensor-time-latency\fP=\fIvalue\fP
 Sets a static time latency in seconds for the sensor currently being added.
+\fBmbpreprocess\fP subtracts it from the time stamps of the sensor, so it is positive if they
+are later than the times of the measurements.
 .TP
 \fB--sensor-time-latency-model\fP=\fIfile\fP
 Specifies a file containing a time latency model time series for the sensor currently 
@@ -1221,6 +1223,8 @@ offsets (e.g. vertical reference units (VRUs) that measure orientation only).
 .TP
 \fB--modify-time-latency\fP=\fIvalue\fP
 Sets a static time latency in seconds for the sensor currently being modified.
+\fBmbpreprocess\fP subtracts it from the time stamps of the sensor, so it is positive if they
+are later than the times of the measurements.
 .TP
 \fB--modify-time-latency-model\fP=\fIfile
 Specifies a file containing a time latency model time series for the sensor currently 

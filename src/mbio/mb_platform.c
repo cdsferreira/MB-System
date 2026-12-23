@@ -1251,7 +1251,7 @@ int mb_platform_read(int verbose, char *platform_file, void **platform_ptr, int 
             if (isensor >= 0 && isensor < platform->num_sensors) {
               platform->sensors[isensor].num_time_latency = ivalue;
               platform->sensors[isensor].time_latency_mode = MB_SENSOR_TIME_LATENCY_MODEL;
-              if (platform->sensors[isensor].num_time_latency < platform->sensors[isensor].num_time_latency_alloc) {
+              if (platform->sensors[isensor].num_time_latency > platform->sensors[isensor].num_time_latency_alloc) {
                 const size_t size = platform->sensors[isensor].num_time_latency * sizeof(double);
                 status &= mb_mallocd(verbose, __FILE__, __LINE__, size,
                                     (void **)&platform->sensors[isensor].time_latency_time_d, error);
@@ -1274,14 +1274,12 @@ int mb_platform_read(int verbose, char *platform_file, void **platform_ptr, int 
 
               /* read the time latency model */
               for (int i = 0; i < platform->sensors[isensor].num_time_latency; i++) {
-                if ((result = fgets(buffer, MB_PATH_MAXLINE, fp)) == buffer) {
-                  sscanf(buffer, "%lf %lf", &platform->sensors[isensor].time_latency_time_d[i],
-                         &platform->sensors[isensor].time_latency_value[i]);
-                }
-                else {
+                if ((result = fgets(buffer, MB_PATH_MAXLINE, fp)) != buffer
+                    || sscanf(buffer, "%lf %lf", &platform->sensors[isensor].time_latency_time_d[i],
+                              &platform->sensors[isensor].time_latency_value[i]) != 2) {
                   char *message;
                   status = MB_FAILURE;
-                  *error = MB_ERROR_EOF;
+                  *error = result == buffer ? MB_ERROR_BAD_DATA : MB_ERROR_EOF;
                   mb_error(verbose, *error, &message);
                   fprintf(stderr, "\nMBIO Error parsing sensor offset time latency model:\n%s\n", message);
                   fprintf(stderr, "\nProgram terminated in function <%s>\n", __func__);
@@ -1709,7 +1707,7 @@ int mb_platform_write(int verbose, char *platform_file, void *platform_ptr, int 
           fprintf(fp, "SENSOR_TIME_LATENCY_MODEL   %2d      %2d\n", isensor,
                   platform->sensors[isensor].num_time_latency);
           for (int i = 0; i < platform->sensors[isensor].num_time_latency; i++) {
-            fprintf(fp, "                                     %10.6lf  %10.6lf  ## Seconds, Seconds",
+            fprintf(fp, "                                     %10.6lf  %10.6lf  ## Seconds, Seconds\n",
                     platform->sensors[isensor].time_latency_time_d[i],
                     platform->sensors[isensor].time_latency_value[i]);
           }
