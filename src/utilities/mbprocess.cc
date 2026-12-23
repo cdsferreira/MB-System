@@ -5478,9 +5478,18 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       /* apply static corrections */
       if (process->mbp_static_mode == MBP_STATIC_ANGLE_ON && nstatic > 0) {
         int istatic = 0;
-        mb_pr_set_bathyslope(verbose, nsmooth, nbath, beamflag, bath, bathacrosstrack, &ndepths, depths,
-                             depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth, error);
-        for (int i = 0; i < nbath; i++) {
+        /* a ping can hold several swaths, each has its own depth profile */
+        int nswath;
+        int ifirst[MB_SWATHPARTS_MAX + 1];
+        int imiddle[MB_SWATHPARTS_MAX];
+        mb_swathparts(verbose, nbath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, error);
+        for (int i = 0, iswath = 0; i < nbath; i++) {
+          if (i == ifirst[iswath]) {
+            iswath++;
+            mb_pr_set_bathyslope(verbose, nsmooth, ifirst[iswath] - i, &beamflag[i], &bath[i], &bathacrosstrack[i],
+                                 &ndepths, depths, depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth,
+                                 error);
+          }
           if (mb_beam_ok(beamflag[i])) {
             bathy = 0.0;
             if (ndepths > 1) {
@@ -5812,13 +5821,13 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         headingx = sin(heading * DTR);
         headingy = cos(heading * DTR);
       }
-      /* get seafloor slopes if needed for amplitude or sidescan correction */
-      if (*error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA &&
-          ((process->mbp_ampcorr_mode == MBP_AMPCORR_ON && nampcorrtable > 0 && nampcorrangle > 0) ||
-           (process->mbp_sscorr_mode == MBP_SSCORR_ON && nsscorrtable > 0 && nsscorrangle > 0))) {
-        mb_pr_set_bathyslope(verbose, nsmooth, nbath, beamflag, bath, bathacrosstrack, &ndepths, depths,
-                             depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth, error);
-      }
+      /* a ping can hold several swaths, each has its own depths and slopes */
+      int nswath = 1;
+      int ifirst[MB_SWATHPARTS_MAX + 1];
+      int ipixel[MB_SWATHPARTS_MAX + 1];
+      int imiddle[MB_SWATHPARTS_MAX];
+      if (*error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA)
+        mb_swathparts(verbose, nbath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, error);
 
       /* correct the amplitude if desired */
       if (process->mbp_ampcorr_mode == MBP_AMPCORR_ON && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA &&
@@ -5831,7 +5840,13 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                 process->mbp_ampcorr_refmin, process->mbp_ampcorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
-        for (int i = 0; i < namp; i++) {
+        for (int i = 0, iswath = 0; i < namp; i++) {
+          if (i == ifirst[iswath]) {
+            iswath++;
+            mb_pr_set_bathyslope(verbose, nsmooth, ifirst[iswath] - i, &beamflag[i], &bath[i], &bathacrosstrack[i],
+                                 &ndepths, depths, depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth,
+                                 error);
+          }
           if (mb_beam_ok(beamflag[i])) {
             bathy = 0.0;
             if (ndepths > 1) {
@@ -5887,7 +5902,15 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                 process->mbp_sscorr_refmin, process->mbp_sscorr_refmax, &reference_amp, error);
 
         /* get seafloor slopes */
-        for (int i = 0; i < nss; i++) {
+        mb_swathparts_pixels(verbose, nss, ssacrosstrack, &nswath, ifirst, ipixel, error);
+        for (int i = 0, iswath = 0; i < nss; i++) {
+          if (i == ipixel[iswath]) {
+            const int ibeam = ifirst[iswath];
+            iswath++;
+            mb_pr_set_bathyslope(verbose, nsmooth, ifirst[iswath] - ibeam, &beamflag[ibeam], &bath[ibeam],
+                                 &bathacrosstrack[ibeam], &ndepths, depths, depthacrosstrack, &nslopes, slopes,
+                                 slopeacrosstrack, depthsmooth, error);
+          }
           if (ss[i] > MB_SIDESCAN_NULL) {
             bathy = 0.0;
             if (ndepths > 1) {

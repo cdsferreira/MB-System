@@ -2076,10 +2076,12 @@ int main(int argc, char **argv) {
 						                   ping_slope, ping_amp_state, ping_ss_state);
 					}
 
-					/* get the seafloor slopes */
-					if (beams_bath > 0)
-						mb_pr_set_bathyslope(verbose, nsmooth, beams_bath, beamflag, bath, bathacrosstrack, &ndepths, depths,
-						                     depthacrosstrack, &nslopes, slopes, slopeacrosstrack, depthsmooth, &error);
+					/* a ping can hold several swaths, each has its own depths and slopes */
+					int nswath;
+					int ifirst[MB_SWATHPARTS_MAX + 1];
+					int ipixel[MB_SWATHPARTS_MAX + 1];
+					int imiddle[MB_SWATHPARTS_MAX];
+					mb_swathparts(verbose, beams_bath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, &error);
 
 					/* get distance scaling and heading vector */
 					mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
@@ -2089,7 +2091,14 @@ int main(int argc, char **argv) {
 					/* do the amplitude */
 					double altitude_use = 0.0;
 					if (amplitude_on)
-						for (int i = 0; i < beams_amp; i++) {
+						for (int i = 0, iswath = 0; i < beams_amp; i++) {
+							/* get the seafloor slopes of the swath that begins here */
+							if (beams_bath == beams_amp && i == ifirst[iswath]) {
+								iswath++;
+								mb_pr_set_bathyslope(verbose, nsmooth, ifirst[iswath] - i, &beamflag[i], &bath[i], &bathacrosstrack[i],
+								                     &ndepths, depths, depthacrosstrack, &nslopes, slopes, slopeacrosstrack,
+								                     depthsmooth, &error);
+							}
 							if (mb_beam_ok(beamflag[i])) {
 								namp++;
 								if (corr_topogrid) {
@@ -2199,7 +2208,17 @@ int main(int argc, char **argv) {
 
 					/* do the sidescan */
 					if (sidescan_on)
-						for (int i = 0; i < pixels_ss; i++) {
+						mb_swathparts_pixels(verbose, pixels_ss, ssacrosstrack, &nswath, ifirst, ipixel, &error);
+					if (sidescan_on)
+						for (int i = 0, iswath = 0; i < pixels_ss; i++) {
+							/* get the seafloor slopes of the swath that begins here */
+							if (beams_bath > 0 && i == ipixel[iswath]) {
+								const int ibeam = ifirst[iswath];
+								iswath++;
+								mb_pr_set_bathyslope(verbose, nsmooth, ifirst[iswath] - ibeam, &beamflag[ibeam], &bath[ibeam],
+								                     &bathacrosstrack[ibeam], &ndepths, depths, depthacrosstrack, &nslopes, slopes,
+								                     slopeacrosstrack, depthsmooth, &error);
+							}
 							if (ss[i] > MB_SIDESCAN_NULL) {
 								nss++;
 								if (corr_topogrid) {

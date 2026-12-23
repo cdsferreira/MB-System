@@ -137,6 +137,8 @@ class KmallTwoSwathsTest(unittest.TestCase):
       run('mbset', '-F261', '-I' + name, '-PEDITSAVEFILE:' + name + '.esf', '-PEDITSAVEMODE:1', cwd=self.dir)
       run('mbprocess', '-F261', '-I' + name, cwd=self.dir)
       names.append('swath%dp.mb261' % number)
+      if os.path.exists(os.path.join(self.dir, names[-1] + '.par')):
+        os.remove(os.path.join(self.dir, names[-1] + '.par'))
       self.assertEqual(len(self.beams(names[-1], 'M#z')), len(beams) - len(others))
     return names
 
@@ -147,6 +149,49 @@ class KmallTwoSwathsTest(unittest.TestCase):
     self.assertGreater(len([cell for cell in cells if cell != (None, None)]), 300)
     self.assertLess(len([cell for cell in cells if cell[0] != cell[1] and (None in cell or abs(cell[0] - cell[1]) > 0.01)]),
                     3)
+
+  def processed(self, name, parameters):
+    """Processes a copy of a file: the depth and the amplitude of each beam, and the value of each sidescan pixel."""
+    shutil.copy(os.path.join(self.dir, name), os.path.join(self.dir, 'copy.mb261'))
+    if os.path.exists(os.path.join(self.dir, 'copy.mb261.par')):
+      os.remove(os.path.join(self.dir, 'copy.mb261.par'))
+    run('mbset', '-F261', '-Icopy.mb261', *['-P' + parameter for parameter in parameters], cwd=self.dir)
+    run('mbprocess', '-F261', '-Icopy.mb261', '-P', cwd=self.dir)
+    depths, amplitudes = [{(row[0], row[1]): row[2] for row in self.beams('copyp.mb261', 'M#' + field)} for field in 'zB']
+    rows = [line.split() for line in run('mblist', '-F261', '-Icopyp.mb261', '-NA', '-OM#b', cwd=self.dir).splitlines()]
+    return depths, amplitudes, {(float(time), float(pixel)): float(value) for time, pixel, value in rows}
+
+  def compare_processed(self, parameters):
+    """Compares the file after mbprocess with the same swaths in files of their own."""
+    files = [self.processed(name, parameters) for name in self.single_swaths()]
+    for kind, values in enumerate(self.processed('raw.mb261', parameters)):
+      swaths = {key: value for file in files for key, value in file[kind].items()}
+      self.assertEqual(sorted(swaths), sorted(values))
+      for key, value in values.items():
+        self.assertAlmostEqual(value, swaths[key], delta=0.005, msg=('depth', 'amplitude', 'pixel')[kind])
+
+  def compare_tables(self, parameters):
+    """Compares the tables of mbbackangle for the file with those of the same swaths in files of their own."""
+    shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'file.mb261'))
+    if os.path.exists(os.path.join(self.dir, 'file.mb261.par')):
+      os.remove(os.path.join(self.dir, 'file.mb261.par'))
+    names = self.single_swaths()
+    if parameters:
+      for name in names + ['file.mb261']:
+        run('mbset', '-F261', '-I' + name, *['-P' + parameter for parameter in parameters], cwd=self.dir)
+    with open(os.path.join(self.dir, 'files.mb-1'), 'w') as f:
+      f.write(''.join(name + ' 261 1.0\n' for name in names))
+    run('mbbackangle', '-F-1', '-Ifiles.mb-1', '-A1', '-A2', '-Q', cwd=self.dir)
+    run('mbbackangle', '-F261', '-Ifile.mb261', '-A1', '-A2', '-Q', cwd=self.dir)
+    for suffix in '_tot.aga', '_tot.sga':
+      tables = []
+      for name in 'files.mb-1', 'file.mb261':
+        with open(os.path.join(self.dir, name + suffix)) as f:
+          tables.append([[float(value) for value in line.split()] for line in f if line.strip() and line[0] != '#'])
+      self.assertGreater(len([row for row in tables[0] if row[1] != 0.0]), 50)
+      for row1, row2 in zip(*tables):
+        for value1, value2 in zip(row1, row2):
+          self.assertAlmostEqual(value1, value2, delta=0.01, msg=suffix)
 
   def testSwaths(self):
     self.assertEqual(sorted(len(beams) for beams in self.swaths.values()), [779, 779, 795, 799])
@@ -327,6 +372,22 @@ class KmallTwoSwathsTest(unittest.TestCase):
     port, starboard = differences[:100], differences[-100:]
     self.assertLess(max(abs(difference + 20.0) for difference in port), 1.0)
     self.assertLess(max(abs(difference - 20.0) for difference in starboard), 1.0)
+
+  def testMbprocessCorrectionsByAngle(self):
+    """mbprocess corrects depths, amplitudes and sidescan by angle with the depths and slopes of each swath."""
+    with open(os.path.join(self.dir, 'static.txt'), 'w') as f:
+      f.write(''.join('%d %.1f\n' % (angle, 0.1 * angle) for angle in range(-89, 90)))
+    with open(os.path.join(self.dir, 'angles.aga'), 'w') as f:
+      f.write('# table: 0\n# nping: 2\n# time:  2021/05/02 00:13:38.674714    1619914418.674714\n# nangles: 179\n')
+      f.write(''.join('%.4f %.4f 0.0\n' % (angle, 0.1 * angle) for angle in range(-89, 90)) + '\n')
+    corrections = ['STATICFILE:static.txt', 'STATICMODE:2']
+    for kind in 'AMP', 'SS':
+      corrections += [kind + 'CORR' + rest for rest in ('FILE:angles.aga', 'TYPE:0', 'SYMMETRY:0', 'ANGLE:0', 'SLOPE:1')]
+    self.compare_processed(corrections)
+
+  def testMbbackangleSlopes(self):
+    """mbbackangle takes the slopes of the seafloor from the soundings of each swath."""
+    self.compare_tables([])
 
 
 if __name__ == '__main__':
