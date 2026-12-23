@@ -66,4 +66,11 @@ TEST_F(MbKmallTest, PulseTypes) {
   EXPECT_EQ(std::vector<int>(beams_, MB_PULSE_UPCHIRP), pulses);
 }
 
+// The sidescan is in decibels.
+TEST_F(MbKmallTest, SidescanType) {
+  int type = -1;
+  ASSERT_EQ(MB_SUCCESS, mb_sidescantype(0, mbio_, store_, &type, &error_));
+  EXPECT_EQ(MB_SIDESCAN_LOGARITHMIC, type);
+}
+
 }  // namespace

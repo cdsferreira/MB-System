@@ -676,7 +676,7 @@ int mbsys_kmbes_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int *
   // struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
 
   /* get sidescan type */
-  *ss_type = MB_SIDESCAN_LINEAR; // TODO: review this setting
+  *ss_type = MB_SIDESCAN_LOGARITHMIC;
 
   const int status = MB_SUCCESS;
 
