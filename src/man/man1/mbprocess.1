@@ -431,7 +431,7 @@ The \fBmbprocess\fP commands found in parameter files are:
          1: offset SSV from file (set by SSV command)
          2: use constant SSV (set by SSV command)
    SSV constant/offset
-        sets SSV value or offset (m/s) [1500.0]
+        sets SSV value or offset (m/s) [0.0]
    ANGLEMODE mode
         sets handling of beam angles during
         raytracing [1]
@@ -445,6 +445,12 @@ The \fBmbprocess\fP commands found in parameter files are:
             difference between the surface sound
             velocity (SSV) and the sound speed at
             the sonar depth in the SVP.
+   TTMODE mode
+        sets handling of travel times during
+        raytracing [0]
+         0: travel times not changed
+         1: travel times multiplied by the value
+            of the TTMULTIPLY command
    TTMULTIPLY multiplier
         sets value multiplied by travel times [1.0]
    SOUNDSPEEDREF boolean

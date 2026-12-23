@@ -81,6 +81,28 @@ constexpr char usage_message[] =
     "\t--verbose {-V}\n\n";
 
 /*--------------------------------------------------------------------*/
+/* true if the command, NAME or NAME:value, has this name - a longer name with the same
+    beginning, e.g. a misspelled one, is another command */
+static bool is_command(const char *command, const char *name) {
+	const size_t length = strlen(name);
+	return strncmp(command, name, length) == 0 && (command[length] == ':' || command[length] == '\0');
+}
+/*--------------------------------------------------------------------*/
+/* add a data cutting command, false if one of its limits is missing or if there are too many
+    commands - limits is the text after the name, :min:max, also with blanks or slashes for colons */
+static bool add_cut(struct mb_process_struct *process, int kind, int mode, const char *limits) {
+	double min;
+	double max;
+	if (sscanf(limits, "%*[:/ ]%lf%*[:/ ]%lf", &min, &max) != 2 || process->mbp_cut_num >= MBP_CUT_NUM_MAX)
+		return false;
+	process->mbp_cut_kind[process->mbp_cut_num] = kind;
+	process->mbp_cut_mode[process->mbp_cut_num] = mode;
+	process->mbp_cut_min[process->mbp_cut_num] = min;
+	process->mbp_cut_max[process->mbp_cut_num] = max;
+	process->mbp_cut_num++;
+	return true;
+}
+/*--------------------------------------------------------------------*/
 
 int main(int argc, char **argv) {
 	int pargc = 0;
@@ -270,6 +292,8 @@ int main(int argc, char **argv) {
 
 	int status = MB_SUCCESS;
 
+	bool bad_command = false;
+
 	/* loop over all files to be read */
 	while (read_data) {
 	  struct mb_process_struct process;
@@ -327,9 +351,10 @@ int main(int argc, char **argv) {
 		/* process parameter list */
 		for (int i = 0; i < pargc; i++) {
       bool found = false;
+      bool cut_ok = true;
 
 			/* general parameters */
-			if (strncmp(pargv[i], "OUTFILE", 7) == 0) {
+			if (is_command(pargv[i], "OUTFILE")) {
         found = true;
 				nscan = sscanf(pargv[i], "OUTFILE: %1023[^\r\n]", process.mbp_ofile);
 				if (nscan == 1)
@@ -339,14 +364,14 @@ int main(int argc, char **argv) {
 					process.mbp_ofile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "FORMAT", 6) == 0) {
+			if (!found && is_command(pargv[i], "FORMAT")) {
         found = true;
 				sscanf(pargv[i], "FORMAT:%d", &process.mbp_format);
 				process.mbp_format_specified = true;
 			}
 
 			/* navigation merging */
-			if (!found && strncmp(pargv[i], "NAVMODE", 7) == 0) {
+			if (!found && is_command(pargv[i], "NAVMODE")) {
         found = true;
 				sscanf(pargv[i], "NAVMODE:%d", &process.mbp_nav_mode);
 				if (!is_explicit && process.mbp_nav_mode == MBP_NAV_OFF) {
@@ -357,7 +382,7 @@ int main(int argc, char **argv) {
 					process.mbp_nav_attitude = MBP_NAV_OFF;
 				}
 			}
-			if (!found && strncmp(pargv[i], "NAVFILE", 7) == 0) {
+			if (!found && is_command(pargv[i], "NAVFILE")) {
         found = true;
 				sscanf(pargv[i], "NAVFILE: %1023[^\r\n]", process.mbp_navfile);
 				if (!is_explicit) {
@@ -368,268 +393,214 @@ int main(int argc, char **argv) {
 					process.mbp_nav_attitude = MBP_NAV_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "NAVFORMAT", 9) == 0) {
+			if (!found && is_command(pargv[i], "NAVFORMAT")) {
         found = true;
 				sscanf(pargv[i], "NAVFORMAT:%d", &process.mbp_nav_format);
 			}
-			if (!found && strncmp(pargv[i], "NAVHEADING", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVHEADING")) {
         found = true;
 				sscanf(pargv[i], "NAVHEADING:%d", &process.mbp_nav_heading);
 			}
-			if (!found && strncmp(pargv[i], "NAVSPEED", 8) == 0) {
+			if (!found && is_command(pargv[i], "NAVSPEED")) {
         found = true;
 				sscanf(pargv[i], "NAVSPEED:%d", &process.mbp_nav_speed);
 			}
-			if (!found && strncmp(pargv[i], "NAVDRAFT", 8) == 0) {
+			if (!found && is_command(pargv[i], "NAVDRAFT")) {
         found = true;
 				sscanf(pargv[i], "NAVDRAFT:%d", &process.mbp_nav_draft);
 			}
-			if (!found && strncmp(pargv[i], "NAVATTITUDE", 11) == 0) {
+			if (!found && is_command(pargv[i], "NAVATTITUDE")) {
         found = true;
 				sscanf(pargv[i], "NAVATTITUDE:%d", &process.mbp_nav_attitude);
 			}
-			if (!found && strncmp(pargv[i], "NAVINTERP", 9) == 0) {
+			if (!found && is_command(pargv[i], "NAVINTERP")) {
         found = true;
 				sscanf(pargv[i], "NAVINTERP:%d", &process.mbp_nav_algorithm);
 			}
-			if (!found && strncmp(pargv[i], "NAVTIMESHIFT", 12) == 0) {
+			if (!found && is_command(pargv[i], "NAVTIMESHIFT")) {
         found = true;
 				sscanf(pargv[i], "NAVTIMESHIFT:%lf", &process.mbp_nav_timeshift);
 			}
 
 			/* navigation offsets and shifts */
-			if (!found && strncmp(pargv[i], "NAVOFFSETX", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVOFFSETX")) {
         found = true;
 				sscanf(pargv[i], "NAVOFFSETX:%lf", &process.mbp_nav_offsetx);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVOFFSETY", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVOFFSETY")) {
         found = true;
 				sscanf(pargv[i], "NAVOFFSETY:%lf", &process.mbp_nav_offsety);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVOFFSETZ", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVOFFSETZ")) {
         found = true;
 				sscanf(pargv[i], "NAVOFFSETZ:%lf", &process.mbp_nav_offsetz);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVSHIFTLON", 11) == 0) {
+			if (!found && is_command(pargv[i], "NAVSHIFTLON")) {
         found = true;
 				sscanf(pargv[i], "NAVSHIFTLON:%lf", &process.mbp_nav_shiftlon);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVSHIFTLAT", 11) == 0) {
+			if (!found && is_command(pargv[i], "NAVSHIFTLAT")) {
         found = true;
 				sscanf(pargv[i], "NAVSHIFTLAT:%lf", &process.mbp_nav_shiftlat);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVSHIFTX", 9) == 0) {
+			if (!found && is_command(pargv[i], "NAVSHIFTX")) {
         found = true;
 				sscanf(pargv[i], "NAVSHIFTX:%lf", &process.mbp_nav_shiftx);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVSHIFTY", 9) == 0) {
+			if (!found && is_command(pargv[i], "NAVSHIFTY")) {
         found = true;
 				sscanf(pargv[i], "NAVSHIFTY:%lf", &process.mbp_nav_shifty);
 				process.mbp_nav_shift = MBP_NAV_ON;
 			}
-			if (!found && strncmp(pargv[i], "NAVSHIFT", 8) == 0) {
+			if (!found && is_command(pargv[i], "NAVSHIFT")) {
         found = true;
 				sscanf(pargv[i], "NAVSHIFT:%d", &process.mbp_nav_shift);
 			}
 
 			/* adjusted navigation merging */
-			if (!found && strncmp(pargv[i], "NAVADJMODE", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVADJMODE")) {
         found = true;
 				sscanf(pargv[i], "NAVADJMODE:%d", &process.mbp_navadj_mode);
 				if (!is_explicit && process.mbp_navadj_mode == MBP_NAVADJ_OFF) {
 					process.mbp_navadjfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "NAVADJFILE", 10) == 0) {
+			if (!found && is_command(pargv[i], "NAVADJFILE")) {
         found = true;
 				sscanf(pargv[i], "NAVADJFILE: %1023[^\r\n]", process.mbp_navadjfile);
 				if (!is_explicit && process.mbp_navadj_mode == MBP_NAVADJ_OFF) {
 					process.mbp_navadj_mode = MBP_NAVADJ_LLZ;
 				}
 			}
-			if (!found && strncmp(pargv[i], "NAVADJINTERP", 12) == 0) {
+			if (!found && is_command(pargv[i], "NAVADJINTERP")) {
         found = true;
 				sscanf(pargv[i], "NAVADJINTERP:%d", &process.mbp_navadj_algorithm);
 			}
 
 			/* attitude merging */
-			if (!found && strncmp(pargv[i], "ATTITUDEMODE", 12) == 0) {
+			if (!found && is_command(pargv[i], "ATTITUDEMODE")) {
         found = true;
 				sscanf(pargv[i], "ATTITUDEMODE:%d", &process.mbp_attitude_mode);
 				if (!is_explicit && process.mbp_attitude_mode == MBP_ATTITUDE_OFF) {
 					process.mbp_attitudefile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "ATTITUDEFILE", 12) == 0) {
+			if (!found && is_command(pargv[i], "ATTITUDEFILE")) {
         found = true;
 				sscanf(pargv[i], "ATTITUDEFILE: %1023[^\r\n]", process.mbp_attitudefile);
 				if (!is_explicit) {
 					process.mbp_attitude_mode = MBP_ATTITUDE_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "ATTITUDEFORMAT", 14) == 0) {
+			if (!found && is_command(pargv[i], "ATTITUDEFORMAT")) {
         found = true;
 				sscanf(pargv[i], "ATTITUDEFORMAT:%d", &process.mbp_attitude_format);
 			}
 
 			/* sensordepth merging */
-			if (!found && strncmp(pargv[i], "SENSORDEPTHMODE", 15) == 0) {
+			if (!found && is_command(pargv[i], "SENSORDEPTHMODE")) {
         found = true;
 				sscanf(pargv[i], "SENSORDEPTHMODE:%d", &process.mbp_sensordepth_mode);
 				if (!is_explicit && process.mbp_sensordepth_mode == MBP_SENSORDEPTH_OFF) {
 					process.mbp_sensordepthfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "SONARDEPTHMODE", 14) == 0) {
+			if (!found && is_command(pargv[i], "SONARDEPTHMODE")) {
         found = true;
 				sscanf(pargv[i], "SONARDEPTHMODE:%d", &process.mbp_sensordepth_mode);
 				if (!is_explicit && process.mbp_sensordepth_mode == MBP_SENSORDEPTH_OFF) {
 					process.mbp_sensordepthfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "SENSORDEPTHFILE", 15) == 0) {
+			if (!found && is_command(pargv[i], "SENSORDEPTHFILE")) {
         found = true;
 				sscanf(pargv[i], "SENSORDEPTHFILE: %1023[^\r\n]", process.mbp_sensordepthfile);
 				if (!is_explicit) {
 					process.mbp_sensordepth_mode = MBP_SENSORDEPTH_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SONARDEPTHFILE", 14) == 0) {
+			if (!found && is_command(pargv[i], "SONARDEPTHFILE")) {
         found = true;
 				sscanf(pargv[i], "SONARDEPTHFILE: %1023[^\r\n]", process.mbp_sensordepthfile);
 				if (!is_explicit) {
 					process.mbp_sensordepth_mode = MBP_SENSORDEPTH_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SENSORDEPTHFORMAT", 17) == 0) {
+			if (!found && is_command(pargv[i], "SENSORDEPTHFORMAT")) {
         found = true;
 				sscanf(pargv[i], "SENSORDEPTHFORMAT:%d", &process.mbp_sensordepth_format);
 			}
-			if (!found && strncmp(pargv[i], "SONARDEPTHFORMAT", 16) == 0) {
+			if (!found && is_command(pargv[i], "SONARDEPTHFORMAT")) {
         found = true;
 				sscanf(pargv[i], "SONARDEPTHFORMAT:%d", &process.mbp_sensordepth_format);
 			}
 
 			/* data cutting */
-			if (!found && strncmp(pargv[i], "DATACUTCLEAR", 12) == 0) {
+			if (!found && is_command(pargv[i], "DATACUTCLEAR")) {
         found = true;
 				process.mbp_cut_num = 0;
 			}
-			if (!found && strncmp(pargv[i], "DATACUT", 7) == 0) {
+			if (!found && is_command(pargv[i], "DATACUT")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "DATACUT:%d:%d:%lf:%lf", &process.mbp_cut_kind[process.mbp_cut_num],
-					       &process.mbp_cut_mode[process.mbp_cut_num], &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_num++;
-				}
+				int kind;
+				int mode;
+				int nchar;
+				if (sscanf(pargv[i], "DATACUT:%d%*[:/ ]%d%n", &kind, &mode, &nchar) != 2 ||
+				    !add_cut(&process, kind, mode, &pargv[i][nchar]))
+					cut_ok = false;
 			}
-			if (!found && strncmp(pargv[i], "BATHCUTNUMBER", 13) == 0) {
+			if (!found && is_command(pargv[i], "BATHCUTNUMBER")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "BATHCUTNUMBER:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_BATH;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_NUMBER;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_BATH, MBP_CUT_MODE_NUMBER, &pargv[i][13]);
 			}
-			if (!found && strncmp(pargv[i], "BATHCUTDISTANCE", 15) == 0) {
+			if (!found && is_command(pargv[i], "BATHCUTDISTANCE")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "BATHCUTDISTANCE:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_BATH;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_BATH, MBP_CUT_MODE_DISTANCE, &pargv[i][15]);
 			}
-			if (!found && strncmp(pargv[i], "BATHCUTSPEED", 12) == 0) {
+			if (!found && is_command(pargv[i], "BATHCUTSPEED")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "BATHCUTSPEED:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_BATH;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_SPEED;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_BATH, MBP_CUT_MODE_SPEED, &pargv[i][12]);
 			}
-			if (!found && strncmp(pargv[i], "AMPCUTNUMBER", 12) == 0) {
+			if (!found && is_command(pargv[i], "AMPCUTNUMBER")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "AMPCUTNUMBER:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_AMP;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_NUMBER;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_AMP, MBP_CUT_MODE_NUMBER, &pargv[i][12]);
 			}
-			if (!found && strncmp(pargv[i], "AMPCUTDISTANCE", 14) == 0) {
+			if (!found && is_command(pargv[i], "AMPCUTDISTANCE")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "AMPCUTDISTANCE:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_AMP;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_AMP, MBP_CUT_MODE_DISTANCE, &pargv[i][14]);
 			}
-			if (!found && strncmp(pargv[i], "AMPCUTSPEED", 11) == 0) {
+			if (!found && is_command(pargv[i], "AMPCUTSPEED")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "AMPCUTSPEED:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_AMP;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_SPEED;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_AMP, MBP_CUT_MODE_SPEED, &pargv[i][11]);
 			}
-			if (!found && strncmp(pargv[i], "SSCUTNUMBER", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSCUTNUMBER")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "SSCUTNUMBER:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_SS;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_NUMBER;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_SS, MBP_CUT_MODE_NUMBER, &pargv[i][11]);
 			}
-			if (!found && strncmp(pargv[i], "SSCUTDISTANCE", 13) == 0) {
+			if (!found && is_command(pargv[i], "SSCUTDISTANCE")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "SSCUTDISTANCE:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_SS;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_DISTANCE;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_SS, MBP_CUT_MODE_DISTANCE, &pargv[i][13]);
 			}
-			if (!found && strncmp(pargv[i], "SSCUTSPEED", 10) == 0) {
+			if (!found && is_command(pargv[i], "SSCUTSPEED")) {
         found = true;
-				if (process.mbp_cut_num < MBP_CUT_NUM_MAX) {
-					sscanf(pargv[i], "SSCUTSPEED:%lf:%lf", &process.mbp_cut_min[process.mbp_cut_num],
-					       &process.mbp_cut_max[process.mbp_cut_num]);
-					process.mbp_cut_kind[process.mbp_cut_num] = MBP_CUT_DATA_SS;
-					process.mbp_cut_mode[process.mbp_cut_num] = MBP_CUT_MODE_SPEED;
-					process.mbp_cut_num++;
-				}
+				cut_ok = add_cut(&process, MBP_CUT_DATA_SS, MBP_CUT_MODE_SPEED, &pargv[i][10]);
 			}
 
 			/* bathymetry editing */
-			if (!found && strncmp(pargv[i], "EDITSAVEMODE", 12) == 0) {
+			if (!found && is_command(pargv[i], "EDITSAVEMODE")) {
         found = true;
 				sscanf(pargv[i], "EDITSAVEMODE:%d", &process.mbp_edit_mode);
 				if (!is_explicit && process.mbp_edit_mode == MBP_EDIT_OFF) {
 					process.mbp_editfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "EDITSAVEFILE", 12) == 0) {
+			if (!found && is_command(pargv[i], "EDITSAVEFILE")) {
         found = true;
 				sscanf(pargv[i], "EDITSAVEFILE: %1023[^\r\n]", process.mbp_editfile);
 				if (!is_explicit) {
@@ -638,62 +609,65 @@ int main(int argc, char **argv) {
 			}
 
 			/* bathymetry recalculation */
-			if (!found && strncmp(pargv[i], "RAYTRACE", 8) == 0) {
+			if (!found && is_command(pargv[i], "RAYTRACE")) {
         found = true;
 				sscanf(pargv[i], "RAYTRACE:%d", &process.mbp_svp_mode);
 			}
-			if (!found && strncmp(pargv[i], "SVPMODE", 7) == 0) {
+			if (!found && is_command(pargv[i], "SVPMODE")) {
         found = true;
 				sscanf(pargv[i], "SVPMODE:%d", &process.mbp_svp_mode);
 				if (!is_explicit && process.mbp_svp_mode == MBP_SVP_OFF) {
 					process.mbp_svpfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "SVPFILE", 7) == 0) {
+			if (!found && is_command(pargv[i], "SVPFILE")) {
         found = true;
 				sscanf(pargv[i], "SVPFILE: %1023[^\r\n]", process.mbp_svpfile);
 				if (!is_explicit && process.mbp_svp_mode == MBP_SVP_OFF) {
 					process.mbp_svp_mode = MBP_SVP_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SSVMODE", 7) == 0) {
+			if (!found && is_command(pargv[i], "SSVMODE")) {
         found = true;
 				sscanf(pargv[i], "SSVMODE:%d", &process.mbp_ssv_mode);
 			}
-			if (!found && strncmp(pargv[i], "SSV", 3) == 0) {
+			if (!found && is_command(pargv[i], "SSV")) {
         found = true;
 				sscanf(pargv[i], "SSV:%lf", &process.mbp_ssv);
 			}
-			if (!found && strncmp(pargv[i], "TTMODE", 6) == 0) {
+			if (!found && is_command(pargv[i], "TTMODE")) {
         found = true;
 				sscanf(pargv[i], "TTMODE:%d", &process.mbp_tt_mode);
 			}
-			if (!found && strncmp(pargv[i], "TTMULTIPLY", 10) == 0) {
+			if (!found && is_command(pargv[i], "TTMULTIPLY")) {
         found = true;
 				sscanf(pargv[i], "TTMULTIPLY:%lf", &process.mbp_tt_mult);
+				if (!is_explicit) {
+					process.mbp_tt_mode = MBP_TT_MULTIPLY;
+				}
 			}
-			if (!found && strncmp(pargv[i], "CORRECTED", 9) == 0) {
+			if (!found && is_command(pargv[i], "CORRECTED")) {
         found = true;
 				sscanf(pargv[i], "CORRECTED:%d", &process.mbp_corrected);
 			}
-			if (!found && strncmp(pargv[i], "ANGLEMODE", 9) == 0) {
+			if (!found && is_command(pargv[i], "ANGLEMODE")) {
         found = true;
 				sscanf(pargv[i], "ANGLEMODE:%d", &process.mbp_angle_mode);
 			}
-			if (!found && strncmp(pargv[i], "SOUNDSPEEDREF", 13) == 0) {
+			if (!found && is_command(pargv[i], "SOUNDSPEEDREF")) {
         found = true;
 				sscanf(pargv[i], "SOUNDSPEEDREF:%d", &process.mbp_corrected);
 			}
 
 			/* static beam bathymetry correction */
-			if (!found && strncmp(pargv[i], "STATICMODE", 10) == 0) {
+			if (!found && is_command(pargv[i], "STATICMODE")) {
         found = true;
 				sscanf(pargv[i], "STATICMODE:%d", &process.mbp_static_mode);
 				if (!is_explicit && process.mbp_static_mode == MBP_STATIC_OFF) {
 					process.mbp_staticfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "STATICFILE", 10) == 0) {
+			if (!found && is_command(pargv[i], "STATICFILE")) {
         found = true;
 				sscanf(pargv[i], "STATICFILE: %1023[^\r\n]", process.mbp_staticfile);
 				if (!is_explicit && process.mbp_static_mode == MBP_STATIC_OFF) {
@@ -702,11 +676,11 @@ int main(int argc, char **argv) {
 			}
 
 			/* draft correction */
-			if (!found && strncmp(pargv[i], "DRAFTMODE", 9) == 0) {
+			if (!found && is_command(pargv[i], "DRAFTMODE")) {
         found = true;
 				sscanf(pargv[i], "DRAFTMODE:%d", &process.mbp_draft_mode);
 			}
-			if (!found && strncmp(pargv[i], "DRAFTOFFSET", 11) == 0) {
+			if (!found && is_command(pargv[i], "DRAFTOFFSET")) {
         found = true;
 				sscanf(pargv[i], "DRAFTOFFSET:%lf", &process.mbp_draft_offset);
 				if (!is_explicit && process.mbp_draft_mode == MBP_DRAFT_MULTIPLY) {
@@ -716,7 +690,7 @@ int main(int argc, char **argv) {
 					process.mbp_draft_mode = MBP_DRAFT_OFFSET;
 				}
 			}
-			if (!found && strncmp(pargv[i], "DRAFTMULTIPLY", 13) == 0) {
+			if (!found && is_command(pargv[i], "DRAFTMULTIPLY")) {
         found = true;
 				sscanf(pargv[i], "DRAFTMULTIPLY:%lf", &process.mbp_draft_mult);
 				if (!is_explicit && process.mbp_draft_mode == MBP_DRAFT_OFFSET) {
@@ -726,7 +700,7 @@ int main(int argc, char **argv) {
 					process.mbp_draft_mode = MBP_DRAFT_MULTIPLY;
 				}
 			}
-			if (!found && strncmp(pargv[i], "DRAFT", 5) == 0) {
+			if (!found && is_command(pargv[i], "DRAFT")) {
         found = true;
 				sscanf(pargv[i], "DRAFT:%lf", &process.mbp_draft);
 				if (!is_explicit) {
@@ -735,11 +709,11 @@ int main(int argc, char **argv) {
 			}
 
 			/* heave correction */
-			if (!found && strncmp(pargv[i], "HEAVEMODE", 9) == 0) {
+			if (!found && is_command(pargv[i], "HEAVEMODE")) {
         found = true;
 				sscanf(pargv[i], "HEAVEMODE:%d", &process.mbp_heave_mode);
 			}
-			if (!found && strncmp(pargv[i], "HEAVEOFFSET", 11) == 0) {
+			if (!found && is_command(pargv[i], "HEAVEOFFSET")) {
         found = true;
 				sscanf(pargv[i], "HEAVEOFFSET:%lf", &process.mbp_heave);
 				if (!is_explicit && process.mbp_heave_mode == MBP_HEAVE_MULTIPLY) {
@@ -749,7 +723,7 @@ int main(int argc, char **argv) {
 					process.mbp_heave_mode = MBP_HEAVE_OFFSET;
 				}
 			}
-			if (!found && strncmp(pargv[i], "HEAVEMULTIPLY", 13) == 0) {
+			if (!found && is_command(pargv[i], "HEAVEMULTIPLY")) {
         found = true;
 				sscanf(pargv[i], "HEAVEMULTIPLY:%lf", &process.mbp_heave_mult);
 				if (!is_explicit && process.mbp_heave_mode == MBP_HEAVE_OFFSET) {
@@ -761,46 +735,46 @@ int main(int argc, char **argv) {
 			}
 
 			/* lever correction */
-			if (!found && strncmp(pargv[i], "LEVERMODE", 9) == 0) {
+			if (!found && is_command(pargv[i], "LEVERMODE")) {
         found = true;
 				sscanf(pargv[i], "LEVERMODE:%d", &process.mbp_lever_mode);
 			}
-			if (!found && strncmp(pargv[i], "VRUOFFSETX", 10) == 0) {
+			if (!found && is_command(pargv[i], "VRUOFFSETX")) {
         found = true;
 				sscanf(pargv[i], "VRUOFFSETX:%lf", &process.mbp_vru_offsetx);
 				if (!is_explicit) {
 					process.mbp_lever_mode = MBP_LEVER_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "VRUOFFSETY", 10) == 0) {
+			if (!found && is_command(pargv[i], "VRUOFFSETY")) {
         found = true;
 				sscanf(pargv[i], "VRUOFFSETY:%lf", &process.mbp_vru_offsety);
 				if (!is_explicit) {
 					process.mbp_lever_mode = MBP_LEVER_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "VRUOFFSETZ", 10) == 0) {
+			if (!found && is_command(pargv[i], "VRUOFFSETZ")) {
         found = true;
 				sscanf(pargv[i], "VRUOFFSETZ:%lf", &process.mbp_vru_offsetz);
 				if (!is_explicit) {
 					process.mbp_lever_mode = MBP_LEVER_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SONAROFFSETX", 12) == 0) {
+			if (!found && is_command(pargv[i], "SONAROFFSETX")) {
         found = true;
 				sscanf(pargv[i], "SONAROFFSETX:%lf", &process.mbp_sonar_offsetx);
 				if (!is_explicit) {
 					process.mbp_lever_mode = MBP_LEVER_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SONAROFFSETY", 12) == 0) {
+			if (!found && is_command(pargv[i], "SONAROFFSETY")) {
         found = true;
 				sscanf(pargv[i], "SONAROFFSETY:%lf", &process.mbp_sonar_offsety);
 				if (!is_explicit) {
 					process.mbp_lever_mode = MBP_LEVER_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SONAROFFSETZ", 12) == 0) {
+			if (!found && is_command(pargv[i], "SONAROFFSETZ")) {
         found = true;
 				sscanf(pargv[i], "SONAROFFSETZ:%lf", &process.mbp_sonar_offsetz);
 				if (!is_explicit) {
@@ -809,25 +783,25 @@ int main(int argc, char **argv) {
 			}
 
 			/* roll correction */
-			if (!found && strncmp(pargv[i], "ROLLBIASMODE", 12) == 0) {
+			if (!found && is_command(pargv[i], "ROLLBIASMODE")) {
         found = true;
 				sscanf(pargv[i], "ROLLBIASMODE:%d", &process.mbp_rollbias_mode);
 			}
-			if (!found && strncmp(pargv[i], "ROLLBIASPORT", 12) == 0) {
+			if (!found && is_command(pargv[i], "ROLLBIASPORT")) {
         found = true;
 				sscanf(pargv[i], "ROLLBIASPORT:%lf", &process.mbp_rollbias_port);
 				if (!is_explicit) {
 					process.mbp_rollbias_mode = MBP_ROLLBIAS_DOUBLE;
 				}
 			}
-			if (!found && strncmp(pargv[i], "ROLLBIASSTBD", 12) == 0) {
+			if (!found && is_command(pargv[i], "ROLLBIASSTBD")) {
         found = true;
 				sscanf(pargv[i], "ROLLBIASSTBD:%lf", &process.mbp_rollbias_stbd);
 				if (!is_explicit) {
 					process.mbp_rollbias_mode = MBP_ROLLBIAS_DOUBLE;
 				}
 			}
-			if (!found && strncmp(pargv[i], "ROLLBIAS", 8) == 0) {
+			if (!found && is_command(pargv[i], "ROLLBIAS")) {
         found = true;
 				sscanf(pargv[i], "ROLLBIAS:%lf", &process.mbp_rollbias);
 				if (!is_explicit) {
@@ -836,11 +810,11 @@ int main(int argc, char **argv) {
 			}
 
 			/* pitch correction */
-			if (!found && strncmp(pargv[i], "PITCHBIASMODE", 13) == 0) {
+			if (!found && is_command(pargv[i], "PITCHBIASMODE")) {
         found = true;
 				sscanf(pargv[i], "PITCHBIASMODE:%d", &process.mbp_pitchbias_mode);
 			}
-			if (!found && strncmp(pargv[i], "PITCHBIAS", 9) == 0) {
+			if (!found && is_command(pargv[i], "PITCHBIAS")) {
         found = true;
 				sscanf(pargv[i], "PITCHBIAS:%lf", &process.mbp_pitchbias);
 				if (!is_explicit) {
@@ -849,11 +823,11 @@ int main(int argc, char **argv) {
 			}
 
 			/* heading correction */
-			if (!found && strncmp(pargv[i], "HEADINGMODE", 11) == 0) {
+			if (!found && is_command(pargv[i], "HEADINGMODE")) {
         found = true;
 				sscanf(pargv[i], "HEADINGMODE:%d", &process.mbp_heading_mode);
 			}
-			if (!found && strncmp(pargv[i], "HEADINGOFFSET", 13) == 0) {
+			if (!found && is_command(pargv[i], "HEADINGOFFSET")) {
         found = true;
 				sscanf(pargv[i], "HEADINGOFFSET:%lf", &process.mbp_headingbias);
 				if (!is_explicit && process.mbp_heading_mode == MBP_HEADING_CALC) {
@@ -865,49 +839,49 @@ int main(int argc, char **argv) {
 			}
 
 			/* tide correction */
-			if (!found && strncmp(pargv[i], "TIDEMODE", 8) == 0) {
+			if (!found && is_command(pargv[i], "TIDEMODE")) {
         found = true;
 				sscanf(pargv[i], "TIDEMODE:%d", &process.mbp_tide_mode);
 				if (!is_explicit && process.mbp_tide_mode == MBP_TIDE_OFF) {
 					process.mbp_tidefile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "TIDEFILE", 8) == 0) {
+			if (!found && is_command(pargv[i], "TIDEFILE")) {
         found = true;
 				sscanf(pargv[i], "TIDEFILE: %1023[^\r\n]", process.mbp_tidefile);
 				if (!is_explicit) {
 					process.mbp_tide_mode = MBP_TIDE_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "TIDEFORMAT", 10) == 0) {
+			if (!found && is_command(pargv[i], "TIDEFORMAT")) {
         found = true;
 				sscanf(pargv[i], "TIDEFORMAT:%d", &process.mbp_tide_format);
 			}
 
 			/* amplitude correction */
-			if (!found && strncmp(pargv[i], "AMPCORRMODE", 11) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRMODE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRMODE:%d", &process.mbp_ampcorr_mode);
 				if (!is_explicit && process.mbp_ampcorr_mode == MBP_AMPCORR_OFF) {
 					process.mbp_ampcorrfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRFILE", 11) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRFILE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRFILE: %1023[^\r\n]", process.mbp_ampcorrfile);
 				if (!is_explicit) {
 					process.mbp_ampcorr_mode = MBP_AMPCORR_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRTYPE", 11) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRTYPE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRTYPE:%d", &process.mbp_ampcorr_type);
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRSYMMETRY", 15) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRSYMMETRY")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRSYMMETRY:%d", &process.mbp_ampcorr_symmetry);
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRREFERENCE", 16) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRREFERENCE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRREFERENCE:%lf/%lf", &process.mbp_ampcorr_refmin, &process.mbp_ampcorr_refmax);
 				if (process.mbp_ampcorr_refmax <= process.mbp_ampcorr_refmin) {
@@ -915,53 +889,53 @@ int main(int argc, char **argv) {
 					process.mbp_ampcorr_refmax = 0.0;
 				}
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRANGLE", 12) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRANGLE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRANGLE:%lf", &process.mbp_ampcorr_angle);
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRSLOPE", 12) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRSLOPE")) {
         found = true;
 				sscanf(pargv[i], "AMPCORRSLOPE:%d", &process.mbp_ampcorr_slope);
 			}
-			if (!found && strncmp(pargv[i], "AMPCORRTHEMEFILE", 16) == 0) {
+			if (!found && is_command(pargv[i], "AMPCORRTHEMEFILE")) {
         found = true;
 				if (sscanf(pargv[i], "AMPCORRTHEMEFILE: %1023[^\r\n]", process.mbp_ampcorr_themefile) != 1)
 					process.mbp_ampcorr_themefile[0] = '\0';
 			}
-			if (!found && strncmp(pargv[i], "AMPSSCORRTOPOFILE", 17) == 0) {
+			if (!found && is_command(pargv[i], "AMPSSCORRTOPOFILE")) {
         found = true;
 				sscanf(pargv[i], "AMPSSCORRTOPOFILE: %1023[^\r\n]", process.mbp_ampsscorr_topofile);
 			}
 
 			/* sidescan correction */
-			if (!found && strncmp(pargv[i], "SSCORRMODE", 10) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRMODE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRMODE:%d", &process.mbp_sscorr_mode);
 				if (!is_explicit && process.mbp_sscorr_mode == MBP_SSCORR_OFF) {
 					process.mbp_sscorrfile[0] = '\0';
 				}
 			}
-			if (!found && strncmp(pargv[i], "SSCORRTHEMEFILE", 15) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRTHEMEFILE")) {
         found = true;
 				if (sscanf(pargv[i], "SSCORRTHEMEFILE: %1023[^\r\n]", process.mbp_sscorr_themefile) != 1)
 					process.mbp_sscorr_themefile[0] = '\0';
 			}
-			if (!found && strncmp(pargv[i], "SSCORRFILE", 10) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRFILE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRFILE: %1023[^\r\n]", process.mbp_sscorrfile);
 				if (!is_explicit) {
 					process.mbp_sscorr_mode = MBP_SSCORR_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SSCORRTYPE", 10) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRTYPE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRTYPE:%d", &process.mbp_sscorr_type);
 			}
-			if (!found && strncmp(pargv[i], "SSCORRSYMMETRY", 14) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRSYMMETRY")) {
         found = true;
 				sscanf(pargv[i], "SSCORRSYMMETRY:%d", &process.mbp_sscorr_symmetry);
 			}
-			if (!found && strncmp(pargv[i], "SSCORRREFERENCE", 15) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRREFERENCE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRREFERENCE:%lf/%lf", &process.mbp_sscorr_refmin, &process.mbp_sscorr_refmax);
 				if (process.mbp_sscorr_refmax <= process.mbp_sscorr_refmin) {
@@ -969,69 +943,68 @@ int main(int argc, char **argv) {
 					process.mbp_sscorr_refmax = 0.0;
 				}
 			}
-			if (!found && strncmp(pargv[i], "SSCORRANGLE", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRANGLE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRANGLE:%lf", &process.mbp_sscorr_angle);
 			}
-			if (!found && strncmp(pargv[i], "SSCORRSLOPE", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSCORRSLOPE")) {
         found = true;
 				sscanf(pargv[i], "SSCORRSLOPE:%d", &process.mbp_sscorr_slope);
 			}
 			/* backscatter level reduction */
-			if (!found && strncmp(pargv[i], "BSLEVELMODE", 11) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELMODE")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELMODE:%d", &process.mbp_bslevel_mode);
 			}
-			if (!found && strncmp(pargv[i], "BSLEVELSLOPE", 12) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELSLOPE")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELSLOPE:%d", &process.mbp_bslevel_slope);
 			}
-			if (!found && strncmp(pargv[i], "BSLEVELLAMBERT", 14) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELLAMBERT")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELLAMBERT:%d", &process.mbp_bslevel_lambert);
 			}
-			/* BSLEVELABSORPTION is a prefix of BSLEVELABSORPTIONFILE: check the longer first */
-			if (!found && strncmp(pargv[i], "BSLEVELABSORPTIONFILE", 21) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELABSORPTIONFILE")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELABSORPTIONFILE: %1023[^\r\n]", process.mbp_bslevel_absorptionfile);
 				if (!is_explicit) {
 					process.mbp_bslevel_absorption = MBP_BSLEVEL_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "BSLEVELABSORPTION", 17) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELABSORPTION")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELABSORPTION:%d", &process.mbp_bslevel_absorption);
 			}
-			if (!found && strncmp(pargv[i], "BSPATTERNMODE", 13) == 0) {
+			if (!found && is_command(pargv[i], "BSPATTERNMODE")) {
         found = true;
 				sscanf(pargv[i], "BSPATTERNMODE:%d", &process.mbp_bspattern_mode);
 			}
-			if (!found && strncmp(pargv[i], "BSPATTERNFILE", 13) == 0) {
+			if (!found && is_command(pargv[i], "BSPATTERNFILE")) {
         found = true;
 				sscanf(pargv[i], "BSPATTERNFILE: %1023[^\r\n]", process.mbp_bspattern_file);
 				if (!is_explicit) {
 					process.mbp_bspattern_mode = MBP_BSPATTERN_ON;
 				}
 			}
-			if (!found && strncmp(pargv[i], "BSLEVELBEAMWIDTH", 16) == 0) {
+			if (!found && is_command(pargv[i], "BSLEVELBEAMWIDTH")) {
         found = true;
 				sscanf(pargv[i], "BSLEVELBEAMWIDTH:%lf/%lf", &process.mbp_bslevel_beamwidth_along,
 				       &process.mbp_bslevel_beamwidth_across);
 			}
 			/* sidescan recalculation */
-			if (!found && strncmp(pargv[i], "SSRECALCMODE", 12) == 0) {
+			if (!found && is_command(pargv[i], "SSRECALCMODE")) {
         found = true;
 				sscanf(pargv[i], "SSRECALCMODE:%d", &process.mbp_ssrecalc_mode);
 			}
-			if (!found && strncmp(pargv[i], "SSPIXELSIZE", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSPIXELSIZE")) {
         found = true;
 				sscanf(pargv[i], "SSPIXELSIZE:%lf", &process.mbp_ssrecalc_pixelsize);
 			}
-			if (!found && strncmp(pargv[i], "SSSWATHWIDTH", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSSWATHWIDTH")) {
         found = true;
 				sscanf(pargv[i], "SSSWATHWIDTH:%lf", &process.mbp_ssrecalc_swathwidth);
 			}
-			if (!found && strncmp(pargv[i], "SSINTERPOLATE", 11) == 0) {
+			if (!found && is_command(pargv[i], "SSINTERPOLATE")) {
         found = true;
 				sscanf(pargv[i], "SSINTERPOLATE:%d", &process.mbp_ssrecalc_interpolate);
 			}
@@ -1111,43 +1084,43 @@ int main(int argc, char **argv) {
 			}
 
 			/* processing kluges */
-			if (!found && strncmp(pargv[i], "KLUGE001:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE001")) {
         found = true;
 				sscanf(pargv[i], "KLUGE001:%d", &(process.mbp_kluge001));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE002:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE002")) {
         found = true;
 				sscanf(pargv[i], "KLUGE002:%d", &(process.mbp_kluge002));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE003:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE003")) {
         found = true;
 				sscanf(pargv[i], "KLUGE003:%d", &(process.mbp_kluge003));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE004:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE004")) {
         found = true;
 				sscanf(pargv[i], "KLUGE004:%d", &(process.mbp_kluge004));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE005:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE005")) {
         found = true;
 				sscanf(pargv[i], "KLUGE005:%d", &(process.mbp_kluge005));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE006:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE006")) {
         found = true;
 				sscanf(pargv[i], "KLUGE006:%d", &(process.mbp_kluge006));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE007:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE007")) {
         found = true;
 				sscanf(pargv[i], "KLUGE007:%d", &(process.mbp_kluge007));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE008:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE008")) {
         found = true;
 				sscanf(pargv[i], "KLUGE008:%d", &(process.mbp_kluge008));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE009:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE009")) {
         found = true;
 				sscanf(pargv[i], "KLUGE009:%d", &(process.mbp_kluge009));
 			}
-			if (!found && strncmp(pargv[i], "KLUGE010:", 8) == 0) {
+			if (!found && is_command(pargv[i], "KLUGE010")) {
         found = true;
 				sscanf(pargv[i], "KLUGE010:%d", &(process.mbp_kluge010));
 			}
@@ -1155,6 +1128,16 @@ int main(int argc, char **argv) {
 			/* unrecognized command */
 			if (!found) {
 				fprintf(stderr, "\nUnrecognized %s command: %s\n", program_name, pargv[i]);
+				bad_command = true;
+			}
+
+			/* data cutting command that was not added */
+			if (!cut_ok) {
+				if (process.mbp_cut_num < MBP_CUT_NUM_MAX)
+					fprintf(stderr, "\n%s command needs two limits (min:max): %s\n", program_name, pargv[i]);
+				else
+					fprintf(stderr, "\nNo more than %d data cutting commands are possible, not added: %s\n", MBP_CUT_NUM_MAX, pargv[i]);
+				bad_command = true;
 			}
 		}
 
@@ -1567,6 +1550,10 @@ int main(int argc, char **argv) {
 	if (status == MB_FAILURE) {
 		fprintf(stderr, "WARNING: status is MB_FAILURE\n");
 	}
+
+	/* tell calling programs that a command was not used */
+	if (bad_command)
+		error = MB_ERROR_BAD_USAGE;
 
 	exit(error);
 }

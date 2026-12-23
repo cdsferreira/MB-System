@@ -669,7 +669,9 @@ class KmallInputsTest(unittest.TestCase):
     self.write('values.txt', 'text\n' * 5)
     for name in ('NAV', 'NAVADJ', 'ATTITUDE', 'SONARDEPTH', 'TIDE'):
       with self.subTest(name=name):
-        self.run_program('mbset', '--input=own.mb261', '-P%sFILE:values.txt' % name, '-P%sFORMAT:1' % name)
+        # there is only one format of adjusted navigation
+        options = ['-P%sFILE:values.txt' % name] + ([] if name == 'NAVADJ' else ['-P%sFORMAT:1' % name])
+        self.run_program('mbset', '--input=own.mb261', *options)
         with self.assertRaisesRegex(AssertionError, 'read from file'):
           self.run_program('mbprocess', '--force', '--input=own.mb261')
         os.remove(os.path.join(self.directory.name, 'own.mb261.par'))

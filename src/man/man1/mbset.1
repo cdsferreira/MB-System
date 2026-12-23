@@ -92,7 +92,9 @@ with "p.mbXX" added as a suffix (e.g. mydata \-> mydatap.mb71)
 
 .SH MBPROCESS PARAMETER FILE COMMANDS
 
-The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
+The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are listed below.
+All of them can be set with the \fB\-P\fP option except EXPLICIT and INFILE, which
+\fBmbset\fP writes itself.
 
  GENERAL PARAMETERS:
    EXPLICIT
@@ -373,7 +375,7 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
          1: offset SSV from file (set by SSV command)
          2: use constant SSV (set by SSV command)
    SSV constant/offset
-        sets SSV value or offset (m/s) [1500.0]
+        sets SSV value or offset (m/s) [0.0]
    ANGLEMODE mode
         sets handling of beam angles during
         raytracing [1]
@@ -387,6 +389,12 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
             difference between the surface sound
             velocity (SSV) and the sound speed at
             the sonar depth in the SVP.
+   TTMODE mode
+        sets handling of travel times during
+        raytracing [0]
+         0: travel times not changed
+         1: travel times multiplied by the value
+            of the TTMULTIPLY command
    TTMULTIPLY multiplier
         sets value multiplied by travel times [1.0]
    SOUNDSPEEDREF boolean
@@ -1024,6 +1032,12 @@ to set multiple \fBmbprocess\fP processing parameters and modes.
 The separater between \fIPARAMETER\fP and \fIvalue\fP can be
 either ':' or '='. Only the first ':' or '=' acts as a separater;
 later instances of these characters are taken as part of \fIvalue\fP.
+The two limits of a data cutting command are separated by ':', '/' or
+a blank, e.g. \fB\-P\fPBATHCUTSPEED:5:20 or \fB\-P\fP"BATHCUTSPEED:5 20".
+.br
+A command that does not exist, or a data cutting command without both
+limits, is reported and not used. The other commands are used, but
+\fBmbset\fP then returns an exit status that is not zero.
 .TP
 .B \-\-verbose \-V
 Normally, \fBmbset\fP works "silently" without outputting

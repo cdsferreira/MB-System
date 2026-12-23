@@ -461,6 +461,30 @@ class KmallProgramsTest(unittest.TestCase):
           for row, row_before in zip(after, before):
             self.assertAlmostEqual(row[4], 0.0 if inside(row[1], row[3]) else row_before[4], delta=0.001)
 
+  def testMbsetCommands(self):
+    """The limits of a cut can be given in all ways, and commands that are not right are reported and not used."""
+    before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')
+    for limits in '5:20', '5 20', '5/20':  # the ship ran at 14.9 and 15.0 km/h
+      with self.subTest(limits=limits):
+        self.assertEqual(self.processed('BATHCUTSPEED:' + limits), before)
+    self.assertEqual(self.processed('BATHCUTSPEED:16 20'), [])
+    for command in 'DRAFTOFSET:1.0', 'DRAFTS:1.0', 'BATHCUTSPEED:5', 'BATHCUTSPEED':
+      with self.subTest(command=command):
+        shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'wrong.mb261'))
+        self.assertNotEqual(run('mbset', '-F261', '-Iwrong.mb261', '-P' + command, cwd=self.dir, check=False,
+                                output='returncode'), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, 'wrong.mb261.par')))
+
+  def testTravelTimeFactor(self):
+    """TTMULTIPLY changes the distances that are calculated from the travel times."""
+    run('mbsvplist', '-F261', '-Iraw.mb261', '-O', cwd=self.dir)
+    profile, = [name for name in os.listdir(self.dir) if name.startswith('raw') and name.endswith('.svp')]
+    before = self.processed('SVPFILE:' + profile, fields='M#zc')
+    after = self.processed('SVPFILE:' + profile, 'TTMULTIPLY:1.01', fields='M#zc')
+    self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+    for (_, _, depth_before, sonar_depth), (_, _, depth, _) in zip(before, after):
+      self.assertAlmostEqual((depth - sonar_depth) / (depth_before - sonar_depth), 1.01, delta=0.001)
+
 
 if __name__ == '__main__':
   unittest.main()
