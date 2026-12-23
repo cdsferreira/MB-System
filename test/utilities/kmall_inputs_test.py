@@ -227,6 +227,21 @@ class KmallInputsTest(unittest.TestCase):
     self.assertAlmostEqual(pitch, used.pitch, delta=0.002)
     self.assertAlmostEqual(heave, used.heave, delta=0.002)
 
+  def testRawFileHeaveMarkedInvalid(self):
+    """The logged heave of a raw file is used also if its samples are marked as invalid (status bit 0x08), as the sonar does."""
+    marked = bytearray(self.em712)
+    for start, _, kind, _ in datagrams(self.em712):
+      if kind == b'#SKM':
+        info_size, _, _, _, number, size = struct.unpack_from('<HBBHHH', marked, start + 20)
+        for i in range(number):
+          marked[start + 20 + info_size + i * size + 16] |= 0x08
+    listings = []
+    for data in (self.em712, bytes(marked)):
+      self.write('file.kmall', data)
+      listings.append(self.run_program('mblist', '--input=file.kmall', '--format=261', '--output-format=MRPr')[0])
+    self.assertNotEqual(float(listings[0].split()[3]), 0.0)
+    self.assertEqual(listings[0], listings[1])
+
   def testChosenMotionSensor(self):
     """A motion sensor chosen by the user has its own angular offsets: those of the first sensor of the EM 712 are 0.29,
     -0.15 and -0.10, of the second one, which the sonar uses, 0.28, -0.14 and -0.32 degrees (roll, pitch, heading)."""

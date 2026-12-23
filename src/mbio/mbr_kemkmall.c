@@ -5357,7 +5357,6 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     else if (store->kind == MB_DATA_NAV1) {
       struct mbsys_kmbes_skm *skm = &store->skm;
       double skm_time_d = 0.0;
-      double skm_heave = 0.0;
       if ((skm->infoPart.sensorDataContents & 0x00000001) && use_nav) {
         for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
           skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
@@ -5374,17 +5373,13 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
       if ((skm->infoPart.sensorDataContents & 0x00000002) && use_attitude) {
         for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
           skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
-          if (!(skm->sample[i].KMdefault.status & 0x00000008)) {
-            skm_heave = skm->sample[i].KMdefault.heave_m;
-          } else {
-            skm_heave = 0.0;
-          }
+          /* like the sonar, use the logged heave also if it is marked as invalid (0x00000008) */
           if (!(skm->sample[i].KMdefault.status & 0x00000002)) {
             if (*attitude_saved != MB_DATA_NAV1) {
               mb_io_ptr->nattitude = 0;
               *attitude_saved = MB_DATA_NAV1;
             }
-			      mb_attint_add(verbose, mbio_ptr, skm_time_d, skm_heave,
+			      mb_attint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.heave_m,
                         skm->sample[i].KMdefault.roll_deg,
                         skm->sample[i].KMdefault.pitch_deg, error);
           }
@@ -5416,7 +5411,6 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
       if (use_nav || use_heading || use_attitude) {
 		struct mbsys_kmbes_skm *skm = &store->skm;
 		double skm_time_d = 0.0;
-		double skm_heave = 0.0;
 		if ((skm->infoPart.sensorDataContents & 0x00000001) && use_nav) {
 		  for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
 			skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
@@ -5433,17 +5427,12 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		if ((skm->infoPart.sensorDataContents & 0x00000002) && use_attitude) {
 		  for (int i=0; i<skm->infoPart.numSamplesArray; i++) {
 			skm_time_d = skm->sample[i].KMdefault.time_sec + 0.000000001 * skm->sample[i].KMdefault.time_nanosec;
-			if (!(skm->sample[i].KMdefault.status & 0x00000008)) {
-			  skm_heave = skm->sample[i].KMdefault.heave_m;
-			} else {
-			  skm_heave = 0.0;
-			}
 			if (!(skm->sample[i].KMdefault.status & 0x00000002)) {
 			  if (*attitude_saved != MB_DATA_NAV2) {
 				mb_io_ptr->nattitude = 0;
 				*attitude_saved = MB_DATA_NAV2;
 			  }
-					mb_attint_add(verbose, mbio_ptr, skm_time_d, skm_heave,
+					mb_attint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.heave_m,
 						  skm->sample[i].KMdefault.roll_deg,
 						  skm->sample[i].KMdefault.pitch_deg, error);
 			}
