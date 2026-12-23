@@ -603,6 +603,7 @@ int main(int argc, char **argv) {
   double ssmax = 0.0;
   double bathbeg = 0.0;
   double bathend = 0.0;
+  bool bathbelow_found = false;
   double lonbeg = 0.0;
   double latbeg = 0.0;
   double lonend = 0.0;
@@ -1656,14 +1657,24 @@ int main(int argc, char **argv) {
                 }
               }
 
+              /* get the depth below the sonar from the good sounding nearest to the track,
+                  or else from the altitude, if the ping has one of them */
+              const double *bathacrosstrack = ((struct mb_io_struct *)mbio_ptr)->bath_acrosstrack;
+              int ibelow = -1;
+              for (int i = 0; i < beams_bath; i++) {
+                if (mb_beam_ok(beamflag[i])
+                    && (ibelow < 0 || fabs(bathacrosstrack[i]) < fabs(bathacrosstrack[ibelow])))
+                  ibelow = i;
+              }
+              const double bathbelow = ibelow >= 0 ? bath[ibelow] : altitude + sensordepth;
+              const bool bathbelow_ok = beams_bath > 0 && (ibelow >= 0 || altitude > 0.0);
+
               /* get beginning values */
+              if (bathbelow_ok && !bathbelow_found) {
+                bathbeg = bathbelow;
+                altbeg = altitude;
+              }
               if (irec == 1) {
-                if (beams_bath > 0) {
-                  if (mb_beam_ok(beamflag[beams_bath / 2]))
-                    bathbeg = bath[beams_bath / 2];
-                  else
-                    bathbeg = altitude + sensordepth;
-                }
                 lonbeg = navlon;
                 latbeg = navlat;
                 timbeg = time_d;
@@ -1678,12 +1689,8 @@ int main(int argc, char **argv) {
               else if (good_nav_only) {
                 if (lonbeg == 0.0 && latbeg == 0.0 && navlon != 0.0 && navlat != 0.0) {
                   lonbeg = navlon;
-                  if (beams_bath > 0) {
-                    if (mb_beam_ok(beamflag[beams_bath / 2]))
-                      bathbeg = bath[beams_bath / 2];
-                    else
-                      bathbeg = altitude + sensordepth;
-                  }
+                  if (bathbelow_ok)
+                    bathbeg = bathbelow;
                   latbeg = navlat;
                   if (spdbeg == 0.0 && speed != 0.0)
                     spdbeg = speed;
@@ -1698,18 +1705,17 @@ int main(int argc, char **argv) {
 
 
               /* reset ending values each time */
-              if (beams_bath > 0) {
-                if (mb_beam_ok(beamflag[beams_bath / 2]))
-                  bathend = bath[beams_bath / 2];
-                else
-                  bathend = altitude + sensordepth;
+              if (bathbelow_ok) {
+                bathend = bathbelow;
+                bathbelow_found = true;
               }
+              if (bathbelow_ok || !bathbelow_found)
+                altend = altitude;
               lonend = navlon;
               latend = navlat;
               spdend = speed;
               hdgend = heading;
               sdpend = sensordepth;
-              altend = altitude;
               timend = time_d;
               timendpath = time_d;
               for (int i = 0; i < 7; i++)
