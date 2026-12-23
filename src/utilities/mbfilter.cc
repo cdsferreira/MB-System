@@ -1138,6 +1138,13 @@ int main(int argc, char **argv) {
 		read_data = true;
 	}
 
+	/* without a filter there is nothing to write */
+	if (num_filters <= 0) {
+		fprintf(stderr, "\nNo filter specified: at least one of the options -C, -D and -S is required, with mode/xdim/ldim\n");
+		fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+		exit(MB_ERROR_BAD_USAGE);
+	}
+
 	/* MBIO read control parameters */
 	int system;
 	double btime_d;

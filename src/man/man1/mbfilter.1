@@ -77,7 +77,9 @@ ends at the edges of the swath.
 
 Low-pass filters are specified with the \fB\-S\fP option,
 high-pass filters with the \fB\-D\fP option, and contrast
-enhancement with the \fB\-C\fP option. Users can apply up
+enhancement with the \fB\-C\fP option. At least one filter
+has to be specified, with the values \fImode\fP, \fIxdim\fP
+and \fIldim\fP. Users can apply up
 to ten filters in any order; the filters are applied
 in the order in which they are specified on the command line.
 Users can apply as many iterations of each filter as
@@ -190,8 +192,7 @@ larger or smaller dimensions can be used.
 The \fIiteration\fP value specifies
 the number of times the filter is applied; there is no limit to
 this value.
-Default: contrast enhancement off, \fIxdim\fP = 5, \fIldim\fP = 5,
-\fIiteration\fP = 1.
+Default: contrast enhancement off, \fIiteration\fP = 1.
 .TP
 .B \-\-hipass\-filter=mode/xdim/ldim/iteration/offset \-Dmode/xdim/ldim/iteration/offset
 Turns on high-pass filtering and sets the filter parameters to be
@@ -212,8 +213,8 @@ chosen according to the range of values allowed in the
 data type and data formats being used (e.g. for SeaBeam 2100
 sidescan as represented in format 41, the sidescan values
 can range from 1 to 65535, so an \fIoffset\fP = 1000 is appropriate).
-Default: high-pass filtering off, \fIxdim\fP = 10, \fIldim\fP = 3,
-\fIiteration\fP = 1, \fIoffset\fP = 1000.
+Default: high-pass filtering off, \fIiteration\fP = 1,
+\fIoffset\fP = 1000.
 .TP
 .B \-\-end\-time=yr/mo/da/hr/mn/sc \-Eyr/mo/da/hr/mn/sc
 This option sets the ending time for data allowed in the input data.
@@ -279,8 +280,7 @@ Values of \fIxdim\fP = 3 and \fIldim\fP = 3 are typical, but
 larger dimensions can be used. The \fIiteration\fP value specifies
 the number of times the filter is applied; there is no limit to
 this value.
-Default: \fImode\fP = 1, \fIxdim\fP = 3, \fIldim\fP = 3,
-\fIiteration\fP = 1.
+Default: low-pass filtering off, \fIiteration\fP = 1.
 .TP
 .B \-\-threshold=threshold_lo/threshold_hi \-Tthreshold_lo/threshold_hi
 This option causes the boxcar median smoothing filter to
