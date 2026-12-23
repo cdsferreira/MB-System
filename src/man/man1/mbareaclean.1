@@ -192,7 +192,9 @@ Only soundings for beams from \fImin_beam\fP to \fImax_beam\fP, inclusive, will 
 If \fImin_beam\fP is preceded by a \fB\-\fP then only beams outside the range will be flagged.
 If \fImax_beam\fP is not given it will be set so that an equal number of beams lay above it as
 lay below \fImin_beam\fP. So for a Simrad EM1002 sounder with 111 beams \fB\-N-30\fP will only flag
-beam numbers 1 to 29 and 82 to 111.
+beam numbers 1 to 29 and 82 to 111. If a ping holds two swaths (e.g. Kongsberg KMALL data,
+format 261), the beams are then counted from both ends of each swath. A given \fImax_beam\fP
+counts from the port end of the first swath, through both swaths.
 All good soundings, regardless of beam, will be included in the calculations of median, mean
 and standard deviation for the bin.
 .TP

@@ -156,6 +156,13 @@ class KmallTwoSwathsTest(unittest.TestCase):
     kept = max(abs(depth - median) for beam, depth in depths.items() if beam not in flagged)
     self.assertLess(kept, min(abs(depths[beam] - median) for beam in flagged) + 0.05)
 
+  def testMbareacleanBeamRange(self):
+    """mbareaclean -N-30 flags only among the 30 outer beams at both edges of each swath."""
+    outside = self.edits('mbareaclean', '-S20000', '-D1')
+    expected = {(time, beam) for time, beam in outside if not 30 <= beam % BEAMS <= BEAMS - 30}
+    self.assertGreater(len(expected), 0)
+    self.assertEqual(self.edits('mbareaclean', '-S20000', '-D1', '-N-30'), expected)
+
 
 if __name__ == '__main__':
   unittest.main()

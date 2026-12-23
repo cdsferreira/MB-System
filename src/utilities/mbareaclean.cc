@@ -985,9 +985,15 @@ int main(int argc, char **argv) {
 				files[nfile - 1].ping_altitude[files[nfile - 1].nping] = altitude;
 				files[nfile - 1].nping++;
 
-				/* check beam range */
+				/* without a maximum the beam range is counted from both ends of
+				    each swath: a ping of some formats (e.g. KMALL) holds two */
+				int nswath = 1;
+				int swath_first[MB_SWATHPARTS_MAX + 1] = {0, beams_bath};
+				int swath_middle[MB_SWATHPARTS_MAX];
 				if (limit_beams && max_beam_no == 0)
-					max_beam = beams_bath - min_beam;
+					mb_swathparts(verbose, beams_bath, ((struct mb_io_struct *)mbio_ptr)->bath_acrosstrack, MB_SWATHPARTS_MAX,
+					              &nswath, swath_first, swath_middle, &error);
+				int iswath = 0;
 
 				/* now loop over the beams and store the soundings in the grid bins */
 				for (int ib = 0; ib < beams_bath; ib++) {
@@ -1042,7 +1048,12 @@ int main(int argc, char **argv) {
 							if (use_detect && detect[ib] != flag_detect)
 								sndg->sndg_edit = false;
 							if (limit_beams) {
-								if (min_beam <= ib && ib <= max_beam) {
+								while (ib >= swath_first[iswath + 1])
+									iswath++;
+								const int ibeam = ib - swath_first[iswath];
+								if (max_beam_no == 0)
+									max_beam = swath_first[iswath + 1] - swath_first[iswath] - min_beam;
+								if (min_beam <= ibeam && ibeam <= max_beam) {
 									if (!beam_in)
 										sndg->sndg_edit = false;
 								}
