@@ -588,6 +588,15 @@ int mb_beaudoin(int verbose, mb_3D_orientation tx_align, mb_3D_orientation tx_or
   zPrime.y = txGeo.z * rxGeo.x - txGeo.x * rxGeo.z;
   zPrime.z = txGeo.x * rxGeo.y - txGeo.y * rxGeo.x;
 
+  /* The arrays are not at right angles to each other if the vessel turns between transmission and */
+  /* reception: make zPrime a unit vector, and with it yPrime below */
+  const double zPrime_length = sqrt(zPrime.x * zPrime.x + zPrime.y * zPrime.y + zPrime.z * zPrime.z);
+  if (zPrime_length > 0.0) {
+    zPrime.x /= zPrime_length;
+    zPrime.y /= zPrime_length;
+    zPrime.z /= zPrime_length;
+  }
+
   /* Crossproduct of zPrime and xPrime yields yPrime */
   mb_3D_vector yPrime;
   yPrime.x = zPrime.y * xPrime.z - zPrime.z * xPrime.y;
