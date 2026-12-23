@@ -346,83 +346,26 @@ int mb_lever(int verbose, double sonar_offset_x, double sonar_offset_y, double s
     fprintf(stderr, "dbg2       vru_roll:       %f\n", vru_roll);
   }
 
-  /* do lever calculation to find heave implied by roll and pitch
-     for a sonar displaced from the vru:
-      x = r * COS(pitch) * COS(roll)
-      y = r * SIN(pitch)
-      z = r * COS(pitch) * SIN(roll) */
-  /* get net offset between sonar and vru */
+  /* rotate the offset of the sonar by roll and then pitch:
+      x: positive to starboard, y: positive forward, z: positive down
+      roll: positive starboard down, pitch: positive forward up */
+  const double sin_roll = sin(DTR * vru_roll);
+  const double cos_roll = cos(DTR * vru_roll);
+  const double sin_pitch = sin(DTR * vru_pitch);
+  const double cos_pitch = cos(DTR * vru_pitch);
+
+  /* get heave change due to the lever arm between the vru and the sonar */
   double xx = sonar_offset_x - vru_offset_x;
   double yy = sonar_offset_y - vru_offset_y;
   double zz = sonar_offset_z - vru_offset_z;
-  double r = sqrt(xx * xx + yy * yy + zz * zz);
+  *lever_z = (xx * sin_roll + zz * cos_roll) * cos_pitch - yy * sin_pitch - zz;
 
-  /* lever arm only matters if offset is nonzero */
-  if (r > 0.0) {
-    /* get initial angles */
-    double roll = RTD * acos(xx / r);
-    if (zz < 0.0)
-      roll = -roll;
-    double pitch;
-    if (sin(DTR * roll) != 0.0)
-      pitch = RTD * asin(yy / (r * sin(DTR * roll)));
-    else
-      pitch = 0.0;
-
-    /* apply angle change */
-    pitch += vru_pitch;
-    roll += vru_roll;
-
-    /* calculate new offsets */
-    // const double x = r * cos(DTR * roll);
-    // const double y = r * sin(DTR * pitch) * sin(DTR * roll);
-    const double z = r * cos(DTR * pitch) * sin(DTR * roll);
-
-    /* get heave change due to lever arm */
-    *lever_z = z - zz;
-  }
-  else {
-    *lever_z = 0.0;
-  }
-
-  /* do lever calculation to find position shift implied by roll and pitch
-     for a sonar displaced from the nav sensor:
-      x = r * COS(pitch) * COS(roll)
-      y = r * SIN(pitch)
-      z = r * COS(pitch) * SIN(roll) */
-  /* get net offset between sonar and nav sensor */
+  /* get position change due to the lever arm between the nav sensor and the sonar */
   xx = sonar_offset_x - nav_offset_x;
   yy = sonar_offset_y - nav_offset_y;
   zz = sonar_offset_z - nav_offset_z;
-  r = sqrt(xx * xx + yy * yy + zz * zz);
-
-  /* lever arm only matters if offset is nonzero */
-  if (r > 0.0) {
-    /* get initial angles */
-    double roll = RTD * acos(xx / r);
-    double pitch;
-    if (sin(DTR * roll) != 0.0)
-      pitch = RTD * asin(yy / (r * sin(DTR * roll)));
-    else
-      pitch = 0.0;
-
-    /* apply angle change */
-    pitch += vru_pitch;
-    roll += vru_roll;
-
-    /* calculate new offsets */
-    const double x = r * cos(DTR * roll);
-    const double y = r * sin(DTR * pitch) * sin(DTR * roll);
-    // const double z = r * cos(DTR * pitch) * sin(DTR * roll);
-
-    /* get position change due to lever arm */
-    *lever_x = x - xx;
-    *lever_y = y - yy;
-  }
-  else {
-    *lever_x = 0.0;
-    *lever_y = 0.0;
-  }
+  *lever_x = xx * cos_roll - zz * sin_roll - xx;
+  *lever_y = yy * cos_pitch + (xx * sin_roll + zz * cos_roll) * sin_pitch - yy;
 
   /* assume success */
   *error = MB_ERROR_NO_ERROR;

@@ -236,6 +236,23 @@ class KmallProgramsTest(unittest.TestCase):
       self.assertRegex(text, r'distance +3000\.0+ 4000\.0')
       self.assertRegex(text, r'speed +0\.0+ 1\.0')
 
+  def testLeverArm(self):
+    """LEVERMODE changes the depths by the vertical part of the lever arm turned with roll and pitch."""
+    before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#zRP')
+    self.assertGreater(len(before), 3000)
+    for x, y, z in ((5.0, 0.0, 6.0), (0.0, 20.0, 6.0), (5.0, 20.0, 6.0), (-5.0, -19.0, 0.0)):
+      with self.subTest(x=x, y=y, z=z):
+        shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'lever.mb261'))
+        run('mbset', '-F261', '-Ilever.mb261', '-PLEVERMODE:1', '-PSONAROFFSETX:%f' % x, '-PSONAROFFSETY:%f' % y,
+            '-PSONAROFFSETZ:%f' % z, cwd=self.dir)
+        run('mbprocess', '-F261', '-Ilever.mb261', '-P', cwd=self.dir)
+        after = self.rows('mblist', '-F261', '-Ileverp.mb261', '-MA', '-OM#z')
+        self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+        for (time_d, beam, depth, roll, pitch), row in zip(before, after):
+          roll, pitch = math.radians(roll), math.radians(pitch)
+          lever = (x * math.sin(roll) + z * math.cos(roll)) * math.cos(pitch) - y * math.sin(pitch) - z
+          self.assertAlmostEqual(row[2] - depth, lever, delta=0.002)
+
 
 if __name__ == '__main__':
   unittest.main()
