@@ -404,7 +404,6 @@ int main(int argc, char **argv) {
   void *pjptr = nullptr;
   double reference_lon, reference_lat;
   int utm_zone;
-  double naveasting, navnorthing;
   double headingx, headingy, mtodeglon, mtodeglat;
 
   /* process argument list */
@@ -834,11 +833,6 @@ int main(int argc, char **argv) {
       if (error == MB_ERROR_NO_ERROR && kind != MB_DATA_DATA)
         error = MB_ERROR_OTHER;
 
-      /* get projected navigation if needed (projection already resolved
-       * above, before the file loop began) */
-      if (error <= MB_ERROR_NO_ERROR && kind == MB_DATA_DATA && use_projection)
-        mb_proj_forward(verbose, pjptr, navlon, navlat, &naveasting, &navnorthing, &error);
-
       if (verbose >= 2) {
         fprintf(stderr, "\ndbg2  Ping read in program <%s>\n", program_name);
         fprintf(stderr, "dbg2       kind:           %d\n", kind);
@@ -867,14 +861,11 @@ int main(int argc, char **argv) {
           if (!mb_beam_ok(beamflag[j]))
             continue;
 
-          double x, y;
-          if (use_projection) {
-            x = naveasting + headingy * bathacrosstrack[j] + headingx * bathalongtrack[j];
-            y = navnorthing - headingx * bathacrosstrack[j] + headingy * bathalongtrack[j];
-          } else {
-            x = navlon + headingy * mtodeglon * bathacrosstrack[j] + headingx * mtodeglon * bathalongtrack[j];
-            y = navlat - headingx * mtodeglat * bathacrosstrack[j] + headingy * mtodeglat * bathalongtrack[j];
-          }
+          /* in a projection north is not true north: project the position of the sounding */
+          double x = navlon + headingy * mtodeglon * bathacrosstrack[j] + headingx * mtodeglon * bathalongtrack[j];
+          double y = navlat - headingx * mtodeglat * bathacrosstrack[j] + headingy * mtodeglat * bathalongtrack[j];
+          if (use_projection)
+            mb_proj_forward(verbose, pjptr, x, y, &x, &y, &error);
 
           /* LAS elevation is positive up; bathymetry depths are positive down */
           const double z = -bath[j];

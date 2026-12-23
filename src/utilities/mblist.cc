@@ -440,6 +440,17 @@ int get_bathyslope(int verbose, int ndepths, double *depths, double *depthacross
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Gets the projected position of a sounding or pixel. Its longitude and latitude are
+    projected, because in a projection north is not true north (except along the central
+    meridian), and a meter is not exactly a meter. */
+int project_offset(int verbose, void *pjptr, double navlon, double navlat, double headingx, double headingy,
+                   double mtodeglon, double mtodeglat, double acrosstrack, double alongtrack,
+                   double *easting, double *northing, int *error) {
+  const double lon = navlon + headingy * mtodeglon * acrosstrack + headingx * mtodeglon * alongtrack;
+  const double lat = navlat - headingx * mtodeglat * acrosstrack + headingy * mtodeglat * alongtrack;
+  return (mb_proj_forward(verbose, pjptr, lon, lat, easting, northing, error));
+}
+/*--------------------------------------------------------------------*/
 int printsimplevalue(int verbose, FILE *output, double value, int width, int precision, bool ascii, bool *invert, bool *flipsign,
                      int *error) {
   if (verbose >= 2) {
@@ -1584,6 +1595,7 @@ int main(int argc, char **argv) {
   double reference_lon, reference_lat;
   int utm_zone;
   double naveasting, navnorthing, deasting, dnorthing;
+  double offeasting, offnorthing;
 
   /* ttimes data values */
    int tt_nbeams = 0;
@@ -4479,8 +4491,11 @@ if (error == MB_ERROR_NO_ERROR)
                       deasting = 0.0;
                     else
                       deasting = naveasting;
-                    if (!sensornav_next_value && (beam_set != MBLIST_SET_OFF || k != j))
-                      deasting += headingy * bathacrosstrack[k] + headingx * bathalongtrack[k];
+                    if (!sensornav_next_value && (beam_set != MBLIST_SET_OFF || k != j)) {
+                      project_offset(verbose, pjptr, navlon, navlat, headingx, headingy, mtodeglon, mtodeglat,
+                                     bathacrosstrack[k], bathalongtrack[k], &offeasting, &offnorthing, &error);
+                      deasting += offeasting - naveasting;
+                    }
                     printsimplevalue(verbose, output[i], deasting, 15, 3, ascii, &invert_next_value,
                                      &signflip_next_value, &error);
                   }
@@ -4535,8 +4550,11 @@ if (error == MB_ERROR_NO_ERROR)
                       dnorthing = 0.0;
                     else
                       dnorthing = navnorthing;
-                    if (!sensornav_next_value && (beam_set != MBLIST_SET_OFF || k != j))
-                      dnorthing += -headingx * bathacrosstrack[k] + headingy * bathalongtrack[k];
+                    if (!sensornav_next_value && (beam_set != MBLIST_SET_OFF || k != j)) {
+                      project_offset(verbose, pjptr, navlon, navlat, headingx, headingy, mtodeglon, mtodeglat,
+                                     bathacrosstrack[k], bathalongtrack[k], &offeasting, &offnorthing, &error);
+                      dnorthing += offnorthing - navnorthing;
+                    }
                     printsimplevalue(verbose, output[i], dnorthing, 15, 3, ascii, &invert_next_value,
                                      &signflip_next_value, &error);
                   }
@@ -5533,8 +5551,11 @@ if (error == MB_ERROR_NO_ERROR)
                       deasting = 0.0;
                     else
                       deasting = naveasting;
-                    if (!sensornav_next_value && (pixel_set != MBLIST_SET_OFF || k != j))
-                      deasting += headingy * ssacrosstrack[k] + headingx * ssalongtrack[k];
+                    if (!sensornav_next_value && (pixel_set != MBLIST_SET_OFF || k != j)) {
+                      project_offset(verbose, pjptr, navlon, navlat, headingx, headingy, mtodeglon, mtodeglat,
+                                     ssacrosstrack[k], ssalongtrack[k], &offeasting, &offnorthing, &error);
+                      deasting += offeasting - naveasting;
+                    }
                     printsimplevalue(verbose, output[i], deasting, 15, 3, ascii, &invert_next_value,
                                      &signflip_next_value, &error);
                   }
@@ -5588,8 +5609,11 @@ if (error == MB_ERROR_NO_ERROR)
                       dnorthing = 0.0;
                     else
                       dnorthing = navnorthing;
-                    if (!sensornav_next_value && (beam_set != MBLIST_SET_OFF || k != j))
-                      dnorthing += -headingx * ssacrosstrack[k] + headingy * ssalongtrack[k];
+                    if (!sensornav_next_value && (pixel_set != MBLIST_SET_OFF || k != j)) {
+                      project_offset(verbose, pjptr, navlon, navlat, headingx, headingy, mtodeglon, mtodeglat,
+                                     ssacrosstrack[k], ssalongtrack[k], &offeasting, &offnorthing, &error);
+                      dnorthing += offnorthing - navnorthing;
+                    }
                     printsimplevalue(verbose, output[i], dnorthing, 15, 3, ascii, &invert_next_value,
                                      &signflip_next_value, &error);
                   }

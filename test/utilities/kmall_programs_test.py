@@ -83,6 +83,51 @@ class KmallProgramsTest(unittest.TestCase):
     self.assertGreater(first, 890.0)
     self.assertGreater(last, 890.0)
 
+  @staticmethod
+  def utm(longitude, latitude, zone):
+    """The UTM position (WGS 84) of a longitude and latitude north of the equator, from the series of Krueger."""
+    f = 1.0 / 298.257223563
+    n = f / (2.0 - f)
+    e = 2.0 * math.sqrt(n) / (1.0 + n)
+    scale = 0.9996 * 6378137.0 / (1.0 + n) * (1.0 + n**2 / 4.0 + n**4 / 64.0)
+    alpha = (n / 2.0 - 2.0 * n**2 / 3.0 + 5.0 * n**3 / 16.0, 13.0 * n**2 / 48.0 - 3.0 * n**3 / 5.0, 61.0 * n**3 / 240.0)
+    delta = math.radians(longitude - (6 * zone - 183))
+    sine = math.sin(math.radians(latitude))
+    t = math.sinh(math.atanh(sine) - e * math.atanh(e * sine))
+    xi = math.atan2(t, math.cos(delta))
+    eta = math.atanh(math.sin(delta) / math.hypot(1.0, t))
+    x = eta + sum(a * math.cos(2 * j * xi) * math.sinh(2 * j * eta) for j, a in enumerate(alpha, 1))
+    y = xi + sum(a * math.sin(2 * j * xi) * math.cosh(2 * j * eta) for j, a in enumerate(alpha, 1))
+    return 500000.0 + scale * x, scale * y
+
+  def testMblistProjectedPositions(self):
+    """Easting and northing of the soundings and pixels are those of their longitudes and latitudes."""
+    for selection in '-MA', '-NA':
+      rows = self.rows('mblist', '-F261', '-Iraw.mb261', '-JU', selection, '-OXY^X^Y')
+      self.assertGreater(len(rows), 3000)
+      for longitude, latitude, easting, northing in rows:
+        x, y = self.utm(longitude, latitude, 17)
+        self.assertAlmostEqual(x, easting, delta=0.005)
+        self.assertAlmostEqual(y, northing, delta=0.005)
+
+  def testMbswath2lasPositions(self):
+    """The points of a projected LAS file are the good soundings at their projected positions. The program reads
+    the reduced *.fbt file, in which the distances and depths are rounded by some centimeters."""
+    run('mbswath2las', '-F261', '-Iraw.kmall', '-JU', '-Oraw.las', cwd=self.dir)
+    with open(os.path.join(self.dir, 'raw.las'), 'rb') as f:
+      las = f.read()
+    points, = struct.unpack_from('<I', las, 96)
+    length, = struct.unpack_from('<H', las, 105)
+    scale = struct.unpack_from('<3d', las, 131)
+    offset = struct.unpack_from('<3d', las, 155)
+    rows = [row for row in self.rows('mblist', '-F261', '-Iraw.kmall', '-MA', '-OXYz#') if row[2] > 0.0]
+    self.assertEqual(len(rows), (len(las) - points) // length)
+    for i, (longitude, latitude, depth, _) in enumerate(rows):
+      xyz = [s * v + o for s, v, o in zip(scale, struct.unpack_from('<3i', las, points + i * length), offset)]
+      expected = self.utm(longitude, latitude, 17) + (-depth, )
+      for a, b in zip(xyz, expected):
+        self.assertAlmostEqual(a, b, delta=0.15)
+
 
 if __name__ == '__main__':
   unittest.main()
