@@ -174,6 +174,26 @@ class KmallTwoSwathsTest(unittest.TestCase):
         run('mbprocess', '-F261', '-Iimplicit.mb261', cwd=self.dir)
         self.assertEqual(self.beams('implicitp.mb261', 'M#DzF'), self.beams('raw.mb261', 'M#DzF'))
 
+  def testMbvoxelcleanHeading(self):
+    """mbvoxelclean places the soundings of each ping with the heading of that ping."""
+    # the ship turns by 90 degrees between the pings, so that their swaths cross
+    first, second = sorted({time for time, _ in self.swaths})
+    with open(os.path.join(self.dir, 'heading.txt'), 'w') as f:
+      f.write(''.join('%.3f %.1f\n' % row for row in (
+          (first - 60.0, 88.0), (first + 2.0, 88.0), (second - 1.0, 178.0), (second + 60.0, 178.0))))
+    shutil.copy(os.path.join(self.dir, 'raw.kmall'), os.path.join(self.dir, 'turned.kmall'))
+    run('mbpreprocess', '--input=turned.kmall', '--format=261', '--heading-file=heading.txt',
+        '--heading-file-format=1', cwd=self.dir)
+    # a ping has fewer than 45 soundings within 100 m, both pings together have more
+    run('mbvoxelclean', '--input=turned.mb261', '--format=261', '--voxel-size=100/2000', '--occupy-threshold=45',
+        '--flag-empty', '--ignore-occupied', cwd=self.dir)
+    text = run('mbdumpesf', '-Iturned.mb261.esf', cwd=self.dir)
+    flagged = {(round(float(time), 3), int(beam)) for time, beam in re.findall(r' time: (\S+) .*? beam:(\d+) ', text)}
+    outside = {(time, beam) for (time, _), beams in self.swaths.items() for beam, distance, _ in beams
+               if abs(distance) > 300.0}
+    self.assertEqual(outside - flagged, set())
+    self.assertLess(len(flagged), 1.2 * len(outside))
+
 
 if __name__ == '__main__':
   unittest.main()

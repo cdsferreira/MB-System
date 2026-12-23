@@ -597,12 +597,10 @@ int main(int argc, char **argv) {
         }
       }
 
-      /* define local cartesian coordinate system based on first ping navigation and heading */
+      /* define local cartesian coordinate system based on first ping navigation */
       double mtodeglon;
       double mtodeglat;
       mb_coor_scale(verbose, mb_info.lat_start, &mtodeglon, &mtodeglat);
-      const double headingx = sin(mb_info.heading_start * DTR);
-      const double headingy = cos(mb_info.heading_start * DTR);
 
       /* check for "fast bathymetry" or "fbt" file */
       strcpy(swathfileread, swathfile);
@@ -791,6 +789,8 @@ int main(int argc, char **argv) {
           const double sensorx = (navlon - mb_info.lon_start) / mtodeglon;
           const double sensory = (navlat - mb_info.lat_start) / mtodeglat;
           const double sensorz = -sensordepth;
+          const double headingx = sin(heading * DTR);
+          const double headingy = cos(heading * DTR);
           for (int j = 0; j < beams_bath; j++) {
             pings[n_pings].beamflag[j] = beamflag[j];
             pings[n_pings].beamflagorg[j] = beamflag[j];
