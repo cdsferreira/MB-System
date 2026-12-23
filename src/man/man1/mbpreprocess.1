@@ -349,7 +349,8 @@ installation parameters, normally at the vessel reference point.
 By default \fBmbpreprocess\fP attempts to use navigation values included in the
 input data. The file has to cover the time of the survey data: a ping before its first or
 after its last value has that value, and \fBmbpreprocess\fP then prints a warning with the
-number of these pings and the longest time to that value. The same holds for the files
+number of these pings and the longest time to that value. A line with a value that is not a
+number (nan), as some programs write for a missing value, is skipped. The same holds for the files
 of sensor depth, heading and attitude.
 .TP
 .B \-\-nav-file-format\fP=\fIformat_id\fP
@@ -405,8 +406,10 @@ value are:
       one receiver.
       These sentences have the time of the day. The date is read from the
       ZDA or UNX sentences (hhmmss.ss,dd,mm,yyyy) or the DAT sentences (yyyymmdd) of the
-      file, at least one of which has to come before the first position. A GLL sentence
-      without time gets the time of the last ZDA or UNX sentence.
+      file, at least one of which has to come before the first position. It also changes
+      at midnight without a new one of these sentences, if the positions are less than
+      12 hours apart. A GLL sentence without time gets the time of the last ZDA or UNX
+      sentence. Positions whose time does not fit in the order of the others are left out.
 .br
    8: Simrad 90 format navigation files with lines
       of the form:

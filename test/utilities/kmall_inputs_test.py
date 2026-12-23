@@ -194,6 +194,17 @@ class KmallInputsTest(unittest.TestCase):
     listing, _ = self.run_program('mblist', '--input=file.mb261', '--format=261', '--output-format=cz', '--beam-range=A')
     return [[float(value) for value in line.split()] for line in listing.splitlines()]
 
+  def process(self, name, *parameters):
+    """Run mbprocess on an output file of mbpreprocess with parameters for mbset. Returns the navigation, attitude and soundings
+    that it writes."""
+    output = name.replace('.mb261', 'p.mb261')
+    if os.path.exists(os.path.join(self.directory.name, output)):  # mbprocess may stop without a new one
+      os.remove(os.path.join(self.directory.name, output))
+    self.run_program('mbset', '--input=' + name, *parameters)
+    self.run_program('mbprocess', '--force', '--input=' + name)
+    os.remove(os.path.join(self.directory.name, name + '.par'))
+    return self.run_program('mblist', '--input=' + output, '--format=261', '--output-format=tMXYHcRPrz', '--beam-range=A')[0]
+
   def testActiveEm(self):
     """Heading and attitude come from the ACTIVE_EM sensor with its angular offsets (heading 0.15 degrees, those of the
     other sensor are 0), the positions from the ACTIVE_VEL sensor, as that of the ACTIVE_EM sensor has none."""
@@ -474,6 +485,73 @@ class KmallInputsTest(unittest.TestCase):
           outputs.append(self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')[0])
         self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
 
+  def testWrongNmeaTime(self):
+    """Positions with a wrong time in a file without checksums are left out: one that is 10 hours late, two in a row, or one
+    that is only 2.5 s late, wherever they are."""
+    clock, receiver = [[line.split('*')[0] for line in fixes(self.em304, 0)[1] if name in line] for name in ('ZDA', 'GGA')]
+    self.assertEqual(len(receiver), 5)
+    self.write('own.mb261', self.preprocess(self.em304)[0])
+    for wrong, late in ((0,), 100000), ((1,), 100000), ((2,), 100000), ((3,), 100000), ((0, 1), 100000), ((2,), 2.5):
+      with self.subTest(wrong=wrong, late=late):
+        lines = [clock[0]] + receiver
+        without = [line for i, line in enumerate(lines) if i - 1 not in wrong]
+        for i in wrong:
+          fields = receiver[i].split(',')
+          lines[i + 1] = ','.join([fields[0], '%010.3f' % (float(fields[1]) + late)] + fields[2:])
+        outputs = []
+        for content in (without, lines):
+          self.write('nav.nmea', '\n'.join(content) + '\n')
+          outputs.append(self.preprocess(self.em304, '--nav-file=nav.nmea', '--nav-file-format=7')[0])
+          outputs.append(self.process('own.mb261', '-PNAVFILE:nav.nmea', '-PNAVFORMAT:7'))
+        self.assertTrue(outputs[0] == outputs[2], 'the survey file of mbpreprocess is different')
+        self.assertTrue(outputs[1] == outputs[3], 'the survey file of mbprocess is different')
+
+  def testMissingValues(self):
+    """A line with nan in place of a value is skipped, in the files for mbpreprocess and in those for mbprocess."""
+    motion = samples(self.em712, 1)
+    middle = next(i for i, sample in enumerate(motion) if sample.time > swaths(self.em712)[0].time)
+    self.write('own.mb261', self.preprocess(self.em712)[0])
+    for option, parameter, names in (('nav', 'NAV', ('longitude', 'latitude')), ('sensordepth', 'SONARDEPTH', ('heave',)),
+                                     ('heading', None, ('heading',)), ('attitude', 'ATTITUDE', ('roll', 'pitch', 'heave')),
+                                     (None, 'TIDE', ('heave',))):
+      with self.subTest(option=option, parameter=parameter):
+        lines = [' '.join(['%.9f' % sample.time] + ['%.9f' % getattr(sample, name) for name in names]) + '\n'
+                 for sample in motion]
+        without = lines[:middle] + lines[middle + 1:]
+        missing = lines[:middle] + [lines[middle].rsplit(' ', 1)[0] + ' nan\n'] + lines[middle + 1:]
+        outputs = []
+        for content in (without, missing):
+          self.write('values.txt', ''.join(content))
+          if option:
+            outputs.append(self.preprocess(self.em712, '--%s-file=values.txt' % option, '--%s-file-format=1' % option)[0])
+          if parameter:
+            outputs.append(self.process('own.mb261', '-P%sFILE:values.txt' % parameter, '-P%sFORMAT:1' % parameter))
+        half = len(outputs) // 2
+        self.assertTrue(outputs[:half] == outputs[half:], 'the survey file is different')
+
+    self.write('own.mb261', self.preprocess(self.em304)[0])
+    navigation = pings(self.read('own.mb261'))
+    row = '2021 05 02 00 00 00.000000 %.6f %s %s 0.0 0.0 0.0 0.0 0.0 0.0\n'
+    rows = [row % (ping.time, '%.10f' % ping.longitude, '%.10f' % ping.latitude) for ping in navigation]
+    outputs = []
+    for middle in ([], [row % (navigation[2].time, 'nan', 'nan')]):
+      self.write('file.na0', ''.join(rows[:2] + middle + rows[3:]))
+      outputs.append(self.process('own.mb261', '-PNAVADJFILE:file.na0', '-PNAVADJMODE:1'))
+    self.assertTrue(outputs[0] == outputs[1], 'the survey file is different with adjusted navigation')
+
+  def testShortLines(self):
+    """A line of an fnv file that ends before the heading, the depth or the attitude is skipped."""
+    self.preprocess(self.em304)
+    first, second = [line.split() for line in self.read('file.mb261.fnv').decode().splitlines() if line[0] != '#']
+    self.assertGreater(len(second), 14)
+    for option, columns in (('heading', 9), ('sensordepth', 11), ('attitude', 14)):
+      with self.subTest(option=option):
+        outputs = []
+        for content in ([first], [first, second[:columns]]):
+          self.write('values.fnv', ''.join(' '.join(line) + '\n' for line in content))
+          outputs.append(self.preprocess(self.em304, '--%s-file=values.fnv' % option, '--%s-file-format=9' % option)[0])
+        self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
+
   def testKmallNavigation(self):
     """A KMALL file as navigation file gives the positions, heading and attitude of the motion sensors that the sonar uses,
     with the angular offsets, so that nothing changes if it is the file of the line itself."""
@@ -494,6 +572,19 @@ class KmallInputsTest(unittest.TestCase):
         for value, expected_value in zip(*values):
           self.assertAlmostEqual(value, expected_value, delta=0.011)
 
+  def testKmallNavigationWithoutInstallation(self):
+    """The values of two motion sensors are not mixed if a KMALL navigation file has no installation text (as those written with
+    the data of autonomous vehicles, which have one sensor): the first sensor in the file is used."""
+    parts = [(kind, self.em712[start:start + size]) for start, size, kind, _ in datagrams(self.em712) if kind != b'#IIP']
+    first = next(part[22] for kind, part in parts if kind == b'#SKM')
+    self.assertEqual({part[22] for kind, part in parts if kind == b'#SKM'}, {0, 1})
+    outputs = []
+    for sensors in ((0, 1), (first,)):
+      self.write('nav.kmall', b''.join(part for kind, part in parts if kind != b'#SKM' or part[22] in sensors))
+      outputs.append(self.preprocess(self.em712, '--nav-file=nav.kmall', '--nav-file-format=13')[0])
+      outputs.append(self.process('file.mb261', '-PNAVFILE:nav.kmall', '-PNAVFORMAT:13', '-PNAVHEADING:1'))
+    self.assertTrue(outputs[:2] == outputs[2:], 'the survey file is different')
+
   def testAdjustedNavigationSpline(self):
     """Adjusted navigation that is the same as the navigation of the line changes nothing with spline interpolation."""
     output, _ = self.preprocess(self.em304)
@@ -509,21 +600,29 @@ class KmallInputsTest(unittest.TestCase):
 
   def testFilesThatEndTooEarly(self):
     """Both programs say how many pings a file merged with the data does not cover, and nothing if it covers all."""
-    self.preprocess(self.em304)
-    first, second = [ping.time for ping in pings(self.read('file.mb261'))[::2]]
-    for name, end, expected in (('all pings', second + 1.0, None), ('first ping', first + 1.0, second - first - 1.0)):
-      with self.subTest(name=name):
-        self.write('nav.txt', ''.join('%.6f 0.0 0.0 0.0\n' % time for time in (first - 1.0, end)))
-        self.preprocess(self.em304)
-        self.run_program('mbset', '--input=file.mb261', '-PNAVFILE:nav.txt', '-PNAVFORMAT:1')
-        _, processing = self.run_program('mbprocess', '--force', '--input=file.mb261')
-        _, preprocessing = self.preprocess(self.em304, '--nav-file=nav.txt', '--nav-file-format=1')
-        for messages in (processing, preprocessing):
-          if expected is None:
-            self.assertNotIn('before the first or after the last', messages)
-          else:
-            self.assertRegex(messages, r'1 of 2 survey records of \S+ are before the first or after the last\s+'
-                             r'value of the navigation file \(up to %.2f s\)' % expected)
+    self.write('own.mb261', self.preprocess(self.em304)[0])
+    first, second = [ping.time for ping in pings(self.read('own.mb261'))[::2]]
+    for option, parameter, message in (('nav', 'NAV', 'value of the navigation file'),
+                                       ('heading', None, 'value of the heading file'),
+                                       ('sensordepth', None, 'value of the sensor depth file'),
+                                       (None, 'SONARDEPTH', 'value of the sonar depth file'),
+                                       ('attitude', None, 'not covered by attitude data'),
+                                       (None, 'ATTITUDE', 'value of the attitude file')):
+      for complete, seconds in ((True, second - first + 2.0), (False, 2.0)):
+        with self.subTest(option=option, parameter=parameter, complete=complete):
+          self.write('values.txt', ''.join('%.6f 0.0 0.0 0.0\n' % (first - 1.0 + 0.1 * i * seconds) for i in range(11)))
+          outputs = []
+          if option:
+            outputs.append(self.preprocess(self.em304, '--%s-file=values.txt' % option, '--%s-file-format=1' % option)[1])
+          if parameter:
+            self.run_program('mbset', '--input=own.mb261', '-P%sFILE:values.txt' % parameter, '-P%sFORMAT:1' % parameter)
+            outputs.append(self.run_program('mbprocess', '--force', '--input=own.mb261')[1])
+            os.remove(os.path.join(self.directory.name, 'own.mb261.par'))
+          for output in outputs:
+            if complete:
+              self.assertNotIn(message, output)
+            else:
+              self.assertRegex(output, r'1 of 2 survey records of [\s\S]*%s\s+\(up to %.2f s' % (message, second - first - 1.0))
 
   def testSurveyLatency(self):
     """A time latency applied to the survey changes the time of all swaths of a ping by the same amount, and their
@@ -551,13 +650,15 @@ class KmallInputsTest(unittest.TestCase):
         self.assertEqual(len(listing.split()), 2)
 
   def testLatencyTable(self):
-    """A time latency that changes with time, given as a table in a platform file: the values of the motion sensor are those
-    logged later by the latency, and the swaths are earlier by it. mbmakeplatform can read the table that it writes."""
+    """A time latency that changes with time, given as a table in a platform file (without its line with nan): the values of the
+    motion sensor are those logged later by the latency, and the swaths are earlier by it. mbmakeplatform can read the table
+    that it writes."""
     self.write('file.kmall', self.em712)
     self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
     sensor = re.search('^SOURCE_ROLLPITCH +([0-9]+)', self.read('file.plf').decode(), re.MULTILINE).group(1)
     time = swaths(self.em712)[0].time
-    self.write('latency.txt', '# time (s), latency (s)\n%.6f 0.5\n%.6f 1.0\n%.6f 2.0\n' % (time - 10, time, time + 10))
+    self.write('latency.txt', '# time (s), latency (s)\n%.6f 0.5\n%.6f nan\n%.6f 1.0\n%.6f 2.0\n' %
+               (time - 10, time - 5, time, time + 10))
     for number, name in ((sensor, 'motion.plf'), ('0', 'sonar.plf')):
       self.run_program('mbmakeplatform', '--input=file.plf', '--modify-sensor=' + number,
                        '--modify-time-latency-model=latency.txt', '--output=' + name)

@@ -5875,6 +5875,22 @@ first line of a file.
 
 \---------------------------------------------------------
 .br
+int \fBmb_nmea_select\fP(
+ 		int \fIverbose\fP,
+ 		int \fI*nav_num\fP,
+ 		double \fI*time_d\fP,
+ 		double \fI*lon\fP,
+ 		double \fI*lat\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_nmea_select\fP removes the positions with a wrong
+time from the \fI*nav_num\fP positions that \fBmb_nmea_position\fP
+returned for the lines of a file. It keeps the largest number of
+positions whose times increase, moves them to the start of the arrays
+and returns their number in \fI*nav_num\fP.
+
+\---------------------------------------------------------
+.br
 int \fBmb_loadnavdata\fP(
  		int \fIverbose\fP,
  		char \fI*merge_nav_file\fP,

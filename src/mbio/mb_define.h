@@ -803,6 +803,7 @@ int mb_altint_add(int verbose, void *mbio_ptr, double time_d, double altitude, i
 int mb_altint_interp(int verbose, void *mbio_ptr, double time_d, double *altitude, int *error);
 int mb_nmea_position(int verbose, const char *line, int nav_format, double *clock_time_d, double *earliest_time_d,
                      double *time_d, double *lon, double *lat, int *error);
+int mb_nmea_select(int verbose, int *nav_num, double *time_d, double *lon, double *lat, int *error);
 int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int merge_nav_lonflip, int *merge_nav_num,
                    int *merge_nav_alloc, double **merge_nav_time_d, double **merge_nav_lon, double **merge_nav_lat,
                    double **merge_nav_speed, int *error);

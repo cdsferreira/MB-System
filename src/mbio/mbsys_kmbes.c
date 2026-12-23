@@ -1496,7 +1496,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         double dx, dy, dt;
         mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
         speed = 0.0;
-        if (interp_status == MB_SUCCESS && jnav > 0) {
+        if (interp_status == MB_SUCCESS && jnav > 0 && pars->n_nav > 1) {
           int j1;
           int j2;
           if (jnav > 1) {

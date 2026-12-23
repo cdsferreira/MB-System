@@ -1979,6 +1979,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             npitch[nnav] = 0.0;
             nheave[nnav] = 0.0;
           }
+          nav_ok = std::isfinite(nheading[nnav] + nspeed[nnav] + ndraft[nnav] + nroll[nnav] + npitch[nnav] + nheave[nnav]);
         }
       }
 
@@ -2020,6 +2021,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           nlon[nnav] = nlon[nnav] + 360.0;
       }
 
+      /* skip a line with a value that is not a number */
+      nav_ok = nav_ok && std::isfinite(ntime[nnav]) && std::isfinite(nlon[nnav]) && std::isfinite(nlat[nnav]);
+
       /* output some debug values */
       if (verbose >= 5 && nav_ok) {
         fprintf(stderr, "\ndbg5  New navigation point read in program <%s>\n", program_name);
@@ -2036,6 +2040,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           nnav++;
         else if (ntime[nnav] > ntime[nnav - 1])
           nnav++;
+        /* the times of NMEA positions are checked below */
+        else if (process->mbp_nav_format == 6 || process->mbp_nav_format == 7)
+          nnav++;
         else if (nnav > 0 && ntime[nnav] <= ntime[nnav - 1] && verbose >= 5) {
           fprintf(stderr, "\ndbg5  Navigation time error in program <%s>\n", program_name);
           fprintf(stderr, "dbg5       nav[%d]: %f %f %f\n", nnav - 1, ntime[nnav - 1], nlon[nnav - 1],
@@ -2046,6 +2053,17 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       strncpy(buffer, "", sizeof(buffer));
     }
     fclose(tfp);
+
+    /* leave out NMEA positions with a wrong time */
+    if (process->mbp_nav_format == 6 || process->mbp_nav_format == 7) {
+      if (mb_nmea_select(verbose, &nnav, ntime, nlon, nlat, error) != MB_SUCCESS) {
+        char *message = nullptr;
+        mb_error(verbose, *error, &message);
+        fprintf(stderr, "\nMBIO Error allocating data arrays:\n%s\n", message);
+        fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+        exit(*error);
+      }
+    }
     } /* end else (ASCII nav formats) */
 
     /* check for nav */
@@ -2161,6 +2179,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         else if (lonflip == 1 && nalon[nanav] < 0.0)
           nalon[nanav] = nalon[nanav] + 360.0;
       }
+
+      /* skip a line with a value that is not a number */
+      nav_ok = nav_ok && std::isfinite(natime[nanav]) && std::isfinite(nalon[nanav]) && std::isfinite(nalat[nanav])
+               && (process->mbp_navadj_mode != MBP_NAVADJ_LLZ || std::isfinite(naz[nanav]));
 
       /* output some debug values */
       if (verbose >= 5 && nav_ok) {
@@ -2372,6 +2394,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         }
       }
 
+      /* skip a line with a value that is not a number */
+      attitude_ok = attitude_ok && std::isfinite(attitudetime[nattitude]) && std::isfinite(attituderoll[nattitude])
+                    && std::isfinite(attitudepitch[nattitude]) && std::isfinite(attitudeheave[nattitude]);
+
       /* output some debug values */
       if (verbose >= 5 && attitude_ok) {
         fprintf(stderr, "\ndbg5  New attitude point read in program <%s>\n", program_name);
@@ -2572,6 +2598,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         }
       }
 
+      /* skip a line with a value that is not a number */
+      sensordepth_ok = sensordepth_ok && std::isfinite(fsensordepthtime[nsensordepth])
+                       && std::isfinite(fsensordepth[nsensordepth]);
+
       /* output some debug values */
       if (verbose >= 5 && sensordepth_ok) {
         fprintf(stderr, "\ndbg5  New sensordepth point read in program <%s>\n", program_name);
@@ -2726,6 +2756,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             tide_ok = true;
         }
       }
+
+      /* skip a line with a value that is not a number */
+      tide_ok = tide_ok && std::isfinite(tidetime[ntide]) && std::isfinite(tide[ntide]);
 
       /* output some debug values */
       if (verbose >= 5 && tide_ok) {

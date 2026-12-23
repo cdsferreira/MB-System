@@ -2009,9 +2009,11 @@ int main(int argc, char **argv) {
           tmp_sensor.num_time_latency = 0;
           while ((result = fgets(buffer, MB_PATH_MAXLINE, tfp)) == buffer) {
             if (buffer[0] != '#') {
-              /* read the time and time latency pair */
+              /* read the time and time latency pair, skip values that are not a number */
               if (sscanf(buffer, "%lf %lf", &tmp_sensor.time_latency_time_d[tmp_sensor.num_time_latency],
-                         &tmp_sensor.time_latency_value[tmp_sensor.num_time_latency]) == 2)
+                         &tmp_sensor.time_latency_value[tmp_sensor.num_time_latency]) == 2
+                  && std::isfinite(tmp_sensor.time_latency_time_d[tmp_sensor.num_time_latency])
+                  && std::isfinite(tmp_sensor.time_latency_value[tmp_sensor.num_time_latency]))
                 tmp_sensor.num_time_latency++;
             }
           }
@@ -2257,9 +2259,11 @@ int main(int argc, char **argv) {
             active_sensor->num_time_latency = 0;
             while ((result = fgets(buffer, MB_PATH_MAXLINE, tfp)) == buffer) {
               if (buffer[0] != '#') {
-                /* read the time and time latency pair */
+                /* read the time and time latency pair, skip values that are not a number */
                 if (sscanf(buffer, "%lf %lf", &active_sensor->time_latency_time_d[active_sensor->num_time_latency],
-                           &active_sensor->time_latency_value[active_sensor->num_time_latency]) == 2)
+                           &active_sensor->time_latency_value[active_sensor->num_time_latency]) == 2
+                    && std::isfinite(active_sensor->time_latency_time_d[active_sensor->num_time_latency])
+                    && std::isfinite(active_sensor->time_latency_value[active_sensor->num_time_latency]))
                   active_sensor->num_time_latency++;
               }
             }

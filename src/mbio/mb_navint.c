@@ -1242,9 +1242,10 @@ static double mb_nmea_seconds(const char *field) {
 /* 	function mb_nmea_position reads one line of a navigation file with NMEA 0183
 	sentences, and returns the position if it is a GLL sentence (navigation format
 	MB_PR_NAV_FORMAT_NMEAGLL) or a GGA sentence (MB_PR_NAV_FORMAT_NMEAGGA) with a
-	valid position. These sentences have the time of the day. The date is that of the
-	last ZDA or UNX sentence (hhmmss.ss,dd,mm,yyyy) or DAT sentence (yyyymmdd), and
-	changes at midnight. A position without time has the time of the last ZDA or UNX
+	valid position. These sentences have the time of the day. The date is the one for
+	which this time is nearest to that of the last position, or of the ZDA or UNX sentence
+	(hhmmss.ss,dd,mm,yyyy) if this came later. A DAT sentence (yyyymmdd) also gives the
+	date. A position without time has the time of the last ZDA or UNX
 	sentence. The arguments clock_time_d and earliest_time_d keep the time of the last
 	ZDA or UNX sentence and the earliest possible time of the next position (seconds
 	since 1970) from one line to the next; both have to be -1.0 before the first line.
@@ -1269,7 +1270,7 @@ int mb_nmea_position(int verbose, const char *line, int nav_format, double *cloc
 	const char *sentence = name[0] == '$' && strlen(name) == 6 && mb_nmea_intact(line) ? &name[3] : "";
 	const bool gga = strcmp(sentence, "GGA") == 0;
 
-	/* the date - a position can be up to one hour older than the sentence before it */
+	/* the date */
 	if (strcmp(sentence, "ZDA") == 0 || strcmp(sentence, "UNX") == 0 || strcmp(sentence, "DAT") == 0) {
 		const bool dat = strcmp(sentence, "DAT") == 0;
 		int time_i[7] = {0, 0, 0, 0, 0, 0, 0};
@@ -1288,10 +1289,10 @@ int mb_nmea_position(int verbose, const char *line, int nav_format, double *cloc
 		if (time_i[1] > 0 && time_i[2] > 0 && mb_get_time(verbose, time_i, &day_d) == MB_SUCCESS) {
 			if (!dat) {
 				*clock_time_d = day_d + seconds;
-				*earliest_time_d = *clock_time_d - 3600.0;
+				*earliest_time_d = *clock_time_d - 43200.0;
 			}
 			/* a new day, unless the last position is of this day or of the hour before it */
-			else if (*earliest_time_d < day_d - 7200.0 || *earliest_time_d >= day_d + 86400.0)
+			else if (*earliest_time_d < day_d - 46800.0 || *earliest_time_d >= day_d + 46800.0)
 				*earliest_time_d = day_d;
 		}
 	}
@@ -1311,10 +1312,10 @@ int mb_nmea_position(int verbose, const char *line, int nav_format, double *cloc
 		                   && longitude[0] != '\0' && (strcmp(east, "E") == 0 || strcmp(east, "W") == 0)
 		                   && strcmp(quality, gga ? "0" : "V") != 0;
 		if (valid && *earliest_time_d >= 0.0 && hhmmss[0] != '\0') {
-			/* the first date for which the time is not too early */
+			/* the date that puts the position in the 24 hours around the last time */
 			*time_d = mb_nmea_seconds(hhmmss);
 			*time_d += 86400.0 * ceil((*earliest_time_d - *time_d) / 86400.0);
-			*earliest_time_d = *time_d - 3600.0;
+			*earliest_time_d = *time_d - 43200.0;
 			status = MB_SUCCESS;
 		}
 		else if (valid && *clock_time_d >= 0.0 && hhmmss[0] == '\0') {
@@ -1337,6 +1338,82 @@ int mb_nmea_position(int verbose, const char *line, int nav_format, double *cloc
 			fprintf(stderr, "dbg2       lon:                    %f\n", *lon);
 			fprintf(stderr, "dbg2       lat:                    %f\n", *lat);
 		}
+		fprintf(stderr, "dbg2       error:                  %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:                 %d\n", status);
+	}
+
+	return (status);
+}
+
+/*--------------------------------------------------------------------*/
+/* 	function mb_nmea_select removes the positions with a wrong time from the nav_num
+	positions that mb_nmea_position returned for the lines of a file. It keeps the
+	largest number of positions with increasing times, so that some wrong times do no
+	harm. If there is a choice it starts with the latest time and goes on with the
+	earliest ones, and of positions with the same time it keeps the first. */
+int mb_nmea_select(int verbose, int *nav_num, double *time_d, double *lon, double *lat, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:                %d\n", verbose);
+		fprintf(stderr, "dbg2       nav_num:                %d\n", *nav_num);
+		fprintf(stderr, "dbg2       time_d:                 %p\n", time_d);
+		fprintf(stderr, "dbg2       lon:                    %p\n", lon);
+		fprintf(stderr, "dbg2       lat:                    %p\n", lat);
+	}
+
+	/* length[i] is the largest number of positions with increasing times that starts with
+	    position i, and start_time_d[n-1] the latest time with which n such positions start */
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+	int *length = NULL;
+	double *start_time_d = NULL;
+	if (*nav_num > 0) {
+		status = mb_mallocd(verbose, __FILE__, __LINE__, *nav_num * sizeof(int), (void **)&length, error);
+		if (status == MB_SUCCESS)
+			status = mb_mallocd(verbose, __FILE__, __LINE__, *nav_num * sizeof(double), (void **)&start_time_d, error);
+	}
+	if (status == MB_SUCCESS) {
+		int longest = 0;
+		for (int i = *nav_num - 1; i >= 0; i--) {
+			int n = 0;
+			int nmax = longest;
+			while (n < nmax) {
+				const int middle = (n + nmax) / 2;
+				if (start_time_d[middle] > time_d[i])
+					n = middle + 1;
+				else
+					nmax = middle;
+			}
+			start_time_d[n] = time_d[i];
+			length[i] = n + 1;
+			if (n == longest)
+				longest++;
+		}
+
+		/* place n is taken by the first position that starts a sequence with the right length,
+		    and by a later one if that is earlier in time, which then replaces all after it */
+		int num = 0;
+		for (int i = 0; i < *nav_num; i++) {
+			const int n = longest - length[i];
+			if (n <= num && (n == 0 ? num == 0 : time_d[i] > time_d[n - 1]) && (n == num || time_d[i] < time_d[n])) {
+				time_d[n] = time_d[i];
+				lon[n] = lon[i];
+				lat[n] = lat[i];
+				num = n + 1;
+			}
+		}
+		*nav_num = num;
+	}
+	int error_free = MB_ERROR_NO_ERROR;
+	mb_freed(verbose, __FILE__, __LINE__, (void **)&length, &error_free);
+	mb_freed(verbose, __FILE__, __LINE__, (void **)&start_time_d, &error_free);
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       nav_num:                %d\n", *nav_num);
 		fprintf(stderr, "dbg2       error:                  %d\n", *error);
 		fprintf(stderr, "dbg2  Return status:\n");
 		fprintf(stderr, "dbg2       status:                 %d\n", status);
@@ -1803,6 +1880,10 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 						n_lon[nrecord] = n_lon[nrecord] + 360.0;
 				}
 
+				/* skip a line with a value that is not a number */
+				nav_ok = nav_ok && isfinite(n_time_d[nrecord]) && isfinite(n_lon[nrecord])
+				         && isfinite(n_lat[nrecord]) && isfinite(n_speed[nrecord]);
+
 				/* output some debug values */
 				if (verbose >= 5 && nav_ok) {
 					fprintf(stderr, "\ndbg5  New navigation point read in function <%s>\n", __func__);
@@ -1819,6 +1900,9 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 						nrecord++;
 					else if (n_time_d[nrecord] > n_time_d[nrecord - 1])
 						nrecord++;
+					/* the times of NMEA positions are checked below */
+					else if (merge_nav_format == MB_PR_NAV_FORMAT_NMEAGLL || merge_nav_format == MB_PR_NAV_FORMAT_NMEAGGA)
+						nrecord++;
 					else if (nrecord > 0 && n_time_d[nrecord] <= n_time_d[nrecord - 1] && verbose >= 5) {
 						fprintf(stderr, "\ndbg5  Navigation time error in function <%s>\n", __func__);
 						fprintf(stderr, "dbg5       nav[%d]: %f %f %f\n", nrecord - 1, n_time_d[nrecord - 1], n_lon[nrecord - 1],
@@ -1829,6 +1913,10 @@ int mb_loadnavdata(int verbose, char *merge_nav_file, int merge_nav_format, int 
 				}
 				strncpy(buffer, "", sizeof(buffer));
 			}
+
+			/* leave out NMEA positions with a wrong time */
+			if (merge_nav_format == MB_PR_NAV_FORMAT_NMEAGLL || merge_nav_format == MB_PR_NAV_FORMAT_NMEAGGA)
+				status = mb_nmea_select(verbose, &nrecord, n_time_d, n_lon, n_lat, error);
 
 			/* get the good record count */
 			*merge_nav_num = nrecord;
@@ -2046,7 +2134,7 @@ int mb_loadsensordepthdata(int verbose, char *merge_sensordepth_file, int merge_
 					nget = sscanf(buffer, "%d %d %d %d %d %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &time_i[0], &time_i[1],
 					              &time_i[2], &time_i[3], &time_i[4], &sec, &n_time_d[nrecord], &lon, &lat, &heading, &speed,
 					              &n_sensordepth[nrecord], &roll, &pitch, &heave);
-					if (nget >= 9)
+					if (nget >= 12)
 						sensordepth_ok = true;
 					if (nrecord > 0 && n_time_d[nrecord] <= n_time_d[nrecord - 1])
 						sensordepth_ok = false;
@@ -2076,6 +2164,9 @@ int mb_loadsensordepthdata(int verbose, char *merge_sensordepth_file, int merge_
 					if (nget == 20)
 						sensordepth_ok = true;
 				}
+
+				/* skip a line with a value that is not a number */
+				sensordepth_ok = sensordepth_ok && isfinite(n_time_d[nrecord]) && isfinite(n_sensordepth[nrecord]);
 
 				/* output some debug values */
 				if (verbose >= 5 && sensordepth_ok) {
@@ -2250,6 +2341,9 @@ int mb_loadaltitudedata(int verbose, char *merge_altitude_file, int merge_altitu
 					if (nget == 5)
 						altitude_ok = true;
 				}
+
+				/* skip a line with a value that is not a number */
+				altitude_ok = altitude_ok && isfinite(n_time_d[nrecord]) && isfinite(n_altitude[nrecord]);
 
 				/* output some debug values */
 				if (verbose >= 5 && altitude_ok) {
@@ -2483,7 +2577,7 @@ int mb_loadheadingdata(int verbose, char *merge_heading_file, int merge_heading_
 					nget = sscanf(buffer, "%d %d %d %d %d %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &time_i[0], &time_i[1],
 					              &time_i[2], &time_i[3], &time_i[4], &sec, &n_time_d[nrecord], &lon, &lat, &n_heading[nrecord],
 					              &speed, &sensordepth, &roll, &pitch, &heave);
-					if (nget >= 9)
+					if (nget >= 10)
 						heading_ok = true;
 					if (nrecord > 0 && n_time_d[nrecord] <= n_time_d[nrecord - 1])
 						heading_ok = false;
@@ -2513,6 +2607,9 @@ int mb_loadheadingdata(int verbose, char *merge_heading_file, int merge_heading_
 					if (nget == 20)
 						heading_ok = true;
 				}
+
+				/* skip a line with a value that is not a number */
+				heading_ok = heading_ok && isfinite(n_time_d[nrecord]) && isfinite(n_heading[nrecord]);
 
 				/* output some debug values */
 				if (verbose >= 5 && heading_ok) {
@@ -2769,7 +2866,7 @@ int mb_loadattitudedata(int verbose, char *merge_attitude_file, int merge_attitu
 					nget = sscanf(buffer, "%d %d %d %d %d %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &time_i[0], &time_i[1],
 					              &time_i[2], &time_i[3], &time_i[4], &sec, &n_time_d[nrecord], &lon, &lat, &heading, &speed,
 					              &sensordepth, &n_roll[nrecord], &n_pitch[nrecord], &n_heave[nrecord]);
-					if (nget >= 9)
+					if (nget >= 15)
 						attitude_ok = true;
 					if (nrecord > 0 && n_time_d[nrecord] <= n_time_d[nrecord - 1])
 						attitude_ok = false;
@@ -2800,6 +2897,10 @@ int mb_loadattitudedata(int verbose, char *merge_attitude_file, int merge_attitu
 					if (nget == 20)
 						attitude_ok = true;
 				}
+
+				/* skip a line with a value that is not a number */
+				attitude_ok = attitude_ok && isfinite(n_time_d[nrecord]) && isfinite(n_roll[nrecord])
+				         && isfinite(n_pitch[nrecord]) && isfinite(n_heave[nrecord]);
 
 				/* output some debug values */
 				if (verbose >= 5 && attitude_ok) {
@@ -2978,6 +3079,9 @@ int mb_loadsoundspeeddata(int verbose, char *merge_soundspeed_file, int merge_so
 						soundspeed_ok = true;
 				}
 
+				/* skip a line with a value that is not a number */
+				soundspeed_ok = soundspeed_ok && isfinite(n_time_d[nrecord]) && isfinite(n_soundspeed[nrecord]);
+
 				/* output some debug values */
 				if (verbose >= 5 && soundspeed_ok) {
 					fprintf(stderr, "\ndbg5  New soundspeed point read in function <%s>\n", __func__);
@@ -3151,6 +3255,9 @@ int mb_loadtimeshiftdata(int verbose, char *merge_timeshift_file, int merge_time
 					if (nget == 5)
 						timeshift_ok = true;
 				}
+
+				/* skip a line with a value that is not a number */
+				timeshift_ok = timeshift_ok && isfinite(n_time_d[nrecord]) && isfinite(n_timeshift[nrecord]);
 
 				/* output some debug values */
 				if (verbose >= 5 && timeshift_ok) {
@@ -3354,9 +3461,9 @@ int mb_apply_time_filter_heading(int verbose, int data_num, double *data_time_d,
 /*--------------------------------------------------------------------*/
 /*--------------------------------------------------------------------*/
 /*	function mb_kmall_samples reads the samples of the '#SKM' (KMbinary) records of
- *	a Kongsberg kmall file. If motion_sensor is MB_DATA_NAV1 or MB_DATA_NAV2 only the
- *	samples of that motion sensor are read, and all if it is -1. Samples with one of
- *	the status bits in invalid are skipped, and so are samples not later than the
+ *	a Kongsberg kmall file. Only the samples of one motion sensor are read, MB_DATA_NAV1
+ *	or MB_DATA_NAV2, or the first one in the file if motion_sensor is -1. Samples with one
+ *	of the status bits in invalid are skipped, and so are samples not later than the
  *	previous one. The values are as mb_loadkmallnav() describes.
  */
 static int mb_kmall_samples(int verbose, const char *nav_file, int motion_sensor, unsigned int invalid, int *nav_num,
@@ -3446,7 +3553,10 @@ static int mb_kmall_samples(int verbose, const char *nav_file, int motion_sensor
 			if (num_bytes_info < 12 || num_bytes_sample < sample_bytes_used ||
 			    (size_t)num_bytes_info + (size_t)num_samples * num_bytes_sample + 4 > body_size)
 				continue;
-			if (motion_sensor >= 0 && motion_sensor != (buffer[2] == 0 ? MB_DATA_NAV1 : MB_DATA_NAV2))
+			const int sensor = buffer[2] == 0 ? MB_DATA_NAV1 : MB_DATA_NAV2;
+			if (motion_sensor < 0)
+				motion_sensor = sensor;
+			if (motion_sensor != sensor)
 				continue;
 
 			for (int i = 0; i < num_samples; i++) {
@@ -3579,6 +3689,8 @@ static void mb_kmall_installation(int verbose, const char *nav_file, int *nav_se
  *	If the file has installation parameters (#IIP), as the files with survey data do,
  *	the navigation and the attitude are those of the motion sensors that the sonar uses,
  *	and the angular offsets of the motion sensor are applied, as mbpreprocess does.
+ *	Without them, or if they name no active motion sensor, all values are those of the
+ *	first motion sensor in the file.
  *	The positions are those of the reference point of the vessel.
  */
 int mb_loadkmallnav(int verbose, char *nav_file, int *nav_num, double **nav_time_d, double **nav_lon, double **nav_lat,
