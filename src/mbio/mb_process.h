@@ -892,6 +892,11 @@ struct mb_preprocess_struct {
      the first or last sample. So far only mbsys_kmbes_preprocess() uses these. */
   double nav_gap_max;
   double heading_gap_max;
+
+  /* The user has given or chosen the sensordepth: if it differs from the depth that the sonar
+     used for the soundings, the soundings move with the sonar. So far only
+     mbsys_kmbes_preprocess() uses this. */
+  bool move_soundings;
 };
 
 /** structure holding mbprocess parameters */

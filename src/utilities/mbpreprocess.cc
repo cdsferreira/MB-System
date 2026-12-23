@@ -3770,6 +3770,7 @@ int main(int argc, char **argv) {
           preprocess_pars.soundspeed_soundspeed = soundspeed_soundspeed;
           preprocess_pars.nav_gap_max = nav_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.heading_gap_max = heading_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
+          preprocess_pars.move_soundings = sensordepth_mode_option != MBPREPROCESS_MERGE_OFF;
 
           /* Execute a preprocess function for these data - mb_preprocess()
            * dispatches to this format's own mb_io_preprocess function if one

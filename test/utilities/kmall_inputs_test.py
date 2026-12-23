@@ -152,6 +152,11 @@ class KmallInputsTest(unittest.TestCase):
     _, messages = self.run_program('mbpreprocess', '--input=file.kmall', '--format=261', *options)
     return self.read('file.mb261'), messages
 
+  def soundings(self):
+    """The depth of the sonar and that of each sounding in the output file of mbpreprocess."""
+    listing, _ = self.run_program('mblist', '--input=file.mb261', '--format=261', '--output-format=cz', '--beam-range=A')
+    return [[float(value) for value in line.split()] for line in listing.splitlines()]
+
   def testActiveEm(self):
     """Heading and attitude come from the ACTIVE_EM sensor with its angular offsets (heading 0.15 degrees, those of the
     other sensor are 0), the positions from the ACTIVE_VEL sensor, as that of the ACTIVE_EM sensor has none."""
@@ -237,6 +242,23 @@ class KmallInputsTest(unittest.TestCase):
         for beam, other in zip(beams(output), beams(expected)):
           self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
           self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
+
+  def testSoundingsMoveWithSonar(self):
+    """If a file puts the sonar one metre deeper, the soundings are one metre deeper too, before any recalculation, unless
+    the user does not want the survey data to change."""
+    output, _ = self.preprocess(self.em304)
+    before = self.soundings()
+    self.write('depth.txt', ''.join('%.6f %.4f\n' % (swath.time, swath.depth + 1.0) for swath in swaths(output)[::2]))
+    for options, change in (([], 1.0), (['--no-change-survey'], 0.0)):
+      with self.subTest(options=options):
+        self.preprocess(self.em304, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1', '--sensordepth-sensor=0',
+                        *options)
+        after = self.soundings()
+        self.assertGreater(len(after), 1000)
+        self.assertEqual(len(before), len(after))
+        for old, new in zip(before, after):
+          self.assertAlmostEqual(new[0] - old[0], 1.0, delta=0.002)
+          self.assertAlmostEqual(new[1] - old[1], change, delta=0.002)
 
   def testAttitudeFile(self):
     """The values of an attitude file have the signs of the KMALL data (roll positive with the port side up, heave down): the

@@ -1122,6 +1122,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       ignore_water_column:           %d\n", pars->ignore_water_column);
     fprintf(stderr, "dbg2       nav_gap_max:                   %f\n", pars->nav_gap_max);
     fprintf(stderr, "dbg2       heading_gap_max:               %f\n", pars->heading_gap_max);
+    fprintf(stderr, "dbg2       move_soundings:                %d\n", pars->move_soundings);
     for (int i = 0; i < pars->n_kluge; i++) {
       fprintf(stderr, "dbg2       kluge_id[%d]:                    %d\n", i, pars->kluge_id[i]);
       if (pars->kluge_id[i] == MB_PR_KLUGE_AUVSENTRYSENSORDEPTH) {
@@ -1449,6 +1450,11 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         if (imrz > 0 && heave != 0.0 && mbsys_kmbes_sensordepth_coarse(verbose, pars, time_d))
           sensordepth = mrz->pingInfo.txTransducerDepth_m + sensordepth_change;
         sensordepth_change = sensordepth - mrz->pingInfo.txTransducerDepth_m;
+
+        /* the depth of a sounding is relative to the water level, which the MRZ gives like the
+            sounding itself relative to the vessel reference point: it moves with the transducer */
+        if (pars->move_soundings && !pars->no_change_survey)
+          mrz->pingInfo.z_waterLevelReRefPoint_m -= sensordepth_change;
         mrz->pingInfo.txTransducerDepth_m = sensordepth;
         xmt->xmtPingInfo.sensordepth = sensordepth;
       }
