@@ -339,9 +339,13 @@ The \fBmbprocess\fP commands found in parameter files are:
           mode = 2 : min and max indicate start and end
                      acrosstrack distance (m) between which
                      data are flagged or zeroed
-          mode = 3 : min and max indicate minimumn and
-                     platform speed (km/hr) between which
-                     data are flagged or zeroed
+          mode = 3 : min and max indicate the minimum and
+                     maximum platform speed (km/hr); data of
+                     slower or faster pings are flagged or
+                     zeroed
+        \- beams and pixels are numbered from 0 through all
+          swaths of a ping (some sonars have two in one ping,
+          see mblist \-O#)
    BATHCUTNUMBER min max
         adds new bathymetry data cutting command where
         min and max are the start and end beam numbers
@@ -369,6 +373,10 @@ The \fBmbprocess\fP commands found in parameter files are:
         between which amplitude data are zeroed (note
         that zeroing amplitude data has no impact on
         bathymetry data)
+        \- zero is a high value, not a missing one, if the
+          amplitudes are in decibels (e.g. Kongsberg data):
+          there use the BATHCUT commands to keep beams out
+          of a mosaic
    AMPCUTDISTANCE min max
         adds new amplitude data cutting command where
         min and max are the start and end acrosstrack

@@ -441,6 +441,26 @@ class KmallProgramsTest(unittest.TestCase):
           for row, row_before in zip(after, before):
             self.assertAlmostEqual(row[2] - row_before[2], change, delta=0.002)
 
+  def testAmplitudeCuts(self):
+    """Amplitudes inside a cut become zero, with a correction by angle too, and no sounding is flagged."""
+    with open(os.path.join(self.dir, 'angle.aga'), 'w') as f:
+      f.write('# table: 0\n# nangles: 3\n# time: 2021/05/02 00:13:36.000000 1619914416.000000\n'
+              '-90.0 -30.0 1.0\n0.0 -10.0 1.0\n90.0 -30.0 1.0\n')
+    uncorrected = None
+    for correction in (), ('AMPCORRFILE:angle.aga', 'AMPCORRTYPE:0', 'AMPCORRANGLE:30.0'):
+      before = self.processed('DRAFTOFFSET:0.0', *correction, fields='M#zDB')
+      self.assertFalse(any(row[4] == 0.0 for row in before))
+      self.assertNotEqual(before, uncorrected)
+      uncorrected = before
+      for cut, inside in (('AMPCUTNUMBER:100:300', lambda beam, across: 100 <= beam <= 300),
+                          ('AMPCUTDISTANCE:-500.0:-200.0', lambda beam, across: -500.0 <= across <= -200.0)):
+        with self.subTest(correction=correction, cut=cut):
+          after = self.processed(*correction, cut, fields='M#zDB')
+          self.assertEqual([row[:4] for row in after], [row[:4] for row in before])
+          self.assertGreater(sum(inside(row[1], row[3]) for row in before), 100)
+          for row, row_before in zip(after, before):
+            self.assertAlmostEqual(row[4], 0.0 if inside(row[1], row[3]) else row_before[4], delta=0.001)
+
 
 if __name__ == '__main__':
   unittest.main()

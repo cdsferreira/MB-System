@@ -5612,78 +5612,6 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     }
 
     /*--------------------------------------------
-      apply data cutting to amplitude and sidescan
-      --------------------------------------------*/
-
-    /* apply data cutting to sidescan and amplitude if specified */
-    if (process->mbp_cut_num > 0 && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
-      for (icut = 0; icut < process->mbp_cut_num; icut++) {
-
-        /* flag data according to beam number range */
-        if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP && process->mbp_cut_mode[icut] == MBP_CUT_MODE_NUMBER) {
-          istart = std::max((int)process->mbp_cut_min[icut], 0);
-          iend = std::min((int)process->mbp_cut_max[icut], namp - 1);
-          for (int i = istart; i <= iend; i++) {
-            if (mb_beam_ok(beamflag[i]))
-              beamflag[i] = MB_FLAG_FLAG + MB_FLAG_MANUAL;
-          }
-        }
-
-        /* flag data according to beam
-            acrosstrack distance */
-        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP &&
-                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_DISTANCE) {
-          for (int i = 0; i < namp; i++) {
-            if (mb_beam_ok(beamflag[i]) && bathacrosstrack[i] >= process->mbp_cut_min[icut] &&
-                bathacrosstrack[i] <= process->mbp_cut_max[icut])
-              beamflag[i] = MB_FLAG_FLAG + MB_FLAG_MANUAL;
-          }
-        }
-
-        /* flag data according to speed */
-        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP &&
-                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_SPEED) {
-          if (speed < process->mbp_cut_min[icut] || speed > process->mbp_cut_max[icut]) {
-            for (int i = 0; i < namp; i++) {
-              amp[i] = 0.0;
-            }
-          }
-        }
-
-        /* flag data according to pixel number range */
-        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
-                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_NUMBER) {
-          istart = std::max((int)process->mbp_cut_min[icut], 0);
-          iend = std::min((int)process->mbp_cut_max[icut], nss - 1);
-          for (int i = istart; i <= iend; i++) {
-            ss[i] = MB_SIDESCAN_NULL;
-          }
-        }
-
-        /* flag data according to pixel
-            acrosstrack distance */
-        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
-                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_DISTANCE) {
-          for (int i = 0; i < nss; i++) {
-            if (ssacrosstrack[i] >= process->mbp_cut_min[icut] &&
-                ssacrosstrack[i] <= process->mbp_cut_max[icut])
-              ss[i] = MB_SIDESCAN_NULL;
-          }
-        }
-
-        /* flag data according to speed */
-        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
-                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_SPEED) {
-          if (speed < process->mbp_cut_min[icut] || speed > process->mbp_cut_max[icut]) {
-            for (int i = 0; i < nss; i++) {
-              ss[i] = MB_SIDESCAN_NULL;
-            }
-          }
-        }
-      }
-    }
-
-    /*--------------------------------------------
       reduce amplitude and sidescan to backscattering strength
       with the insonified area of the actual seafloor
       --------------------------------------------*/
@@ -6098,6 +6026,77 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                             correction, reference_amp, sample_lon, sample_lat, &sstheme_count,
                                             &sstheme_weight);
             ss_count++;
+          }
+        }
+      }
+    }
+
+    /*--------------------------------------------
+      apply data cutting to amplitude and sidescan
+      --------------------------------------------*/
+
+    /* apply data cutting to sidescan and amplitude if specified - after the corrections,
+        which would change the zeros */
+    if (process->mbp_cut_num > 0 && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
+      for (icut = 0; icut < process->mbp_cut_num; icut++) {
+
+        /* zero data according to beam number range */
+        if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP && process->mbp_cut_mode[icut] == MBP_CUT_MODE_NUMBER) {
+          istart = std::max((int)process->mbp_cut_min[icut], 0);
+          iend = std::min((int)process->mbp_cut_max[icut], namp - 1);
+          for (int i = istart; i <= iend; i++) {
+            amp[i] = 0.0;
+          }
+        }
+
+        /* zero data according to beam
+            acrosstrack distance */
+        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP &&
+                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_DISTANCE) {
+          for (int i = 0; i < namp; i++) {
+            if (bathacrosstrack[i] >= process->mbp_cut_min[icut] && bathacrosstrack[i] <= process->mbp_cut_max[icut])
+              amp[i] = 0.0;
+          }
+        }
+
+        /* zero data according to speed */
+        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_AMP &&
+                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_SPEED) {
+          if (speed < process->mbp_cut_min[icut] || speed > process->mbp_cut_max[icut]) {
+            for (int i = 0; i < namp; i++) {
+              amp[i] = 0.0;
+            }
+          }
+        }
+
+        /* flag data according to pixel number range */
+        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
+                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_NUMBER) {
+          istart = std::max((int)process->mbp_cut_min[icut], 0);
+          iend = std::min((int)process->mbp_cut_max[icut], nss - 1);
+          for (int i = istart; i <= iend; i++) {
+            ss[i] = MB_SIDESCAN_NULL;
+          }
+        }
+
+        /* flag data according to pixel
+            acrosstrack distance */
+        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
+                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_DISTANCE) {
+          for (int i = 0; i < nss; i++) {
+            if (ssacrosstrack[i] >= process->mbp_cut_min[icut] &&
+                ssacrosstrack[i] <= process->mbp_cut_max[icut])
+              ss[i] = MB_SIDESCAN_NULL;
+          }
+        }
+
+        /* flag data according to speed */
+        else if (process->mbp_cut_kind[icut] == MBP_CUT_DATA_SS &&
+                 process->mbp_cut_mode[icut] == MBP_CUT_MODE_SPEED) {
+          if (speed < process->mbp_cut_min[icut] || speed > process->mbp_cut_max[icut]) {
+            for (int i = 0; i < nss; i++) {
+              ss[i] = MB_SIDESCAN_NULL;
+            }
           }
         }
       }
