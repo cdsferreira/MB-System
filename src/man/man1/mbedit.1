@@ -620,16 +620,19 @@ the median depth.
 This toggle button turns automatic wrong side filtering of
 bathymetry profiles on and off. This filter expects
 bathymetry beams to be numbered from port to
-starboard. Any beam numbered less than the
+starboard. The center beam is the beam at which the
+soundings change from the port to the starboard side. Any
+beam numbered less than the
 center beam with a positive
 (starboard) acrosstrack distance is considered to
 be on the "wrong side", and any beam numbered higher than
 the center beam with a negative (port) acrosstrack distance
-is similarly regarded. For most swath data, the center
-beam occurs near the midway point in the beam list. This
+is similarly regarded. This
 algorithm ignores apparent wrong side beams close to
-the midway beam, where close is defined as being within
-a threshold number of the midway beam.
+the center beam, where close is defined as being within
+a threshold number of beams. If a ping holds two swaths, as
+in many Kongsberg *.kmall files, each swath is checked with
+its own center beam.
 .TP
 .B Controls->Filters->Beams from Center Threshold
 This slider sets the threshold of beam locations

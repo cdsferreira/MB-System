@@ -3335,10 +3335,17 @@ int mbedit_filter_ping(int iping) {
 				}
 			}
 
-			/* apply wrongside filter if desired */
-			if (filter_wrongside) {
-				int start = 0;
-				int end = (ping[iping].beams_bath / 2) - filter_wrongside_threshold;
+			/* apply wrongside filter to each swath of the ping if desired */
+			int nswath = 1;
+			int swath_first[MB_SWATHPARTS_MAX + 1];
+			int swath_middle[MB_SWATHPARTS_MAX];
+			if (filter_wrongside)
+				mb_swathparts(verbose, ping[iping].beams_bath, ping[iping].bathacrosstrack, MB_SWATHPARTS_MAX, &nswath,
+				              swath_first, swath_middle, &error);
+			for (int iswath = 0; filter_wrongside && iswath < nswath; iswath++) {
+				const int center = swath_middle[iswath];
+				int start = swath_first[iswath];
+				int end = center - filter_wrongside_threshold;
 				for (int j = start; j < end; j++) {
 					if (mb_beam_ok(ping[iping].beamflag[j]) && ping[iping].bathacrosstrack[j] > 0.0) {
 						/* write edit to save file */
@@ -3358,8 +3365,8 @@ int mbedit_filter_ping(int iping) {
 						}
 					}
 				}
-				start = (ping[iping].beams_bath / 2) + filter_wrongside_threshold;
-				end = ping[iping].beams_bath;
+				start = center + filter_wrongside_threshold;
+				end = swath_first[iswath + 1];
 				for (int j = start; j < end; j++) {
 					if (mb_beam_ok(ping[iping].beamflag[j]) && ping[iping].bathacrosstrack[j] < 0.0) {
 						/* write edit to save file */

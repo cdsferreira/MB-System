@@ -1888,6 +1888,17 @@ int Session::goodPing() {
   return MB_SUCCESS;
 }
 
+/* First beam and first beam of the starboard side of each swath of a ping, and the
+   number of beams at the end of first[]: a ping of some formats (e.g. KMALL) holds
+   two swaths, each with its beams from port to starboard. Returns the number of
+   swaths. */
+static int swath_parts(const Ping &p, int *first, int *middle) {
+  int nswath = 1;
+  int error = MB_ERROR_NO_ERROR;
+  mb_swathparts(0, p.beams_bath, p.bathacrosstrack.data(), MB_SWATHPARTS_MAX, &nswath, first, middle, &error);
+  return nswath;
+}
+
 int Session::leftPing() {
   resetInfo();
   if (!file_open_ || !beam_save_)
@@ -2057,14 +2068,18 @@ static void run_filters(const std::vector<Ping> &pings, int iping, const Filters
   }
 
   if (f.wrongside) {
-    const int port_end = (p.beams_bath / 2) - f.wrongside_threshold;
-    for (int j = 0; j < port_end; j++) {
-      if (ok(iping, j) && p.bathacrosstrack[j] > 0.0)
-        flag(j);
-    }
-    for (int j = (p.beams_bath / 2) + f.wrongside_threshold; j < p.beams_bath; j++) {
-      if (ok(iping, j) && p.bathacrosstrack[j] < 0.0)
-        flag(j);
+    int first[MB_SWATHPARTS_MAX + 1];
+    int middle[MB_SWATHPARTS_MAX];
+    const int nswath = swath_parts(p, first, middle);
+    for (int i = 0; i < nswath; i++) {
+      for (int j = first[i]; j < middle[i] - f.wrongside_threshold; j++) {
+        if (ok(iping, j) && p.bathacrosstrack[j] > 0.0)
+          flag(j);
+      }
+      for (int j = middle[i] + f.wrongside_threshold; j < first[i + 1]; j++) {
+        if (ok(iping, j) && p.bathacrosstrack[j] < 0.0)
+          flag(j);
+      }
     }
   }
 

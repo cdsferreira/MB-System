@@ -22,6 +22,7 @@ what the Motif mbedit code writes, the saving model, and the window test program
 with -DbuildQt6Tools=ON."""
 
 import hashlib
+import lzma
 import math
 import os
 import re
@@ -37,7 +38,7 @@ import synth_kmall as S  # noqa: E402
 
 HEADER = 1024
 
-# One session run through the unmodified mbedit_prog.c without X11, on this synthetic file. The flags after
+# One session run through mbedit_prog.c without X11, on this synthetic file. The flags after
 # each step and the SHA-256 of the .esf and .esf.stream without their headers are what that code gave.
 SESSION = """legacy 1
 open line.kmall 261 0 edit
@@ -76,9 +77,9 @@ filter 1 1 5 3 1 2 1 3 4 1 100 300 1 40 -40
 flags
 quit
 """
-EXPECTED_CRC = ['10622225487573310549', '2682625277257691130', '8342860203784730180', '651391491570750264']
-EXPECTED_ESF = "3db202a3769c439febf5a0efe784e94dd92acdb5a3d942479e0a68df90d7577d"
-EXPECTED_STREAM = "5ca245e244335ea6f53d863a1589b74a783ac46a74108f2ee025058f7177584c"
+EXPECTED_CRC = ['10622225487573310549', '2682625277257691130', '8342860203784730180', '5302615849540673597']
+EXPECTED_ESF = "b47cc8669c20db3dc11de342cd2742d82c167e29f3f379460106b97a5234a13d"
+EXPECTED_STREAM = "4760addb5fce5b727b0ff75adc3d8a6816c81ffb3fa4915299ec02c17c35dc20"
 
 
 def records(path):
@@ -367,6 +368,42 @@ class MbeditQtTest(unittest.TestCase):
     result = subprocess.run([self.program, "--replay=" + script], cwd=d, capture_output=True, text=True, errors="replace")
     self.assertIn("Unable to read the grid", result.stdout)
     self.assertEqual(result.returncode, 0)
+
+  def two_swaths(self, name, moved=()):
+    """A file with two pings of an EM304, each with two swaths of 800 beams. The soundings of the moved beams
+    are put on the other side of each swath."""
+    path = os.path.join(self.tmp.name, name)
+    os.mkdir(path)
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utilities", "testdata", "mb261")
+    with lzma.open(os.path.join(testdata, "EX2101_0351_cut.kmall.xz")) as f:
+      data = bytearray(f.read())
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from("<I4s", data, start)
+      if kind == b"#MRZ":
+        info = start + 24 + struct.unpack_from("<H", data, start + 24)[0]
+        info_size, = struct.unpack_from("<H", data, info)
+        sectors, sector_size = struct.unpack_from("<2H", data, info + 92)
+        receiver = info + info_size + sectors * sector_size
+        receiver_size, _, _, sounding_size = struct.unpack_from("<4H", data, receiver)
+        for beam in moved:
+          across = receiver + receiver_size + beam * sounding_size + 100
+          struct.pack_into("<f", data, across, -struct.unpack_from("<f", data, across)[0])
+      start += size
+    with open(os.path.join(path, "line.kmall"), "wb") as f:
+      f.write(data)
+    return path
+
+  def test_wrong_side_two_swaths(self):
+    """Wrong Side finds the soundings on the wrong side of their own swath, and no others."""
+    moved = (100, 200, 600, 700)
+    d = self.two_swaths("wrongside", moved)
+    self.replay(d, "open line.kmall 261 0 edit\nfilter 0 10 5 1 1 15 0 0 0 0 0 0 0 0 0\nquit\n")
+    flagged = records(os.path.join(d, "line.kmall.esf"))
+    pings = sorted({record[0] for record in flagged})
+    self.assertEqual(len(pings), 2)
+    beams = moved + tuple(beam + 800 for beam in moved)
+    self.assertEqual(sorted(record[:2] for record in flagged), [(ping, beam) for ping in pings for beam in beams])
 
 
 if __name__ == "__main__":
