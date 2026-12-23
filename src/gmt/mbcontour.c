@@ -697,6 +697,9 @@ int mbcontour_ping_copy(int verbose, int one, int two, struct swath *swath, int 
 	ping1->heading = ping2->heading;
 	ping1->pingnumber = ping2->pingnumber;
 	ping1->beams_bath = ping2->beams_bath;
+	ping1->nswath = ping2->nswath;
+	for (int i = 0; i <= MB_SWATHPARTS_MAX; i++)
+		ping1->ifirst[i] = ping2->ifirst[i];
 	for (int i = 0; i < ping2->beams_bath; i++) {
 		ping1->beamflag[i] = ping2->beamflag[i];
 		ping1->bath[i] = ping2->bath[i];
@@ -1371,6 +1374,12 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 						pingcur->bflag[0][i] = 0;
 						pingcur->bflag[1][i] = 0;
 					}
+
+					/* find the first beam of each swath if the ping has more than one */
+					int imiddle[MB_SWATHPARTS_MAX];
+					int swathparts_error = MB_ERROR_NO_ERROR;
+					mb_swathparts_lonlat(verbose, beams_bath, navlon, navlat, heading, bathlon, bathlat, MB_SWATHPARTS_MAX,
+					                     &pingcur->nswath, pingcur->ifirst, imiddle, &swathparts_error);
 				}
 
 				/* null out any unused beams for formats with

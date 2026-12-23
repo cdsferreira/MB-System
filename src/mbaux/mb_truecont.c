@@ -1259,6 +1259,15 @@ int mb_tcontour(int verbose, struct swath *data, int *error) {
   return (status);
 }
 /*--------------------------------------------------------------------------*/
+/*   function swath_begins returns true if a new swath of a ping begins at
+ *  this beam: it is not next to the beam before */
+static bool swath_begins(const struct ping *ping, int j) {
+  for (int i = 1; i < ping->nswath; i++)
+    if (ping->ifirst[i] == j)
+      return (true);
+  return (false);
+}
+/*--------------------------------------------------------------------------*/
 /*   function get_start_old finds next contour starting point.
  *  the borders are searched first and then the interior */
 int get_start_old(const struct swath *data, int *k, int *i, int *j, int *d, int *closed) {
@@ -1342,6 +1351,11 @@ int get_next_old(struct swath *data, int *nk, int *ni, int *nj, int *nd, int k, 
   int dt[3];
   int ifedge[3];
 
+  /* a contour ends at the edge of a swath: it does not go on to the next
+      swath of the ping */
+  const int jnext = d == 0 ? j + 1 : j;
+  const bool atedge = k == 1 && (swath_begins(&data->pings[i], jnext) || swath_begins(&data->pings[i + 1], jnext));
+
   /* there are three possible edges for the contour to go to */
   /* (left = 0, across = 1, right = 2) */
   /* find out which edges have unflagged crossing points */
@@ -1350,7 +1364,7 @@ int get_next_old(struct swath *data, int *nk, int *ni, int *nj, int *nd, int k, 
     it[edge] = i + ioff[edge][k][d];
     jt[edge] = j + joff[edge][k][d];
     dt[edge] = doff[edge][k][d];
-    if (it[edge] < 0 || it[edge] >= data->npings || jt[edge] < 0
+    if (atedge || it[edge] < 0 || it[edge] >= data->npings || jt[edge] < 0
             || jt[edge] >= data->pings[i].beams_bath || data->pings[it[edge]].beams_bath <= 0)
       ifedge[edge] = 0;
     else
@@ -1694,7 +1708,7 @@ int mb_ocontour(int verbose, struct swath *data, int *error) {
         }
         for (int j = 0; j < beams_bath_use; j++) {
           /* check for across track intersection */
-          if (j < beams_bath_use - 1)
+          if (j < beams_bath_use - 1 && !swath_begins(&data->pings[i], j + 1))
             if ((mb_beam_ok(beamflag1[j]) && mb_beam_ok(beamflag1[j + 1])) &&
                 ((bath1[j] < value && bath1[j + 1] > value) || (bath1[j] > value && bath1[j + 1] < value)))
               data->pings[i].bflag[0][j] = 1;

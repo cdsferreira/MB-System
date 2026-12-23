@@ -197,6 +197,10 @@ struct ping {
 	int *ssflag;
 	struct footprint *ssfoot;
 	double *bathshade;
+	int nswath_bath;                          /* number of swaths of the ping, see mb_swathparts() */
+	int ifirst_bath[MB_SWATHPARTS_MAX + 1];   /* first beam of each swath */
+	int nswath_ss;
+	int ifirst_ss[MB_SWATHPARTS_MAX + 1];     /* first pixel of each swath */
 };
 struct swath {
 	int npings;
@@ -658,6 +662,14 @@ int GMT_mbswath_parse(struct GMT_CTRL *GMT, struct MBSWATH_CTRL *Ctrl, struct GM
 }
 
 /*--------------------------------------------------------------------*/
+/* Returns true if a new swath of a ping begins at this beam or pixel: it is not next to the one before. */
+static bool mbswath_swath_begins(int nswath, const int *ifirst, int j) {
+	for (int i = 1; i < nswath; i++)
+		if (ifirst[i] == j)
+			return (true);
+	return (false);
+}
+/*--------------------------------------------------------------------*/
 int mbswath_get_footprints(int verbose, struct MBSWATH_CTRL *Ctrl, int *error) {
 	struct swath *swath = Ctrl->swath_plot;
 	// struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)Ctrl->mbio_ptr;
@@ -794,21 +806,23 @@ int mbswath_get_footprints(int verbose, struct MBSWATH_CTRL *Ctrl, int *error) {
 					x = pingcur->bathlon[j];
 					y = pingcur->bathlat[j];
 					setprint = false;
-					if (mb_beam_ok(pingcur->beamflag[j - 1]) && mb_beam_ok(pingcur->beamflag[j + 1])) {
+					const bool before = mb_beam_ok(pingcur->beamflag[j - 1]) && !mbswath_swath_begins(pingcur->nswath_bath, pingcur->ifirst_bath, j);
+					const bool after = mb_beam_ok(pingcur->beamflag[j + 1]) && !mbswath_swath_begins(pingcur->nswath_bath, pingcur->ifirst_bath, j + 1);
+					if (before && after) {
 						setprint = true;
 						dlon1 = pingcur->bathlon[j - 1] - pingcur->bathlon[j];
 						dlat1 = pingcur->bathlat[j - 1] - pingcur->bathlat[j];
 						dlon2 = pingcur->bathlon[j + 1] - pingcur->bathlon[j];
 						dlat2 = pingcur->bathlat[j + 1] - pingcur->bathlat[j];
 					}
-					else if (mb_beam_ok(pingcur->beamflag[j - 1])) {
+					else if (before) {
 						setprint = true;
 						dlon1 = pingcur->bathlon[j - 1] - pingcur->bathlon[j];
 						dlat1 = pingcur->bathlat[j - 1] - pingcur->bathlat[j];
 						dlon2 = -dlon1;
 						dlat2 = -dlat1;
 					}
-					else if (mb_beam_ok(pingcur->beamflag[j + 1])) {
+					else if (after) {
 						setprint = true;
 						dlon2 = pingcur->bathlon[j + 1] - pingcur->bathlon[j];
 						dlat2 = pingcur->bathlat[j + 1] - pingcur->bathlat[j];
@@ -865,21 +879,23 @@ int mbswath_get_footprints(int verbose, struct MBSWATH_CTRL *Ctrl, int *error) {
 					x = pingcur->sslon[j];
 					y = pingcur->sslat[j];
 					setprint = false;
-					if (pingcur->ss[j - 1] > MB_SIDESCAN_NULL && pingcur->ss[j + 1] > MB_SIDESCAN_NULL) {
+					const bool before = pingcur->ss[j - 1] > MB_SIDESCAN_NULL && !mbswath_swath_begins(pingcur->nswath_ss, pingcur->ifirst_ss, j);
+					const bool after = pingcur->ss[j + 1] > MB_SIDESCAN_NULL && !mbswath_swath_begins(pingcur->nswath_ss, pingcur->ifirst_ss, j + 1);
+					if (before && after) {
 						setprint = true;
 						dlon1 = pingcur->sslon[j - 1] - pingcur->sslon[j];
 						dlat1 = pingcur->sslat[j - 1] - pingcur->sslat[j];
 						dlon2 = pingcur->sslon[j + 1] - pingcur->sslon[j];
 						dlat2 = pingcur->sslat[j + 1] - pingcur->sslat[j];
 					}
-					else if (pingcur->ss[j - 1] > MB_SIDESCAN_NULL) {
+					else if (before) {
 						setprint = true;
 						dlon1 = pingcur->sslon[j - 1] - pingcur->sslon[j];
 						dlat1 = pingcur->sslat[j - 1] - pingcur->sslat[j];
 						dlon2 = -dlon1;
 						dlat2 = -dlat1;
 					}
-					else if (pingcur->ss[j + 1] > MB_SIDESCAN_NULL) {
+					else if (after) {
 						setprint = true;
 						dlon2 = pingcur->sslon[j + 1] - pingcur->sslon[j];
 						dlat2 = pingcur->sslat[j + 1] - pingcur->sslat[j];
@@ -1236,18 +1252,21 @@ int mbswath_get_shading(int verbose, struct MBSWATH_CTRL *Ctrl, struct GMT_CTRL 
 					dd = 0.0;
 					drvx = 0.0;
 					drvy = 0.0;
-					if (j > 0 && j < ping1->beams_bath - 1 && mb_beam_ok(ping1->beamflag[j - 1]) &&
-					    mb_beam_ok(ping1->beamflag[j + 1])) {
+					const bool before = j > 0 && mb_beam_ok(ping1->beamflag[j - 1])
+					                    && !mbswath_swath_begins(ping1->nswath_bath, ping1->ifirst_bath, j);
+					const bool after = j < ping1->beams_bath - 1 && mb_beam_ok(ping1->beamflag[j + 1])
+					                   && !mbswath_swath_begins(ping1->nswath_bath, ping1->ifirst_bath, j + 1);
+					if (before && after) {
 						dx = (ping1->bathlon[j + 1] - ping1->bathlon[j - 1]) / Ctrl->mtodeglon;
 						dy = (ping1->bathlat[j + 1] - ping1->bathlat[j - 1]) / Ctrl->mtodeglat;
 						dd = ping1->bath[j + 1] - ping1->bath[j - 1];
 					}
-					else if (j < ping1->beams_bath - 1 && mb_beam_ok(ping1->beamflag[j]) && mb_beam_ok(ping1->beamflag[j + 1])) {
+					else if (after) {
 						dx = (ping1->bathlon[j + 1] - ping1->bathlon[j]) / Ctrl->mtodeglon;
 						dy = (ping1->bathlat[j + 1] - ping1->bathlat[j]) / Ctrl->mtodeglat;
 						dd = ping1->bath[j + 1] - ping1->bath[j];
 					}
-					else if (j > 0 && mb_beam_ok(ping1->beamflag[j - 1]) && mb_beam_ok(ping1->beamflag[j])) {
+					else if (before) {
 						dx = (ping1->bathlon[j] - ping1->bathlon[j - 1]) / Ctrl->mtodeglon;
 						dy = (ping1->bathlat[j] - ping1->bathlat[j - 1]) / Ctrl->mtodeglat;
 						dd = ping1->bath[j] - ping1->bath[j - 1];
@@ -1810,6 +1829,12 @@ int mbswath_ping_copy(int verbose, int one, int two, struct swath *swath, int *e
 	ping1->beams_bath = ping2->beams_bath;
 	ping1->beams_amp = ping2->beams_amp;
 	ping1->pixels_ss = ping2->pixels_ss;
+	ping1->nswath_bath = ping2->nswath_bath;
+	ping1->nswath_ss = ping2->nswath_ss;
+	for (int i = 0; i <= MB_SWATHPARTS_MAX; i++) {
+		ping1->ifirst_bath[i] = ping2->ifirst_bath[i];
+		ping1->ifirst_ss[i] = ping2->ifirst_ss[i];
+	}
 	for (int i = 0; i < ping1->beams_bath; i++) {
 		ping1->beamflag[i] = ping2->beamflag[i];
 		ping1->bath[i] = ping2->bath[i];
@@ -2263,6 +2288,20 @@ int GMT_mbswath(void *V_API, int mode, void *args) {
 				            &(pingcur->altitude), &(pingcur->sensordepth), &(pingcur->beams_bath), &(pingcur->beams_amp),
 				            &(pingcur->pixels_ss), pingcur->beamflag, pingcur->bath, pingcur->amp, pingcur->bathlon,
 				            pingcur->bathlat, pingcur->ss, pingcur->sslon, pingcur->sslat, pingcur->comment, &error);
+
+				/* find the first beam and pixel of each swath if the ping has more than one */
+				pingcur->nswath_bath = 1;
+				pingcur->nswath_ss = 1;
+				if (error <= MB_ERROR_NO_ERROR && pingcur->kind == MB_DATA_DATA) {
+					int imiddle[MB_SWATHPARTS_MAX];
+					int swathparts_error = MB_ERROR_NO_ERROR;
+					mb_swathparts_lonlat(verbose, pingcur->beams_bath, pingcur->navlon, pingcur->navlat, pingcur->heading,
+					                     pingcur->bathlon, pingcur->bathlat, MB_SWATHPARTS_MAX, &pingcur->nswath_bath,
+					                     pingcur->ifirst_bath, imiddle, &swathparts_error);
+					mb_swathparts_lonlat(verbose, pingcur->pixels_ss, pingcur->navlon, pingcur->navlat, pingcur->heading,
+					                     pingcur->sslon, pingcur->sslat, MB_SWATHPARTS_MAX, &pingcur->nswath_ss,
+					                     pingcur->ifirst_ss, imiddle, &swathparts_error);
+				}
 
 				if (verbose >= 2) {
 					fprintf(stderr, "\ndbg2  Ping read in program <%s>\n", program_name);

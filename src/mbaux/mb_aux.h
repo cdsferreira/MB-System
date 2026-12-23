@@ -60,6 +60,8 @@ struct ping {
   unsigned int pingnumber;
   int beams_bath;
   int beams_bath_alloc;
+  int nswath;                          /* number of swaths of the ping, see mb_swathparts() */
+  int ifirst[MB_SWATHPARTS_MAX + 1];   /* first beam of each swath */
   char *beamflag;
   double *bath;
   double *bathlon;
