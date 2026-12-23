@@ -272,6 +272,32 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(getattr(pings(output)[0], name), getattr(pings(expected)[0], name), delta=1e-5)
     self.assertLess(max(abs(a - b) for new, old in zip(beams(output), beams(expected)) for a, b in zip(new, old)), 1e-4)
 
+  def testHeave(self):
+    """The heave of another motion sensor, or that of a file, replaces the one that is part of the logged depth of the sonar,
+    and the soundings move with the sonar. Nothing changes if the user does not want the survey data to change, with a file
+    without heave, or with one that does not cover the ping."""
+    motion = samples(self.em712, 1)
+    time, depth = swaths(self.em712)[0].time, swaths(self.em712)[0].depth
+    used, other = [interpolate(samples(self.em712, sensor), time).heave for sensor in (1, 0)]
+    for name, heave, end in (('higher', lambda sample: sample.heave + 1.0, math.inf), ('none', lambda sample: 0.0, math.inf),
+                             ('early', lambda sample: sample.heave + 1.0, time - 1.0)):
+      self.write(name, ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch, heave(sample))
+                               for sample in motion if sample.time < end))
+    self.preprocess(self.em712)
+    before = self.soundings()
+    for options, change in ((['--attitude-async=29'], other - used), (['--attitude-async=29', '--no-change-survey'], 0.0),
+                            (['--attitude-zero-heave'], -used), (['--attitude-file=higher', '--attitude-file-format=1'], 1.0),
+                            (['--attitude-file=none', '--attitude-file-format=1'], 0.0),
+                            (['--attitude-file=early', '--attitude-file-format=1'], 0.0)):
+      with self.subTest(options=options):
+        output, _ = self.preprocess(self.em712, *options)
+        self.assertAlmostEqual(swaths(output)[0].depth - depth, change, delta=0.0005)
+        after = self.soundings()
+        self.assertGreater(len(after), 100)
+        self.assertEqual(len(before), len(after))
+        for old, new in zip(before, after):
+          self.assertAlmostEqual(new[1] - old[1], change, delta=0.002)
+
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
     sonar reference point is acrosstrack that of the receive array, 1.29 m from the transmit array."""

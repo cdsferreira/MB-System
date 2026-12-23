@@ -774,9 +774,16 @@ Specifies an external time series file from which to merge attitude data (roll a
 replacing attitude data included in the data stream. The file needs several samples per second if the
 attitude at the time of each echo is used, as with kmall data: an fnv file, with one value for each
 ping, is too coarse. For kmall data the values need the signs of these data: roll is positive with
-the port side up, pitch with the bow up, and heave is positive down.
+the port side up, pitch with the bow up, and heave, that of the vessel reference point, is positive down.
 By default \fBmbpreprocess\fP attempts to use attitude values included in the
 input data.
+.br
+The depth of the sonar logged in kmall data contains the heave that the sonar used. The heave of the
+file replaces it, and the soundings move with the sonar. So does the heave that
+\fB--attitude-async\fP, \fB--attitude-zero-heave\fP, \fB--filter-apply-attitude\fP or a time latency
+of the attitude or of the survey data gives. The heave that the sonar used is kept for pings that the
+attitude data do not cover, if these have no heave (zero throughout), and with a depth sensor, as on an
+autonomous vehicle.
 .TP
 .B --attitude-file-format=\fIFORMATID\fP
 Specifies the format of an external attitude time series file from which attitude values
@@ -1021,7 +1028,8 @@ preprocessing. The specifics of the recalculation are format dependent.
 .TP
 .B --no-change-survey
 This option forces \fBmbpreprocess\fP to not modify the survey data. The soundings of kmall data
-keep the depths logged by the sonar then, also if the depth of the sonar changes.
+keep the depths logged by the sonar then, also if the depth of the sonar changes, and this depth
+keeps the heave that the sonar used.
 .TP
 .B --multibeam-sidescan-source=\fISOURCE\fP
 This option defines the source type for the backscatter used in calculating

@@ -75,7 +75,7 @@ constexpr double MBPREPROCESS_OVERLAP_MAX = 60.0;
    longer gaps, or before the first or after the last sample, keep the position and
    heading logged in them (see nav_gap_max in mb_process.h). They have no roll, pitch
    and heave of their own, so they get values interpolated between, or taken from,
-   the nearest samples, with a warning. */
+   the nearest samples, with a warning (for the heave see heave_gap_max there). */
 constexpr double MBPREPROCESS_GAP_MAX = 2.0;
 
 typedef enum {
@@ -2997,6 +2997,22 @@ int main(int argc, char **argv) {
 	  fprintf(stderr, "-----------------------------------------------\n");
 	}
 
+  /* The sonar depth logged in kmall data contains the heave that the sonar used. The heave of the
+      attitude data replaces it if the user has given, chosen or changed these data or the times of
+      the pings, but not if they have no heave (zero throughout) or if the survey data must not
+      change. */
+  bool replace_heave = zero_heave || attitude_mode_option != MBPREPROCESS_MERGE_OFF
+                       || (filter_apply & MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE)
+                       || (time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE
+                           && (time_latency_apply
+                               & (MBPREPROCESS_TIME_LATENCY_APPLY_ATTITUDE | MBPREPROCESS_TIME_LATENCY_APPLY_SURVEY)))
+                       || (sensor_rollpitch != nullptr && sensor_rollpitch->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE)
+                       || (sensor_target != nullptr && sensor_target->time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE);
+  if (preprocess_pars.no_change_survey
+      || (!zero_heave
+          && std::all_of(attitude_heave, attitude_heave + n_attitude, [](double value) { return value == 0.0; })))
+    replace_heave = false;
+
   /*-------------------------------------------------------------------*/
 
   /* Do second pass through the data reading everything,
@@ -3771,6 +3787,7 @@ int main(int argc, char **argv) {
           preprocess_pars.nav_gap_max = nav_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.heading_gap_max = heading_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.move_soundings = sensordepth_mode_option != MBPREPROCESS_MERGE_OFF;
+          preprocess_pars.heave_gap_max = replace_heave ? MBPREPROCESS_GAP_MAX : 0.0;
 
           /* Execute a preprocess function for these data - mb_preprocess()
            * dispatches to this format's own mb_io_preprocess function if one

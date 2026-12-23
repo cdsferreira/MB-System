@@ -734,6 +734,24 @@ static bool mbsys_kmbes_samples_usable(const double *sample_time_d, int n, int j
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the heave (m, positive down) that the sonar used for a swath, which is part of the
+    transducer depth logged in the MRZ. The MRZ has the height of the water level relative to
+    the vessel reference point at the time of the swath, which is the static one of the
+    installation (SWLZ) minus this heave. Return false if the heave is not known: without
+    installation text, or with a depth sensor (DPHI), whose depth changes the water level. */
+static bool mbsys_kmbes_sonar_heave(void *store_ptr, const struct mbsys_kmbes_mrz *mrz, double *heave) {
+  const char *start;
+  const char *end;
+  if (mbsys_kmbes_iip_segment(store_ptr, "DPHI:", &start, &end) && mbsys_kmbes_iip_active(start, end))
+    return false;
+  double water_level;
+  if (!mbsys_kmbes_iip_segment(store_ptr, "EMXI:", &start, &end) || !mbsys_kmbes_iip_double(start, end, "SWLZ", &water_level))
+    return false;
+  *heave = water_level - mrz->pingInfo.z_waterLevelReRefPoint_m;
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
 /* Return true if the samples of the sensordepth array cannot show how the depth changes with
     the heave at time_d, during a ping: they are too far apart, as those of an fnv file with
     one for each ping, or time_d is before the first or after the last one. */
@@ -1123,6 +1141,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       nav_gap_max:                   %f\n", pars->nav_gap_max);
     fprintf(stderr, "dbg2       heading_gap_max:               %f\n", pars->heading_gap_max);
     fprintf(stderr, "dbg2       move_soundings:                %d\n", pars->move_soundings);
+    fprintf(stderr, "dbg2       heave_gap_max:                 %f\n", pars->heave_gap_max);
     for (int i = 0; i < pars->n_kluge; i++) {
       fprintf(stderr, "dbg2       kluge_id[%d]:                    %d\n", i, pars->kluge_id[i]);
       if (pars->kluge_id[i] == MB_PR_KLUGE_AUVSENTRYSENSORDEPTH) {
@@ -1464,6 +1483,18 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         xmt->xmtPingInfo.sensordepth = sensordepth;
       }
       else {
+        /* the logged depth contains the heave that the sonar used: replace it if the user has given
+            or changed the heave and there are samples of it for this swath. The soundings move
+            with the transducer, see above. */
+        double sonar_heave;
+        if (pars->heave_gap_max > 0.0 && pars->n_attitude > 0 && mbsys_kmbes_sonar_heave(store_ptr, mrz, &sonar_heave)) {
+          if (mbsys_kmbes_samples_usable(pars->attitude_time_d, pars->n_attitude, jattitude, time_d, pars->heave_gap_max)) {
+            mrz->pingInfo.txTransducerDepth_m += heave - sonar_heave;
+            mrz->pingInfo.z_waterLevelReRefPoint_m -= heave - sonar_heave;
+          }
+          else
+            xmt->xmtPingInfo.heave = sonar_heave;
+        }
         sensordepth = mrz->pingInfo.txTransducerDepth_m;
         xmt->xmtPingInfo.sensordepth = sensordepth;
       }
