@@ -91,9 +91,10 @@ to process "infile" directly.
 
 For any swath data file "datafile", the program
 will look for and use a parameter file with the
-name "datafile.par". If no parameter file exists, \fBmbprocess\fP
-will infer a reasonable processing path by looking for navigation
-and mbedit edit save files.The data format
+name "datafile.par". A file without a parameter file is reported
+and not processed. \fBmbset\fP with the \fB\-L\fP option creates
+a parameter file that uses the navigation and mbedit edit save files
+found next to the data file. The data format
 can also be specified, though the program can
 infer the format if the standard MB\-System suffix convention
 is used (*.mbXX where XX is the MB\-System format id number).

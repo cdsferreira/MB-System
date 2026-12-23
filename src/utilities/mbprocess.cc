@@ -207,9 +207,9 @@ constexpr char help_message[] =
     "infer the format if the standard MB-System suffix convention\n"
     "is used (*.mbXXX where XXX is the MB-System format id number).\n"
     "The program will look for and use a parameter file with the \n"
-    "name \"infile.par\". If no parameter file exists, the program \n"
-    "will infer a reasonable processing path by looking for navigation\n"
-    "and mbedit edit save files.\n";
+    "name \"infile.par\". A file without a parameter file is not \n"
+    "processed. The -L option of mbset creates a parameter file that uses\n"
+    "the navigation and mbedit edit save files found next to the data.\n";
 
 
 /*--------------------------------------------------------------------*/
@@ -6872,22 +6872,19 @@ int main(int argc, char **argv) {
     /* skip if processing cannot be inferred */
     if (status == MB_FAILURE) {
       proceedprocess = false;
-      if (verbose > 0 || testonly)
-        fprintf(stderr, "Data skipped - processing unknown: %s\n", mbp_ifile);
+      fprintf(stderr, "Data skipped - processing unknown: %s\n", mbp_ifile);
     }
 
     /* skip if input file can't be read */
     else if (ifilemodtime == 0) {
       proceedprocess = false;
-      if (verbose > 0 || testonly)
-        fprintf(stderr, "Data skipped - input file cannot be read: %s\n", mbp_ifile);
+      fprintf(stderr, "Data skipped - input file cannot be read: %s\n", mbp_ifile);
     }
 
     /* skip if parameter file can't be read */
     else if (pfilemodtime == 0) {
       proceedprocess = false;
-      if (verbose > 0 || testonly)
-        fprintf(stderr, "Data skipped - parameter file cannot be read: %s\n", mbp_pfile);
+      fprintf(stderr, "Data skipped - parameter file cannot be read: %s\n", mbp_pfile);
     }
     /* check for up to date */
     else {

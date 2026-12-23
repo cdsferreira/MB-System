@@ -69,6 +69,24 @@ class MbprocessTest(unittest.TestCase):
       self.assertEqual([], [f for f in os.listdir(tmp) if f.startswith('0008') and f.endswith('p.mb58')])
       self.assertFalse(os.path.exists(swath + '.lck'))
 
+  def run_program(self, directory, program, *args):
+    """Runs a program of the build in a directory and returns all that it prints."""
+    return subprocess.run([os.path.join(os.path.dirname(os.path.abspath(self.cmd)), program)] + list(args),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=directory,
+                          check=True).stdout.decode('utf-8', 'replace')
+
+  def testNoParameterFile(self):
+    # A file without a parameter file is not processed, and mbprocess says so.
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       'testdata/mb58/0008_20111219_210356_METEOR_EM122.snipped.all')
+    with tempfile.TemporaryDirectory() as tmp:
+      shutil.copy(src, os.path.join(tmp, 'line.mb58'))
+      output = self.run_program(tmp, 'mbprocess', '-F58', '-Iline.mb58')
+      self.assertIn('Data skipped - parameter file cannot be read: line.mb58.par', output)
+      self.assertEqual(['line.mb58'], os.listdir(tmp))
+      output = self.run_program(tmp, 'mbprocess', '-F58', '-Imissing.mb58')
+      self.assertIn('Data skipped - input file cannot be read: missing.mb58', output)
+
   # TODO(schwehr): Add tests of actual usage.
 
 
