@@ -465,11 +465,15 @@ The \fBmbprocess\fP commands found in parameter files are:
         \- static files are two-column ascii tables
         \- if correction is by beam number then
           the beam # is in column 1 and
-          the depth offset is in m in column 2
+          the depth offset is in m in column 2;
+          beams are numbered from 0 through all
+          swaths of a ping (some sonars have two
+          in one ping, see mblist \-O#)
         \- if correction is by beam angle then
           the beam angle (starboard positive)
           is in column 1 and
           the depth offset is in m in column 2
+        \- the offsets are subtracted from the depths
 
  DRAFT CORRECTION:
    DRAFTMODE mode

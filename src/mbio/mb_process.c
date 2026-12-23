@@ -546,7 +546,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 				else if (strncmp(buffer, "NAVADJFILE", 10) == 0) {
 					mb_pr_read_path(buffer, process->mbp_navadjfile, sizeof(process->mbp_navadjfile));
-					if (!explicit) {
+					if (!explicit && process->mbp_navadj_mode == MBP_NAVADJ_OFF) {
 						process->mbp_navadj_mode = MBP_NAVADJ_LLZ;
 					}
 				}
@@ -697,13 +697,13 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 				else if (strncmp(buffer, "SVPFILE", 7) == 0) {
 					mb_pr_read_path(buffer, process->mbp_svpfile, sizeof(process->mbp_svpfile));
-					if (!explicit) {
+					if (!explicit && process->mbp_svp_mode == MBP_SVP_OFF) {
 						process->mbp_svp_mode = MBP_SVP_ON;
 					}
 				}
 				else if (strncmp(buffer, "SVP", 3) == 0) {
 					mb_pr_read_path(buffer, process->mbp_svpfile, sizeof(process->mbp_svpfile));
-					if (!explicit) {
+					if (!explicit && process->mbp_svp_mode == MBP_SVP_OFF) {
 						process->mbp_svp_mode = MBP_SVP_ON;
 					}
 				}
@@ -735,8 +735,8 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 				else if (strncmp(buffer, "STATICFILE", 10) == 0) {
 					mb_pr_read_path(buffer, process->mbp_staticfile, sizeof(process->mbp_staticfile));
-					if (!explicit) {
-						process->mbp_static_mode = MBP_SVP_ON;
+					if (!explicit && process->mbp_static_mode == MBP_STATIC_OFF) {
+						process->mbp_static_mode = MBP_STATIC_BEAM_ON;
 					}
 				}
 

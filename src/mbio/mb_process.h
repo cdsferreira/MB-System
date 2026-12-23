@@ -268,11 +268,12 @@
  * STATIC BEAM BATHYMETRY OFFSETS:
  *   STATICMODE mode                # sets offsetting of bathymetry by per-beam statics [0]
  *                                  #  0: static correction off
- *                                  #  1: static correction on
+ *                                  #  1: static correction by beam number
+ *                                  #  2: static correction by acrosstrack beam angle
  *   STATICFILE filename            # sets static per-beam file path [no default]
  *                                  #   - static files are two-column ascii tables
- *                                  #     with the beam # in the first column and
- *                                  #     the depth offset in m in the second column
+ *                                  #     with the beam # or beam angle in the first column
+ *                                  #     and the depth offset in m in the second column
  *
  * DRAFT CORRECTION:
  *   DRAFTMODE mode                 # sets draft correction [0]

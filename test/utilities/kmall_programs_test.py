@@ -403,6 +403,44 @@ class KmallProgramsTest(unittest.TestCase):
     self.assertGreater(len(good), 1000)
     self.assertEqual({speed for _, speed, _ in good}, {slow})
 
+  def processed(self, *parameters, fields='M#z'):
+    """The good soundings of the test file after mbprocess with these parameters of mbset."""
+    for name in 'case.mb261', 'case.mb261.par', 'casep.mb261':
+      if os.path.exists(os.path.join(self.dir, name)):
+        os.remove(os.path.join(self.dir, name))
+    shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'case.mb261'))
+    run('mbset', '-F261', '-Icase.mb261', *['-P' + parameter for parameter in parameters], cwd=self.dir)
+    run('mbprocess', '-F261', '-Icase.mb261', '-P', cwd=self.dir)
+    return self.rows('mblist', '-F261', '-Icasep.mb261', '-MA', '-O' + fields)
+
+  def testStaticOffsets(self):
+    """Offsets for each beam are applied, also if the table lists more beams than a ping has."""
+    before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')
+    for lines in 1600, 2000:
+      with self.subTest(lines=lines):
+        with open(os.path.join(self.dir, 'static.txt'), 'w') as f:
+          f.writelines('%d %.3f\n' % (beam, 0.001 * beam) for beam in range(lines))
+        after = self.processed('STATICFILE:static.txt')
+        self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+        for (_, beam, depth), (_, _, depth_before) in zip(after, before):
+          self.assertAlmostEqual(depth_before - depth, 0.001 * beam, delta=0.002)
+
+  def testModeBeforeFile(self):
+    """A mode that is given before the file it needs is kept."""
+    with open(os.path.join(self.dir, 'angle.txt'), 'w') as f:
+      f.write('-90.0 2.0\n90.0 2.0\n')
+    with open(os.path.join(self.dir, 'adjusted.txt'), 'w') as f:
+      for time_d, longitude, latitude in self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXY'):
+        f.write('2021 05 02 00 00 0.0 %.6f %.9f %.9f 0 0 0 0 0 0 5.0\n' % (time_d, longitude, latitude))
+    before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')
+    for parameters, change in (('STATICMODE:2', 'STATICFILE:angle.txt'), -2.0), (('NAVADJMODE:1', 'NAVADJFILE:adjusted.txt'), 0.0):
+      for order in parameters, parameters[::-1]:
+        with self.subTest(order=order):
+          after = self.processed(*order)
+          self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+          for row, row_before in zip(after, before):
+            self.assertAlmostEqual(row[2] - row_before[2], change, delta=0.002)
+
 
 if __name__ == '__main__':
   unittest.main()

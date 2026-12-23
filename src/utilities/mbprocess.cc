@@ -5467,7 +5467,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         --------------------------------------------*/
 
       /* apply static corrections */
-      if (process->mbp_static_mode == MBP_STATIC_BEAM_ON && nstatic > 0 && nstatic <= nbath) {
+      if (process->mbp_static_mode == MBP_STATIC_BEAM_ON) {
         for (int i = 0; i < nstatic; i++) {
           if (staticbeam[i] >= 0 && staticbeam[i] < nbath) {
             if (beamflag[staticbeam[i]] != MB_FLAG_NULL)

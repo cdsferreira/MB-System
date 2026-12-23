@@ -449,7 +449,7 @@ int main(int argc, char **argv) {
 			if (!found && strncmp(pargv[i], "NAVADJFILE", 10) == 0) {
         found = true;
 				sscanf(pargv[i], "NAVADJFILE: %1023[^\r\n]", process.mbp_navadjfile);
-				if (!is_explicit) {
+				if (!is_explicit && process.mbp_navadj_mode == MBP_NAVADJ_OFF) {
 					process.mbp_navadj_mode = MBP_NAVADJ_LLZ;
 				}
 			}
@@ -652,7 +652,7 @@ int main(int argc, char **argv) {
 			if (!found && strncmp(pargv[i], "SVPFILE", 7) == 0) {
         found = true;
 				sscanf(pargv[i], "SVPFILE: %1023[^\r\n]", process.mbp_svpfile);
-				if (!is_explicit) {
+				if (!is_explicit && process.mbp_svp_mode == MBP_SVP_OFF) {
 					process.mbp_svp_mode = MBP_SVP_ON;
 				}
 			}
@@ -696,8 +696,8 @@ int main(int argc, char **argv) {
 			if (!found && strncmp(pargv[i], "STATICFILE", 10) == 0) {
         found = true;
 				sscanf(pargv[i], "STATICFILE: %1023[^\r\n]", process.mbp_staticfile);
-				if (!is_explicit) {
-					process.mbp_static_mode = MBP_SVP_ON;
+				if (!is_explicit && process.mbp_static_mode == MBP_STATIC_OFF) {
+					process.mbp_static_mode = MBP_STATIC_BEAM_ON;
 				}
 			}
 
