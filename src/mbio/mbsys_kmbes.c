@@ -5022,11 +5022,8 @@ int mbsys_kmbes_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr,
           && !(*ss_state & MB_RADIO_AREA_TRUE))
         *amp_state |= MB_RADIO_GAIN_MODEL;
 
-      /* Kongsberg angular response model of the ping */
-      *bs_normal = mrz0->rxInfo.BSnormal_dB;
-      *bs_oblique = mrz0->rxInfo.BSoblique_dB;
-      /* the crossover angle is the runtime parameter "Normal incidence corr." of the
-         latest #IOP; the range to normal incidence is not recorded */
+      /* Kongsberg angular response model: the crossover angle is the runtime parameter "Normal
+         incidence corr." of the latest #IOP; the range to normal incidence is not recorded */
       *crossover_angle = mbsys_kmbes_iop_crossover(&store->iop);
       *range_normal = NAN;
       *calibration_offset = mrz0->header.dgmVersion >= 1 ? mrz0->pingInfo.bsCorrectionOffset_dB : NAN;
@@ -5041,6 +5038,9 @@ int mbsys_kmbes_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr,
         int nsamples = 0;
         for (int i = 0; i < mbsys_kmbes_radiometry_nsoundings(mrz); i++) {
           const struct mbsys_kmbes_mrz_sounding *sounding = &mrz->sounding[i];
+          /* each swath has its own levels of the angular response model */
+          bs_normal[ibeam] = mrz->rxInfo.BSnormal_dB;
+          bs_oblique[ibeam] = mrz->rxInfo.BSoblique_dB;
           int isector = -1;
           for (int j = 0; j < nsectors && isector < 0; j++)
             if (mrz->sectorInfo[j].txSectorNumb == sounding->txSectorNumb)
@@ -5102,13 +5102,12 @@ int mbsys_kmbes_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr,
     fprintf(stderr, "dbg2       ss_state:           0x%x\n", *ss_state);
   }
   if (verbose >= 2 && status == MB_SUCCESS) {
-    fprintf(stderr, "dbg2       bs_normal:          %f\n", *bs_normal);
-    fprintf(stderr, "dbg2       bs_oblique:         %f\n", *bs_oblique);
     fprintf(stderr, "dbg2       calibration_offset: %f\n", *calibration_offset);
     for (int i = 0; i < *nbeams; i++)
-      fprintf(stderr, "dbg2       beam:%d sector:%d frequency:%f pulse_length:%g absorption:%f source_level:%f "
-              "receive_sensitivity:%f tvg:%f ss_mean:%f rx_angle:%f\n", i, sector[i], frequency[i], pulse_length[i],
-              absorption[i], source_level[i], receive_sensitivity[i], tvg[i], ss_mean[i], rx_angle[i]);
+      fprintf(stderr, "dbg2       beam:%d bs_normal:%f bs_oblique:%f sector:%d frequency:%f pulse_length:%g absorption:%f "
+              "source_level:%f receive_sensitivity:%f tvg:%f ss_mean:%f rx_angle:%f\n", i, bs_normal[i], bs_oblique[i],
+              sector[i], frequency[i], pulse_length[i], absorption[i], source_level[i], receive_sensitivity[i], tvg[i],
+              ss_mean[i], rx_angle[i]);
   }
   if (verbose >= 2) {
     fprintf(stderr, "dbg2       error:              %d\n", *error);

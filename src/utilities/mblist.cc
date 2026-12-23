@@ -1619,6 +1619,8 @@ int main(int argc, char **argv) {
   double *rad_tvg = nullptr;
   double *rad_ss_mean = nullptr;
   double *rad_rx_angle = nullptr;
+  double *rad_bs_normal = nullptr;
+  double *rad_bs_oblique = nullptr;
 
   /* raw data values */
   int count = 0;
@@ -3581,6 +3583,10 @@ int main(int argc, char **argv) {
         mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&rad_ss_mean, &error);
       if (error == MB_ERROR_NO_ERROR)
         mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&rad_rx_angle, &error);
+      if (error == MB_ERROR_NO_ERROR)
+        mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&rad_bs_normal, &error);
+      if (error == MB_ERROR_NO_ERROR)
+        mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&rad_bs_oblique, &error);
     }
     if (use_ttimes) {
       if (error == MB_ERROR_NO_ERROR)
@@ -3679,12 +3685,12 @@ int main(int argc, char **argv) {
             int rad_nbeams = 0;
             int amp_state = MB_RADIO_UNKNOWN;
             int ss_state = MB_RADIO_UNKNOWN;
-            double bs_normal = NAN, bs_oblique = NAN, crossover_angle = NAN, range_normal = NAN;
+            double crossover_angle = NAN, range_normal = NAN;
             double calibration_offset = NAN;
             double soundspeed = NAN;
             int rad_error = MB_ERROR_NO_ERROR;
             if (mb_extract_radiometry(verbose, mbio_ptr, store_ptr, rad_nbeams_alloc, &rad_kind, &rad_nbeams, &amp_state,
-                                      &ss_state, &bs_normal, &bs_oblique, &crossover_angle, &range_normal,
+                                      &ss_state, rad_bs_normal, rad_bs_oblique, &crossover_angle, &range_normal,
                                       &calibration_offset, &soundspeed, rad_sector, rad_frequency, rad_pulse_length, rad_absorption,
                                       rad_source_level, rad_receive_sensitivity, rad_tvg, rad_ss_mean,
                                       rad_rx_angle, &rad_error) == MB_SUCCESS) {
@@ -3697,7 +3703,7 @@ int main(int argc, char **argv) {
                         (have_beam && i < beams_amp) ? amp[i] : NAN, delimiter, amp_state, delimiter, ss_state,
                         delimiter, rad_sector[i], delimiter, rad_frequency[i], delimiter, rad_pulse_length[i], delimiter,
                         rad_absorption[i], delimiter, rad_source_level[i], delimiter, rad_receive_sensitivity[i], delimiter,
-                        rad_tvg[i], delimiter, bs_normal, delimiter, bs_oblique, delimiter, crossover_angle, delimiter,
+                        rad_tvg[i], delimiter, rad_bs_normal[i], delimiter, rad_bs_oblique[i], delimiter, crossover_angle, delimiter,
                         calibration_offset, delimiter, range_normal, delimiter, rad_ss_mean[i], delimiter,
                         rad_rx_angle[i], delimiter, soundspeed);
               }

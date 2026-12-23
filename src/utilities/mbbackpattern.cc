@@ -34,6 +34,7 @@
  * applies with BSPATTERNMODE and BSPATTERNFILE.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -149,11 +150,13 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 			int *rad_sector = nullptr;
 			double *rad_frequency = nullptr, *rad_pulse_length = nullptr, *rad_absorption = nullptr,
 			       *rad_source_level = nullptr, *rad_receive_sensitivity = nullptr, *rad_tvg = nullptr,
-			       *rad_ss_mean = nullptr, *rad_rx_angle = nullptr, *rad_absorption_use = nullptr;
+			       *rad_ss_mean = nullptr, *rad_rx_angle = nullptr, *rad_bs_normal = nullptr, *rad_bs_oblique = nullptr,
+			       *rad_absorption_use = nullptr;
 			mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(char), (void **)&beamflag, error);
 			double **bath_arrays[] = {&bath, &bathacrosstrack, &bathalongtrack, &depths, &depthsmooth, &depthacrosstrack,
 			                          &rad_frequency, &rad_pulse_length, &rad_absorption, &rad_source_level,
-			                          &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_absorption_use};
+			                          &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_bs_normal,
+			                          &rad_bs_oblique, &rad_absorption_use};
 			for (double **array : bath_arrays)
 				if (*error == MB_ERROR_NO_ERROR)
 					mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)array, error);
@@ -232,11 +235,11 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 				struct mb_io_struct *mb_io_ptr = static_cast<struct mb_io_struct *>(mbio_ptr);
 				int rad_kind, rad_nbeams = 0;
 				int amp_state, ss_state;
-				double bs_normal, bs_oblique, crossover_angle, range_normal, calibration_offset;
+				double crossover_angle, range_normal, calibration_offset;
 				double soundspeed = NAN;
 				int rad_error = MB_ERROR_NO_ERROR;
 				if (mb_extract_radiometry(verbose, mbio_ptr, mb_io_ptr->store_data, mb_io_ptr->beams_bath_alloc, &rad_kind,
-				                          &rad_nbeams, &amp_state, &ss_state, &bs_normal, &bs_oblique, &crossover_angle,
+				                          &rad_nbeams, &amp_state, &ss_state, rad_bs_normal, rad_bs_oblique, &crossover_angle,
 				                          &range_normal, &calibration_offset, &soundspeed, rad_sector, rad_frequency,
 				                          rad_pulse_length, rad_absorption, rad_source_level, rad_receive_sensitivity,
 				                          rad_tvg, rad_ss_mean, rad_rx_angle, &rad_error) != MB_SUCCESS ||
@@ -303,16 +306,17 @@ static int mbbackpattern_pass(int verbose, int pass, const char *read_file, int 
 						mb_pr_ctd_absorption_beams(verbose, &ctd, sensordepth, beams_bath, bath, rad_frequency, rad_absorption,
 						                           rad_absorption_use, &nreplaced, &rad_error);
 					}
-					for (int iswath = 0; iswath < nswath; iswath++) {
+					for (int iswath = 0; iswath < nswath && beams_bath > 0; iswath++) {
 						const int i = ifirst[iswath];
 						const int nbeams_swath = ifirst[iswath + 1] - i;
+						const int inadir = std::min(imiddle[iswath], ifirst[iswath + 1] - 1);
 						mb_pr_set_bathyslope(verbose, 5, nbeams_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
 						                     &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
 						                     slopeacrosstrack, depthsmooth, &rad_error);
 						mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
 						                    soundspeed > 0.0 ? soundspeed : 1500.0,
-						                    process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
-						                    range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i], &bathacrosstrack[i],
+						                    process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, rad_bs_normal[inadir], rad_bs_oblique[inadir],
+						                    crossover_angle, range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i], &bathacrosstrack[i],
 						                    &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
 						                    ctd_on ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i], &rad_rx_angle[i],
 						                    &rad_ss_mean[i], 0, nullptr, nullptr, nullptr, &amp_state_new, &ss_state_new,

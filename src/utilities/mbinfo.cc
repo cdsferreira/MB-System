@@ -682,6 +682,8 @@ int main(int argc, char **argv) {
   double *bs_tvg = nullptr;
   double *bs_ss_mean = nullptr;
   double *bs_rx_angle = nullptr;
+  double *bs_normal = nullptr;
+  double *bs_oblique = nullptr;
   int bs_pings = 0;
   int bs_pings_unavailable = 0;
   int bs_nstates = 0;
@@ -1046,12 +1048,12 @@ int main(int argc, char **argv) {
               int bs_nbeams = 0;
               int amp_state = MB_RADIO_UNKNOWN;
               int ss_state = MB_RADIO_UNKNOWN;
-              double bsn = NAN, bso = NAN, crossover = NAN, range_normal = NAN, calibration = NAN, soundspeed = NAN;
+              double crossover = NAN, range_normal = NAN, calibration = NAN, soundspeed = NAN;
               int bs_error = MB_ERROR_NO_ERROR;
               int bs_status = MB_FAILURE;
               for (int attempt = 0; attempt < 2; attempt++) {
                 bs_status = mb_extract_radiometry(verbose, mbio_ptr, bs_store_ptr, bs_nalloc, &bs_kind, &bs_nbeams,
-                                                  &amp_state, &ss_state, &bsn, &bso, &crossover, &range_normal,
+                                                  &amp_state, &ss_state, bs_normal, bs_oblique, &crossover, &range_normal,
                                                   &calibration, &soundspeed, bs_sector, bs_frequency, bs_pulse_length, bs_absorption,
                                                   bs_source_level, bs_receive_sensitivity, bs_tvg, bs_ss_mean,
                                                   bs_rx_angle, &bs_error);
@@ -1068,7 +1070,9 @@ int main(int argc, char **argv) {
                     && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_receive_sensitivity, &alloc_error) == MB_SUCCESS
                     && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_tvg, &alloc_error) == MB_SUCCESS
                     && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_ss_mean, &alloc_error) == MB_SUCCESS
-                    && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_rx_angle, &alloc_error) == MB_SUCCESS)
+                    && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_rx_angle, &alloc_error) == MB_SUCCESS
+                    && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_normal, &alloc_error) == MB_SUCCESS
+                    && mb_reallocd(verbose, __FILE__, __LINE__, bs_nbeams * sizeof(double), (void **)&bs_oblique, &alloc_error) == MB_SUCCESS)
                   bs_nalloc = bs_nbeams;
                 else
                   break;
@@ -1090,19 +1094,19 @@ int main(int argc, char **argv) {
                 }
                 if (istate < bs_nstates)
                   bs_state_pings[istate]++;
-                if (std::isfinite(bsn) && std::isfinite(bso)) {
-                  bs_normal_min = bs_normal_set ? std::min(bs_normal_min, bsn) : bsn;
-                  bs_normal_max = bs_normal_set ? std::max(bs_normal_max, bsn) : bsn;
-                  bs_oblique_min = bs_normal_set ? std::min(bs_oblique_min, bso) : bso;
-                  bs_oblique_max = bs_normal_set ? std::max(bs_oblique_max, bso) : bso;
-                  bs_normal_set = true;
-                }
                 if (std::isfinite(calibration)) {
                   bs_calibration_min = bs_calibration_set ? std::min(bs_calibration_min, calibration) : calibration;
                   bs_calibration_max = bs_calibration_set ? std::max(bs_calibration_max, calibration) : calibration;
                   bs_calibration_set = true;
                 }
                 for (int i = 0; i < bs_nbeams; i++) {
+                  if (std::isfinite(bs_normal[i]) && std::isfinite(bs_oblique[i])) {
+                    bs_normal_min = bs_normal_set ? std::min(bs_normal_min, bs_normal[i]) : bs_normal[i];
+                    bs_normal_max = bs_normal_set ? std::max(bs_normal_max, bs_normal[i]) : bs_normal[i];
+                    bs_oblique_min = bs_normal_set ? std::min(bs_oblique_min, bs_oblique[i]) : bs_oblique[i];
+                    bs_oblique_max = bs_normal_set ? std::max(bs_oblique_max, bs_oblique[i]) : bs_oblique[i];
+                    bs_normal_set = true;
+                  }
                   bs_sectors_max = std::max(bs_sectors_max, bs_sector[i] + 1);
                   if (std::isfinite(bs_frequency[i]) && bs_frequency[i] > 0.0) {
                     bs_frequency_min = bs_frequency_set ? std::min(bs_frequency_min, bs_frequency[i]) : bs_frequency[i];
@@ -2992,6 +2996,8 @@ int main(int argc, char **argv) {
   mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_tvg, &error);
   mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_ss_mean, &error);
   mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_rx_angle, &error);
+  mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_normal, &error);
+  mb_freed(verbose, __FILE__, __LINE__, (void **)&bs_oblique, &error);
   mb_freed(verbose, __FILE__, __LINE__, (void **)&bathvartot, &error);
   mb_freed(verbose, __FILE__, __LINE__, (void **)&nbathvartot, &error);
   mb_freed(verbose, __FILE__, __LINE__, (void **)&ampmeantot, &error);

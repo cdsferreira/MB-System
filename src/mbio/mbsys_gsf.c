@@ -1452,8 +1452,6 @@ int mbsys_gsf_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr, i
 				*ss_state = MB_RADIO_UNKNOWN;
 			const bool need_gain = (*amp_state & MB_RADIO_GAIN_RANGE) || (*ss_state & MB_RADIO_GAIN_RANGE);
 
-			*bs_normal = NAN;
-			*bs_oblique = NAN;
 			*crossover_angle = NAN;
 			*range_normal = NAN;
 			*calibration_offset = NAN;
@@ -1461,6 +1459,8 @@ int mbsys_gsf_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr, i
 
 			const double c = r2s->sound_speed > 0.0 ? r2s->sound_speed : 1500.0;
 			for (int i = 0; i < *nbeams; i++) {
+				bs_normal[i] = NAN;
+				bs_oblique[i] = NAN;
 				sector[i] = 0;
 				frequency[i] = r2s->frequency;          /* Hz */
 				pulse_length[i] = r2s->tx_pulse_width;  /* s */

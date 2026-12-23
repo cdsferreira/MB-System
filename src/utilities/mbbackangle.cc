@@ -987,6 +987,8 @@ int main(int argc, char **argv) {
 	double *rad_tvg = nullptr;
 	double *rad_ss_mean = nullptr;
 	double *rad_rx_angle = nullptr;
+	double *rad_bs_normal = nullptr;
+	double *rad_bs_oblique = nullptr;
 	double *rad_absorption_use = nullptr;
 	/* CTD cast for the absorption of the level reduction (BSLEVELABSORPTION), kept while
 	   the files name the same cast */
@@ -1660,7 +1662,8 @@ int main(int argc, char **argv) {
 				bs_error = MB_ERROR_NO_ERROR;
 				mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(int), (void **)&rad_sector, &bs_error);
 				double **rad_arrays[] = {&rad_frequency, &rad_pulse_length, &rad_absorption, &rad_source_level,
-				                         &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_absorption_use};
+				                         &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_bs_normal,
+				                         &rad_bs_oblique, &rad_absorption_use};
 				for (double **rad_array : rad_arrays)
 					if (bs_error == MB_ERROR_NO_ERROR)
 						mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)rad_array, &bs_error);
@@ -1870,11 +1873,11 @@ int main(int argc, char **argv) {
 					int rad_nbeams = 0;
 					int amp_state = MB_RADIO_UNKNOWN;
 					int ss_state = MB_RADIO_UNKNOWN;
-					double bs_normal, bs_oblique, crossover_angle, range_normal, calibration_offset;
+					double crossover_angle, range_normal, calibration_offset;
 					double soundspeed = NAN;
 					int rad_error = MB_ERROR_NO_ERROR;
 					if (mb_extract_radiometry(verbose, mbio_ptr, mb_io_ptr->store_data, mb_io_ptr->beams_bath_alloc, &rad_kind,
-					                          &rad_nbeams, &amp_state, &ss_state, &bs_normal, &bs_oblique, &crossover_angle,
+					                          &rad_nbeams, &amp_state, &ss_state, rad_bs_normal, rad_bs_oblique, &crossover_angle,
 					                          &range_normal, &calibration_offset, &soundspeed, rad_sector, rad_frequency,
 					                          rad_pulse_length, rad_absorption, rad_source_level, rad_receive_sensitivity,
 					                          rad_tvg, rad_ss_mean, rad_rx_angle, &rad_error) == MB_SUCCESS &&
@@ -1929,18 +1932,19 @@ int main(int argc, char **argv) {
 								mb_pr_ctd_absorption_beams(verbose, &bs_ctd, sensordepth, beams_bath, bath, rad_frequency,
 								                           rad_absorption, rad_absorption_use, &nreplaced, &rad_error);
 							}
-							for (int iswath = 0; iswath < nswath; iswath++) {
+							for (int iswath = 0; iswath < nswath && beams_bath > 0; iswath++) {
 								const int i = ifirst[iswath];
 								const int j = ipixel[iswath];
 								const int nbeams_swath = ifirst[iswath + 1] - i;
+								const int inadir = std::min(imiddle[iswath], ifirst[iswath + 1] - 1);
 								int amp_state_swath, ss_state_swath, namp_reduced, nss_reduced;
 								mb_pr_set_bathyslope(verbose, nsmooth, nbeams_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
 								                     &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
 								                     slopeacrosstrack, depthsmooth, &rad_error);
 								mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
 								                    soundspeed > 0.0 ? soundspeed : 1500.0,
-								                    bs_process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique, crossover_angle,
-								                    range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i],
+								                    bs_process.mbp_bslevel_lambert == MBP_BSLEVEL_ON, rad_bs_normal[inadir],
+								                    rad_bs_oblique[inadir], crossover_angle, range_normal, amp_state, ss_state, nbeams_swath, &beamflag[i],
 								                    &bathacrosstrack[i], &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
 								                    bs_ctd_on ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i],
 								                    &rad_rx_angle[i], &rad_ss_mean[i], ipixel[iswath + 1] - j, &ss[j], &ssacrosstrack[j],

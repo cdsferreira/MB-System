@@ -4567,13 +4567,13 @@ int mbsys_simrad2_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 			*error = MB_ERROR_BAD_PARAMETER;
 		}
 		else {
-			*bs_normal = NAN;
-			*bs_oblique = NAN;
 			*crossover_angle = NAN;
 			*range_normal = NAN;
 			*calibration_offset = NAN;
 			*soundspeed = 0.1 * heads[0]->png_ssv;
 			for (int i = 0; i < *nbeams; i++) {
+				bs_normal[i] = NAN;
+				bs_oblique[i] = NAN;
 				sector[i] = -1;
 				frequency[i] = NAN;
 				pulse_length[i] = NAN;
@@ -4598,8 +4598,10 @@ int mbsys_simrad2_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 
 				/* Kongsberg angular response model of the ping, from the first head */
 				if (ihead == 0 && ss_ok) {
-					*bs_normal = ping->png_bsn;
-					*bs_oblique = ping->png_bso;
+					for (int i = 0; i < *nbeams; i++) {
+						bs_normal[i] = ping->png_bsn;
+						bs_oblique[i] = ping->png_bso;
+					}
 					*crossover_angle = 0.1 * ping->png_tvg_crossover;
 					if (raw_ok)
 						*range_normal = 0.5 * (*soundspeed) * ping->png_r_zero_corr / (0.01 * ping->png_raw3_sample_rate);

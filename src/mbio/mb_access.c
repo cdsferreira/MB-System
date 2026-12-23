@@ -2228,12 +2228,14 @@ int mb_extract_wc(int verbose, void *mbio_ptr, void *store_ptr, int nbeams_alloc
 /* mb_extract_radiometry() reports what the stored backscatter values of a survey
    ping already contain and the acquisition parameters they were made with.
    Per ping: amp_state and ss_state hold MB_RADIO_* bits (mb_status.h) for the
-   beam amplitude and the sidescan; bs_normal, bs_oblique (dB), crossover_angle
-   (degrees from vertical) and range_normal (m) describe the manufacturer's
-   model of the angular response, if any; calibration_offset (dB) is a
-   user or manufacturer offset applied to every value of the ping, and
-   soundspeed (m/s) the sound speed at the transducer.
-   Per beam, in the order of the amplitude array of mb_extract(): sector is the
+   beam amplitude and the sidescan; crossover_angle (degrees from vertical) and
+   range_normal (m) describe the manufacturer's model of the angular response,
+   if any, together with bs_normal and bs_oblique (see below);
+   calibration_offset (dB) is a user or manufacturer offset applied to every
+   value of the ping, and soundspeed (m/s) the sound speed at the transducer.
+   Per beam, in the order of the amplitude array of mb_extract(): bs_normal and
+   bs_oblique (dB) are the levels of the manufacturer's angular response model
+   (the swaths of one ping can have different ones), sector is the
    transmit sector (unique within the ping, -1 if unknown), frequency (Hz),
    pulse_length (effective, s), absorption (dB/km), source_level
    (dB re 1 uPa at 1 m), receive_sensitivity (dB) and tvg (dB) are the values
@@ -2282,16 +2284,15 @@ int mb_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr, int nbea
     fprintf(stderr, "dbg2       amp_state:          0x%x\n", *amp_state);
     fprintf(stderr, "dbg2       ss_state:           0x%x\n", *ss_state);
     if (status == MB_SUCCESS) {
-      fprintf(stderr, "dbg2       bs_normal:          %f\n", *bs_normal);
-      fprintf(stderr, "dbg2       bs_oblique:         %f\n", *bs_oblique);
       fprintf(stderr, "dbg2       crossover_angle:    %f\n", *crossover_angle);
       fprintf(stderr, "dbg2       range_normal:       %f\n", *range_normal);
       fprintf(stderr, "dbg2       calibration_offset: %f\n", *calibration_offset);
       fprintf(stderr, "dbg2       soundspeed:         %f\n", *soundspeed);
       for (int i = 0; i < *nbeams; i++)
-        fprintf(stderr, "dbg2       beam:%d sector:%d frequency:%f pulse_length:%g absorption:%f source_level:%f "
-                "receive_sensitivity:%f tvg:%f ss_mean:%f rx_angle:%f\n", i, sector[i], frequency[i], pulse_length[i],
-                absorption[i], source_level[i], receive_sensitivity[i], tvg[i], ss_mean[i], rx_angle[i]);
+        fprintf(stderr, "dbg2       beam:%d bs_normal:%f bs_oblique:%f sector:%d frequency:%f pulse_length:%g absorption:%f "
+                "source_level:%f receive_sensitivity:%f tvg:%f ss_mean:%f rx_angle:%f\n", i, bs_normal[i], bs_oblique[i],
+                sector[i], frequency[i], pulse_length[i], absorption[i], source_level[i], receive_sensitivity[i], tvg[i],
+                ss_mean[i], rx_angle[i]);
     }
     fprintf(stderr, "dbg2       error:              %d\n", *error);
     fprintf(stderr, "dbg2  Return status:\n");

@@ -1013,6 +1013,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double *rad_tvg = nullptr;
   double *rad_ss_mean = nullptr;
   double *rad_rx_angle = nullptr;
+  double *rad_bs_normal = nullptr;
+  double *rad_bs_oblique = nullptr;
   double *rad_absorption_use = nullptr;
   int bslevel_namp_total = 0;
   int bslevel_nss_total = 0;
@@ -3645,7 +3647,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (*error == MB_ERROR_NO_ERROR)
       *status = mb_register_array(verbose, imbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(int), (void **)&rad_sector, error);
     double **rad_arrays[] = {&rad_frequency, &rad_pulse_length, &rad_absorption, &rad_source_level,
-                             &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_absorption_use};
+                             &rad_receive_sensitivity, &rad_tvg, &rad_ss_mean, &rad_rx_angle, &rad_bs_normal,
+                             &rad_bs_oblique, &rad_absorption_use};
     for (double **rad_array : rad_arrays) {
       if (*error == MB_ERROR_NO_ERROR)
         *status = mb_register_array(verbose, imbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)rad_array, error);
@@ -5688,12 +5691,12 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       int rad_nbeams = 0;
       int amp_state = MB_RADIO_UNKNOWN;
       int ss_state = MB_RADIO_UNKNOWN;
-      double bs_normal, bs_oblique, crossover_angle, range_normal, calibration_offset;
+      double crossover_angle, range_normal, calibration_offset;
       double soundspeed = NAN;
       int rad_error = MB_ERROR_NO_ERROR;
       const int rad_nbeams_alloc = static_cast<struct mb_io_struct *>(imbio_ptr)->beams_bath_alloc;
       if (mb_extract_radiometry(verbose, imbio_ptr, store_ptr, rad_nbeams_alloc, &rad_kind, &rad_nbeams, &amp_state,
-                                &ss_state, &bs_normal, &bs_oblique, &crossover_angle, &range_normal,
+                                &ss_state, rad_bs_normal, rad_bs_oblique, &crossover_angle, &range_normal,
                                 &calibration_offset, &soundspeed, rad_sector, rad_frequency, rad_pulse_length,
                                 rad_absorption, rad_source_level, rad_receive_sensitivity, rad_tvg, rad_ss_mean,
                                 rad_rx_angle, &rad_error) == MB_SUCCESS &&
@@ -5758,18 +5761,19 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
               ctd_nping_logged++;
           }
 
-          for (int iswath = 0; iswath < nswath; iswath++) {
+          for (int iswath = 0; iswath < nswath && nbath > 0; iswath++) {
             const int i = ifirst[iswath];
             const int j = ipixel[iswath];
             const int nbath_swath = ifirst[iswath + 1] - i;
             const int nss_swath = ipixel[iswath + 1] - j;
+            const int inadir = std::min(imiddle[iswath], ifirst[iswath + 1] - 1);
             int amp_state_swath, ss_state_swath, namp_swath_reduced, nss_swath_reduced;
             mb_pr_set_bathyslope(verbose, nsmooth, nbath_swath, &beamflag[i], &bath[i], &bathacrosstrack[i],
                                  &geometry.ndepths, depths, depthacrosstrack, &geometry.nslopes, slopes,
                                  slopeacrosstrack, depthsmooth, &rad_error);
             mb_pr_get_bs_levels(verbose, &geometry, beamwidth_along, beamwidth_across,
                                 soundspeed > 0.0 ? soundspeed : 1500.0,
-                                process->mbp_bslevel_lambert == MBP_BSLEVEL_ON, bs_normal, bs_oblique,
+                                process->mbp_bslevel_lambert == MBP_BSLEVEL_ON, rad_bs_normal[inadir], rad_bs_oblique[inadir],
                                 crossover_angle, range_normal, amp_state, ss_state, nbath_swath, &beamflag[i],
                                 &bathacrosstrack[i], &bathalongtrack[i], &amp[i], &rad_tvg[i], &rad_absorption[i],
                                 ctd != nullptr ? &rad_absorption_use[i] : nullptr, &rad_pulse_length[i],

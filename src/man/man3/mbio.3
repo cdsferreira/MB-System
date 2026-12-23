@@ -3117,13 +3117,16 @@ have lost it in processing, while the sidescan is still to be reduced.
 the sonar's time varying gain plus its source level, with no insonified area,
 and \fBmbprocess\fP reduces such values as it does values carrying
 \fBMB_RADIO_RANGE_LOSS\fP and \fBMB_RADIO_AREA_FLAT\fP.
-Per ping, \fI*bs_normal\fP and \fI*bs_oblique\fP (dB),
-\fI*crossover_angle\fP (degrees from vertical) and \fI*range_normal\fP (m)
-describe the manufacturer's angular response model, and
-\fI*calibration_offset\fP (dB) an offset applied to every value of the ping, and
+Per ping, \fI*crossover_angle\fP (degrees from vertical) and
+\fI*range_normal\fP (m) describe the manufacturer's angular response model
+together with \fIbs_normal[i]\fP and \fIbs_oblique[i]\fP,
+\fI*calibration_offset\fP (dB) is an offset applied to every value of the ping, and
 \fI*soundspeed\fP (m/s) is the sound speed at the transducer.
 Per beam, in the order of the amplitude array of \fBmb_extract\fP, the
-function returns \fIsector[i]\fP, the transmit sector (unique within the
+function returns \fIbs_normal[i]\fP and \fIbs_oblique[i]\fP, the levels of the
+angular response model at normal and oblique incidence (dB), which differ
+between the swaths of a Kongsberg kmall ping,
+\fIsector[i]\fP, the transmit sector (unique within the
 ping, -1 if unknown), \fIfrequency[i]\fP (Hz), \fIpulse_length[i]\fP (the
 effective pulse length where the format gives one, s), \fIabsorption[i]\fP
 (dB/km), \fIsource_level[i]\fP (dB re 1 uPa at 1 m),

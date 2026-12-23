@@ -1208,7 +1208,7 @@ struct mbmosaic_bsinfo {
 	std::map<std::string, int> level_count;
 	int nfiles = 0;
 	std::vector<int> sector;
-	std::vector<double> values[9];
+	std::vector<double> values[10];
 };
 constexpr int MBMOSAIC_BSINFO_PINGS = 10; /* data pings sampled per file */
 
@@ -1274,11 +1274,12 @@ static void mbmosaic_bsinfo_ping(int verbose, struct mbmosaic_bsinfo *bs, int da
 	int nbeams = 0;
 	int amp_state = MB_RADIO_UNKNOWN;
 	int ss_state = MB_RADIO_UNKNOWN;
-	double bs_normal, bs_oblique, crossover_angle, range_normal, calibration_offset, soundspeed;
+	double crossover_angle, range_normal, calibration_offset, soundspeed;
 	int error = MB_ERROR_NO_ERROR;
 	int state = MB_RADIO_UNKNOWN;
-	if (mb_extract_radiometry(verbose, mbio_ptr, store_ptr, nalloc, &kind, &nbeams, &amp_state, &ss_state, &bs_normal,
-	                          &bs_oblique, &crossover_angle, &range_normal, &calibration_offset, &soundspeed, bs->sector.data(),
+	if (mb_extract_radiometry(verbose, mbio_ptr, store_ptr, nalloc, &kind, &nbeams, &amp_state, &ss_state,
+	                          bs->values[8].data(), bs->values[9].data(), &crossover_angle, &range_normal,
+	                          &calibration_offset, &soundspeed, bs->sector.data(),
 	                          bs->values[0].data(), bs->values[1].data(), bs->values[2].data(), bs->values[3].data(),
 	                          bs->values[4].data(), bs->values[5].data(), bs->values[6].data(), bs->values[7].data(),
 	                          &error) == MB_SUCCESS)

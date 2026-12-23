@@ -4534,8 +4534,6 @@ int mbsys_simrad3_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 
 			/* Kongsberg angular response model of the ping (seabed image datagram) */
 			if (ping->png_ss_read) {
-				*bs_normal = 0.1 * ping->png_bsn;
-				*bs_oblique = 0.1 * ping->png_bso;
 				*crossover_angle = 0.1 * ping->png_tvg_crossover;
 				const double soundspeed = 0.1 * ping->png_ssv;
 				*range_normal = (ping->png_ss_sample_rate > 0.0 && soundspeed > 0.0)
@@ -4543,8 +4541,6 @@ int mbsys_simrad3_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 				                    : NAN;
 			}
 			else {
-				*bs_normal = NAN;
-				*bs_oblique = NAN;
 				*crossover_angle = NAN;
 				*range_normal = NAN;
 			}
@@ -4554,6 +4550,8 @@ int mbsys_simrad3_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 			/* per beam values from the raw range and angle datagram */
 			const int ntx = MIN(ping->png_raw_ntx, MBSYS_SIMRAD3_MAXTX);
 			for (int i = 0; i < *nbeams; i++) {
+				bs_normal[i] = ping->png_ss_read ? 0.1 * ping->png_bsn : NAN;
+				bs_oblique[i] = ping->png_ss_read ? 0.1 * ping->png_bso : NAN;
 				const int isector = (ping->png_raw_read && i < ping->png_raw_nbeams) ? ping->png_raw_rxsector[i] : -1;
 				if (isector >= 0 && isector < ntx) {
 					sector[i] = isector;
@@ -4613,13 +4611,11 @@ int mbsys_simrad3_extract_radiometry(int verbose, void *mbio_ptr, void *store_pt
 		fprintf(stderr, "dbg2       ss_state:           0x%x\n", *ss_state);
 	}
 	if (verbose >= 2 && status == MB_SUCCESS) {
-		fprintf(stderr, "dbg2       bs_normal:          %f\n", *bs_normal);
-		fprintf(stderr, "dbg2       bs_oblique:         %f\n", *bs_oblique);
 		fprintf(stderr, "dbg2       crossover_angle:    %f\n", *crossover_angle);
 		fprintf(stderr, "dbg2       range_normal:       %f\n", *range_normal);
 		for (int i = 0; i < *nbeams; i++)
-			fprintf(stderr, "dbg2       beam:%d sector:%d frequency:%f pulse_length:%g absorption:%f\n", i, sector[i],
-			        frequency[i], pulse_length[i], absorption[i]);
+			fprintf(stderr, "dbg2       beam:%d bs_normal:%f bs_oblique:%f sector:%d frequency:%f pulse_length:%g absorption:%f\n",
+			        i, bs_normal[i], bs_oblique[i], sector[i], frequency[i], pulse_length[i], absorption[i]);
 	}
 	if (verbose >= 2) {
 		fprintf(stderr, "dbg2       error:              %d\n", *error);

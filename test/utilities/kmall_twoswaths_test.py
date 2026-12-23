@@ -413,6 +413,41 @@ class KmallTwoSwathsTest(unittest.TestCase):
     """mbbackangle reduces the backscatter of each swath with the depths, slopes and pixels of that swath."""
     self.compare_tables(['BSLEVELMODE:1', 'BSLEVELBEAMWIDTH:1.0/1.0', 'BSLEVELSLOPE:1'])
 
+  def testAngleModelLevels(self):
+    """The levels of the angle model (BSN and BSO) are those that the sonar used for each swath."""
+    with open(os.path.join(self.dir, 'raw.mb261'), 'rb') as f:
+      data = bytearray(f.read())
+    levels = []
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from('<I4s', data, start)
+      if kind == b'#MRZ':
+        info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+        info_size, = struct.unpack_from('<H', data, info)
+        sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
+        receiver = info + info_size + sectors * sector_size
+        levels.append(struct.unpack_from('<2f', data, receiver + 16))
+        if len(levels) % 2:  # another BSN for the first swath of the ping in a second file
+          struct.pack_into('<f', data, receiver + 16, levels[-1][0] + 5.0)
+      start += size
+    rows = [line.split() for line in run('mblist', '-F261', '-Iraw.mb261', '-D6', cwd=self.dir).splitlines()]
+    self.assertEqual(len(rows), 4 * BEAMS)
+    for i, row in enumerate(rows):
+      for value, level in zip(row[14:16], levels[i // BEAMS]):
+        self.assertAlmostEqual(float(value), level, delta=0.01)
+
+    # the BSN of the first swath changes nothing in the second one
+    with open(os.path.join(self.dir, 'changed.mb261'), 'wb') as f:
+      f.write(data)
+    parameters = ['BSLEVELMODE:1', 'BSLEVELBEAMWIDTH:1.0/1.0', 'BSLEVELLAMBERT:1']
+    before, after = [self.processed(name, parameters) for name in ('raw.mb261', 'changed.mb261')]
+    for kind, border in (1, BEAMS), (2, 1024):
+      self.assertEqual(sorted(before[kind]), sorted(after[kind]))
+      changes = [[abs(after[kind][key] - value) for key, value in before[kind].items() if (key[1] >= border) == second]
+                 for second in (False, True)]
+      self.assertGreater(max(changes[0]), 2.0)
+      self.assertEqual(max(changes[1]), 0.0)
+
 
 if __name__ == '__main__':
   unittest.main()
