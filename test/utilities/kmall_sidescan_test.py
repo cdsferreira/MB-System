@@ -254,6 +254,10 @@ class KmallSidescanTest(unittest.TestCase):
     """mbfilter adds the offset of a high-pass filter to the pixels with a value only."""
     self.check_filter('raw.mb261', 2, '-D1/21/1/1', lambda level, window: level - sum(window) / len(window) + 1000.0, 0.2)
 
+  def testFilterMedianHighPass(self):
+    """The median high-pass filter of mbfilter gives the difference of each pixel to the median around it."""
+    self.check_filter('raw.mb261', 2, '-D3/21/1/1/0', lambda level, window: level - window[len(window) // 2], 0.02)
+
 
 if __name__ == '__main__':
   unittest.main()

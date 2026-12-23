@@ -285,10 +285,12 @@ int hipass_median(int verbose, int n, double *val, double *wgt, double *hipass) 
 	/* start */
 	*hipass = 0.0;
 
-	/* sort values and get median value */
+	/* sort values and get median value - the value being filtered is the first
+		one only before the sorting */
 	if (n > 0) {
+		const double original = val[0];
 		qsort((char *)val, n, sizeof(double), mb_double_compare);
-		*hipass = val[0] - val[n / 2];
+		*hipass = original - val[n / 2];
 	}
 
 	const int status = MB_SUCCESS;
