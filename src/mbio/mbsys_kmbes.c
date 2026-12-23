@@ -884,6 +884,31 @@ static bool mbsys_kmbes_interp_heading(int verbose, const struct mb_preprocess_s
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the orientation of the platform at time_d, when a sector fires or an echo arrives. The
+    values interpolated from the attitude and heading arrays are those of the sensors, which are
+    converted to the platform frame if a platform model is defined. Without attitude array, and
+    where the samples of the heading array cannot be used (see above), take the sensor values at
+    the ping time. */
+static void mbsys_kmbes_beam_orientation(int verbose, const struct mb_preprocess_struct *pars,
+                                         struct mb_platform_struct *platform, const mb_3D_orientation *ping_sensors,
+                                         double heading_gap_max, double time_d, mb_3D_orientation *orientation) {
+  double heading = ping_sensors->heading;
+  double roll = ping_sensors->roll;
+  double pitch = ping_sensors->pitch;
+  int jattitude = 0;
+  int interp_error = MB_ERROR_NO_ERROR;
+  if (pars->n_attitude > 0) {
+    mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude, time_d, &roll,
+                     &jattitude, &interp_error);
+    mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_pitch - 1, pars->n_attitude, time_d, &pitch,
+                     &jattitude, &interp_error);
+  }
+  const bool heading_from_array = mbsys_kmbes_interp_heading(verbose, pars, time_d, heading_gap_max, &heading);
+  mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, heading, roll, pitch, &orientation->heading,
+                                   &orientation->roll, &orientation->pitch);
+}
+
+/*--------------------------------------------------------------------*/
 /* Get the horizontal displacement (m) of the sonar reference point from the vessel
     reference point (the platform origin), in the heading-aligned surface coordinate
     system. The alongtrack position of a sounding is set by the transmit array and the
@@ -902,6 +927,36 @@ static void mbsys_kmbes_sonar_lever(int verbose, struct mb_platform_struct *plat
   mb_platform_lever_origin(verbose, (void *)platform, sensor, rx_array, 0.0, roll, pitch, &lever_x, &lever_y, &lever_z,
                            &error);
   *acrosstrack = lever_x;
+}
+
+/*--------------------------------------------------------------------*/
+/* Get the angular offsets of a transducer array of the sonar in the form that mb_beaudoin()
+    needs. If the array is mounted backwards, with a heading of about 180 degrees, these are
+    the offsets without the 180 degrees in the heading, so that the roll and pitch offsets
+    apply to axes that point the other way, and the sign of the steering angles changes (-1). */
+static mb_3D_orientation mbsys_kmbes_array_align(const struct mb_sensor_struct *sensor, int array, int *sign) {
+  mb_3D_orientation align;
+  align.heading = sensor->offsets[array].attitude_offset_heading;
+  align.roll = sensor->offsets[array].attitude_offset_roll;
+  align.pitch = sensor->offsets[array].attitude_offset_pitch;
+  *sign = 1;
+
+  /* map headings to [-180, 180] so that a forward mount such as 359.83 degrees is not
+      mistaken for a reverse mount */
+  if (align.heading > 180.0)
+    align.heading -= 360.0;
+  else if (align.heading < -180.0)
+    align.heading += 360.0;
+
+  if (align.heading > 100.0 || align.heading < -100.0) {
+    align.heading -= 180.0;
+    if (align.heading < 0.0)
+      align.heading += 360.0;
+    align.roll = -align.roll;
+    align.pitch = -align.pitch;
+    *sign = -1;
+  }
+  return align;
 }
 
 /*--------------------------------------------------------------------*/
@@ -1473,11 +1528,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
           interpolation below, and convert the ping values to the platform frame
           when a platform model is defined. A heading taken from the MRZ is already
           the vessel heading and is not converted. */
-      const double sensor_heading = heading;
-      const double sensor_roll = roll;
-      const double sensor_pitch = pitch;
-      mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, sensor_heading, sensor_roll, sensor_pitch,
-                                       &heading, &roll, &pitch);
+      mb_3D_orientation ping_sensors;
+      ping_sensors.roll = roll;
+      ping_sensors.pitch = pitch;
+      ping_sensors.heading = heading;
+      mbsys_kmbes_platform_orientation(verbose, platform, heading_from_array, ping_sensors.heading, ping_sensors.roll,
+                                       ping_sensors.pitch, &heading, &roll, &pitch);
       if (heading_from_array) {
         mrz->pingInfo.headingVessel_deg = heading;
         xmt->xmtPingInfo.heading = heading;
@@ -1642,56 +1698,18 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
           known at this point, so these are the mounting offsets of the target sensor
           relative to the platform, with the TX array first and the RX array second. */
       mb_3D_orientation tx_align = {0.0, 0.0, 0.0};
-      mb_3D_orientation tx_orientation;
       double tx_steer;
       mb_3D_orientation rx_align = {0.0, 0.0, 0.0};
-      mb_3D_orientation rx_orientation;
       double rx_steer;
-      int tx_sign = 1.0;
-      int rx_sign = 1.0;
+      int tx_sign = 1;
+      int rx_sign = 1;
       int rx_array = 0;
       if (platform != NULL && pars->target_sensor >= 0 && pars->target_sensor < platform->num_sensors
           && platform->sensors[pars->target_sensor].num_offsets > 0) {
         const struct mb_sensor_struct *sensor_target = &platform->sensors[pars->target_sensor];
-        tx_align.heading = sensor_target->offsets[0].attitude_offset_heading;
-        tx_align.roll = sensor_target->offsets[0].attitude_offset_roll;
-        tx_align.pitch = sensor_target->offsets[0].attitude_offset_pitch;
+        tx_align = mbsys_kmbes_array_align(sensor_target, 0, &tx_sign);
         rx_array = (sensor_target->num_offsets > 1) ? 1 : 0;
-        rx_align.heading = sensor_target->offsets[rx_array].attitude_offset_heading;
-        rx_align.roll = sensor_target->offsets[rx_array].attitude_offset_roll;
-        rx_align.pitch = sensor_target->offsets[rx_array].attitude_offset_pitch;
-
-        // map mount headings to [-180, 180] so that a forward mount such as
-        // 359.83 degrees is not mistaken for a reverse mount */
-        if (tx_align.heading > 180.0)
-          tx_align.heading -= 360.0;
-        else if (tx_align.heading < -180.0)
-          tx_align.heading += 360.0;
-        if (rx_align.heading > 180.0)
-          rx_align.heading -= 360.0;
-        else if (rx_align.heading < -180.0)
-          rx_align.heading += 360.0;
-
-        /* handle reverse mounting of transmit array - without the 180 degrees in the heading,
-            the roll and pitch offsets apply to axes that point the other way */
-        if (tx_align.heading > 100.0 || tx_align.heading < -100.0) {
-          tx_align.heading -= 180.0;
-          if (tx_align.heading < 0.0)
-            tx_align.heading += 360.0;
-          tx_align.roll = -tx_align.roll;
-          tx_align.pitch = -tx_align.pitch;
-          tx_sign = -1.0;
-        }
-
-        // handle reverse mounting of receive array in the same way
-        if (rx_align.heading > 100.0 || rx_align.heading < -100.0) {
-          rx_align.heading -= 180.0;
-          if (rx_align.heading < 0.0)
-            rx_align.heading += 360.0;
-          rx_align.roll = -rx_align.roll;
-          rx_align.pitch = -rx_align.pitch;
-          rx_sign = -1.0;
-        }
+        rx_align = mbsys_kmbes_array_align(sensor_target, rx_array, &rx_sign);
 
         /* The MRZ navigation and the soundings x/y_reRefPoint_m are relative to the vessel
             reference point (the platform origin), but the navigation reported by MB-System is
@@ -1755,8 +1773,6 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         double reference_heading;
         double beamAzimuth;
         double beamDepression;
-        double txroll, txpitch, txheading;
-        double beamroll, beampitch, beamheading;
         // double theta, phi;
         // double mtodeglon, mtodeglat;
         // double headingx, headingy;
@@ -1789,37 +1805,12 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             logged in the MRZ, the heading array is used only at times when its samples
             can be used. */
         const double s_heading_gap_max = heading_from_array ? 0.0 : pars->heading_gap_max;
-        double s_roll = sensor_roll;
-        double s_pitch = sensor_pitch;
-        double s_heading = sensor_heading;
-        if (pars->n_attitude > 0) {
-          /* interp_status = */ mb_linear_interp(verbose, pars->attitude_time_d - 1,
-                                pars->attitude_roll - 1, pars->n_attitude,
-                                transmit_time_d, &s_roll, &jattitude, &interp_error);
-          /* interp_status = */ mb_linear_interp(verbose, pars->attitude_time_d - 1,
-                                pars->attitude_pitch - 1, pars->n_attitude,
-                                transmit_time_d, &s_pitch, &jattitude, &interp_error);
-        }
-        bool s_heading_from_array =
-            mbsys_kmbes_interp_heading(verbose, pars, transmit_time_d, s_heading_gap_max, &s_heading);
-        mbsys_kmbes_platform_orientation(verbose, platform, s_heading_from_array, s_heading, s_roll, s_pitch,
-                                         &txheading, &txroll, &txpitch);
-
-        s_roll = sensor_roll;
-        s_pitch = sensor_pitch;
-        s_heading = sensor_heading;
-        if (pars->n_attitude > 0) {
-          /* interp_status = */ mb_linear_interp(verbose, pars->attitude_time_d - 1,
-                                pars->attitude_roll - 1, pars->n_attitude,
-                                receive_time_d, &s_roll, &jattitude, &interp_error);
-          /* interp_status = */ mb_linear_interp(verbose, pars->attitude_time_d - 1,
-                                pars->attitude_pitch - 1, pars->n_attitude,
-                                receive_time_d, &s_pitch, &jattitude, &interp_error);
-        }
-        s_heading_from_array =
-            mbsys_kmbes_interp_heading(verbose, pars, receive_time_d, s_heading_gap_max, &s_heading);
-        mbsys_kmbes_platform_orientation(verbose, platform, s_heading_from_array, s_heading, s_roll, s_pitch,
-                                         &beamheading, &beamroll, &beampitch);
+        mb_3D_orientation tx_orientation;
+        mb_3D_orientation rx_orientation;
+        mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max, transmit_time_d,
+                                     &tx_orientation);
+        mbsys_kmbes_beam_orientation(verbose, pars, platform, &ping_sensors, s_heading_gap_max, receive_time_d,
+                                     &rx_orientation);
 
         /* change the sound speed recorded for the current ping and
          * then use it to alter the beam angles and recalculate the Bathymetry */
@@ -1844,14 +1835,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                 (reverse TX means flip sign of TX steer, reverse RX
                 means flip sign of RX steer) */
         tx_steer = tx_sign * mrz->sectorInfo[mrz->sounding[i].txSectorNumb].tiltAngleReTx_deg;
-        tx_orientation.roll = txroll;
-        tx_orientation.pitch = txpitch;
-        tx_orientation.heading = txheading;
         rx_steer = rx_sign * (mrz->sounding[i].beamAngleReRx_deg - mrz->sounding[i].beamAngleCorrection_deg);
-        rx_orientation.roll = beamroll;
-        rx_orientation.pitch = beampitch;
-        rx_orientation.heading = beamheading;
-        reference_heading = txheading;
+        reference_heading = tx_orientation.heading;
 //fprintf(stderr, "%s:%d:%s: beam %d: beamAngleReRx_deg:%f beamAngleCorrection_deg:%f roll:%f %f rx_steer:%f  tx_steer:%f tx att: %f %f %f\n",
 //__FILE__, __LINE__, __func__, i, mrz->sounding[i].beamAngleReRx_deg, mrz->sounding[i].beamAngleCorrection_deg,
 //roll, beamroll, rx_steer, tx_steer, roll, pitch, heading);
