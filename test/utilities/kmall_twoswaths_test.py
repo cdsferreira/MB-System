@@ -11,6 +11,7 @@ survey EX2101) with 800 beams in each swath.
 """
 
 import lzma
+import math
 import os
 import re
 import shutil
@@ -94,6 +95,58 @@ class KmallTwoSwathsTest(unittest.TestCase):
     run(args[0], '--format=261', '--input=' + name, *args[1:], cwd=self.dir)
     text = run('mbdumpesf', '-I' + name + '.esf', cwd=self.dir)
     return {(round(float(time), 3), int(beam)) for time, beam in re.findall(r' time: (\S+) .*? beam:(\d+) ', text)}
+
+  def mosaic(self, names, *options):
+    """The values in the cells of a mosaic of files, None in cells without data."""
+    with open(os.path.join(self.dir, 'files.mb-1'), 'w') as f:
+      f.write(''.join(name + ' 261 1.0\n' for name in names))
+    run('mbmosaic', '--input=files.mb-1', '--output=mosaic', '--grid-format=4', '--bounds=-78.666/-78.657/28.499/28.545',
+        *options, cwd=self.dir)
+    with open(os.path.join(self.dir, 'mosaic.asc')) as f:
+      lines = f.read().split('\n')
+    self.assertEqual(lines[5].split()[0], 'nodata_value')
+    return [None if value == lines[5].split()[1] else float(value) for line in lines[6:] for value in line.split()]
+
+  def single_swaths(self):
+    """Makes four files, each with the soundings and pixels of one swath of one ping. The soundings of the others are
+    flagged, and their pixels have no value."""
+    with open(os.path.join(self.dir, 'raw.mb261'), 'rb') as f:
+      data = f.read()
+    beams = self.beams('raw.mb261', 'M#z')
+    times = sorted({time for time, _, _ in beams})
+    names = []
+    for number in range(4):
+      copy = bytearray(data)
+      start = ping = 0
+      while start < len(copy):
+        size, kind = struct.unpack_from('<I4s', copy, start)
+        if kind == b'#XMS':
+          half = struct.unpack_from('<i', copy, start + 28)[0] // 2
+          for swath in range(2):
+            if 2 * ping + swath != number:
+              struct.pack_into('<%df' % half, copy, start + 64 + 4 * swath * half, *[-1.0e9] * half)
+          ping += 1
+        start += size
+      name = 'swath%d.mb261' % number
+      with open(os.path.join(self.dir, name), 'wb') as f:
+        f.write(copy)
+      others = [(time, int(beam)) for time, beam, _ in beams if 2 * times.index(time) + beam // BEAMS != number]
+      with open(os.path.join(self.dir, name + '.esf'), 'wb') as f:
+        f.write(b'ESFVERSION03\nESF Mode: 0\n'.ljust(1024, b'\0'))
+        f.write(b''.join(struct.pack('>dii', time, beam, 1) for time, beam in others))
+      run('mbset', '-F261', '-I' + name, '-PEDITSAVEFILE:' + name + '.esf', '-PEDITSAVEMODE:1', cwd=self.dir)
+      run('mbprocess', '-F261', '-I' + name, cwd=self.dir)
+      names.append('swath%dp.mb261' % number)
+      self.assertEqual(len(self.beams(names[-1], 'M#z')), len(beams) - len(others))
+    return names
+
+  def compare_mosaics(self, *options):
+    """Compares a mosaic of the file with one of the same swaths in files of their own. A single cell can differ,
+    because the edge of a pixel can lie at its center."""
+    cells = list(zip(self.mosaic(['raw.mb261'], *options), self.mosaic(self.single_swaths(), *options)))
+    self.assertGreater(len([cell for cell in cells if cell != (None, None)]), 300)
+    self.assertLess(len([cell for cell in cells if cell[0] != cell[1] and (None in cell or abs(cell[0] - cell[1]) > 0.01)]),
+                    3)
 
   def testSwaths(self):
     self.assertEqual(sorted(len(beams) for beams in self.swaths.values()), [779, 779, 795, 799])
@@ -230,6 +283,10 @@ class KmallTwoSwathsTest(unittest.TestCase):
       edits.append(run('mbdumpesf', '-Iraw.mb261.esf', cwd=self.dir))
     self.assertGreater(edits[0].count('beam:'), 0)
     self.assertEqual(edits[0], edits[1])
+
+  def testMbmosaicPixelWidth(self):
+    """mbmosaic takes the width of the sidescan pixels from the pixels of a swath, not from those of two."""
+    self.compare_mosaics('--data-type=4', '--grid-spacing=3/3/meters!')
 
 
 if __name__ == '__main__':

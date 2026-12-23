@@ -921,6 +921,71 @@ int mbmosaic_flatbottom_getangletable(int verbose, double altitude, double angle
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+int mbmosaic_get_ssspacing(int verbose, int pixels_ss, double *ss, double *ssacrosstrack, int *footprint_mode,
+                           double *acrosstrackspacing, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBmosaic function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:         %d\n", verbose);
+		fprintf(stderr, "dbg2       pixels_ss:       %d\n", pixels_ss);
+		fprintf(stderr, "dbg2       sidescan:\n");
+		for (int i = 0; i < pixels_ss; i++)
+			fprintf(stderr, "dbg2         pixel:%d  ss:%f %f\n", i, ss[i], ssacrosstrack[i]);
+	}
+
+	/* a ping can hold the pixels of several swaths one after the other */
+	int nswath;
+	int ifirst[MB_SWATHPARTS_MAX + 1];
+	int imiddle[MB_SWATHPARTS_MAX];
+	const int status = mb_swathparts(verbose, pixels_ss, ssacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, error);
+
+	/* get the distance covered by the pixels of each swath, and the number of pixels it is covered by */
+	double distance = 0.0;
+	int npixel = 0;
+	for (int iswath = 0; iswath < nswath; iswath++) {
+		double xsmin = 0.0;
+		double xsmax = 0.0;
+		int ismin = (ifirst[iswath] + ifirst[iswath + 1]) / 2;
+		int ismax = ismin;
+		for (int i = ifirst[iswath]; i < ifirst[iswath + 1]; i++) {
+			if (ss[i] > MB_SIDESCAN_NULL) {
+				if (ssacrosstrack[i] < xsmin) {
+					xsmin = ssacrosstrack[i];
+					ismin = i;
+				}
+				if (ssacrosstrack[i] > xsmax) {
+					xsmax = ssacrosstrack[i];
+					ismax = i;
+				}
+			}
+		}
+		if (ismax > ismin) {
+			distance += xsmax - xsmin;
+			npixel += ismax - ismin;
+		}
+	}
+	if (npixel > 0) {
+		*footprint_mode = MBMOSAIC_FOOTPRINT_SPACING;
+		*acrosstrackspacing = distance / npixel;
+	}
+	else {
+		*footprint_mode = MBMOSAIC_FOOTPRINT_REAL;
+		*acrosstrackspacing = 0.0;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBmosaic function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       footprint_mode:      %d\n", *footprint_mode);
+		fprintf(stderr, "dbg2       acrosstrackspacing:  %f\n", *acrosstrackspacing);
+		fprintf(stderr, "dbg2       error:           %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:          %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
 int mbmosaic_get_ssangles(int verbose, int nangle, double *table_angle, double *table_xtrack, double *table_ltrack,
                           double *table_altitude, double *table_range, int pixels_ss, double *ss, double *ssacrosstrack,
                           double *gangles, int *error) {
@@ -3198,32 +3263,10 @@ int main(int argc, char **argv) {
 							/* mosaic sidescan */
 							else if (datatype == MBMOSAIC_DATA_SIDESCAN && error == MB_ERROR_NO_ERROR) {
 								/* get spacing */
-								double xsmin = 0.0;
-								double xsmax = 0.0;
-								int ismin = pixels_ss / 2;
-								int ismax = pixels_ss / 2;
-								for (int ib = 0; ib < pixels_ss; ib++) {
-									if (ss[ib] > MB_SIDESCAN_NULL) {
-										if (ssacrosstrack[ib] < xsmin) {
-											xsmin = ssacrosstrack[ib];
-											ismin = ib;
-										}
-										if (ssacrosstrack[ib] > xsmax) {
-											xsmax = ssacrosstrack[ib];
-											ismax = ib;
-										}
-									}
-								}
 								int footprint_mode;
 								double acrosstrackspacing;
-								if (ismax > ismin) {
-									footprint_mode = MBMOSAIC_FOOTPRINT_SPACING;
-									acrosstrackspacing = (xsmax - xsmin) / (ismax - ismin);
-								}
-								else {
-									footprint_mode = MBMOSAIC_FOOTPRINT_REAL;
-									acrosstrackspacing = 0.0;
-								}
+								mbmosaic_get_ssspacing(verbose, pixels_ss, ss, ssacrosstrack, &footprint_mode,
+								                       &acrosstrackspacing, &error);
 
 								/* translate pixel locations to lon/lat */
 								for (int ib = 0; ib < pixels_ss; ib++) {
@@ -3810,32 +3853,10 @@ int main(int argc, char **argv) {
 							/* mosaic sidescan */
 							else if (datatype == MBMOSAIC_DATA_SIDESCAN && error == MB_ERROR_NO_ERROR) {
 								/* get spacing */
-								double xsmin = 0.0;
-								double xsmax = 0.0;
-								int ismin = pixels_ss / 2;
-								int ismax = pixels_ss / 2;
-								for (int ib = 0; ib < pixels_ss; ib++) {
-									if (ss[ib] > MB_SIDESCAN_NULL) {
-										if (ssacrosstrack[ib] < xsmin) {
-											xsmin = ssacrosstrack[ib];
-											ismin = ib;
-										}
-										if (ssacrosstrack[ib] > xsmax) {
-											xsmax = ssacrosstrack[ib];
-											ismax = ib;
-										}
-									}
-								}
 								int footprint_mode;
 								double acrosstrackspacing;
-								if (ismax > ismin) {
-									footprint_mode = MBMOSAIC_FOOTPRINT_SPACING;
-									acrosstrackspacing = (xsmax - xsmin) / (ismax - ismin);
-								}
-								else {
-									footprint_mode = MBMOSAIC_FOOTPRINT_REAL;
-									acrosstrackspacing = 0.0;
-								}
+								mbmosaic_get_ssspacing(verbose, pixels_ss, ss, ssacrosstrack, &footprint_mode,
+								                       &acrosstrackspacing, &error);
 
 								/* translate pixel locations to lon/lat */
 								for (int ib = 0; ib < pixels_ss; ib++) {
