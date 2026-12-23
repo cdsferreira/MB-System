@@ -1161,6 +1161,7 @@ struct mb_history_entry {
 extern "C" {
 #endif
 
+int mb_pr_corrfilemodtime(int verbose, struct mb_process_struct *process, int *corrfilemodtime, int *error);
 int mb_pr_checkstatus(int verbose, char *file, int *prstatus, int *error);
 int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_struct *process, int *error);
 int mb_pr_writepar(int verbose, char *file, struct mb_process_struct *process, int *error);

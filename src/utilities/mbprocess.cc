@@ -6883,11 +6883,16 @@ int main(int argc, char **argv) {
           (file_status.st_mode & S_IFMT) != S_IFDIR
           ? file_status.st_mtime : 0;
 
+      /* get mod time for the newest of the tide, static and backscatter correction files if needed */
+      int corrfilemodtime = 0;
+      mb_pr_corrfilemodtime(verbose, process, &corrfilemodtime, &error);
+
       /* now check if processed file is out of date */
       const bool outofdate =
           !(ofilemodtime > 0 && ofilemodtime >= ifilemodtime && ofilemodtime >= pfilemodtime &&
             ofilemodtime >= navfilemodtime && ofilemodtime >= navadjfilemodtime && ofilemodtime >= attitudefilemodtime &&
-            ofilemodtime >= sensordepthfilemodtime && ofilemodtime >= esfmodtime && ofilemodtime >= svpmodtime);
+            ofilemodtime >= sensordepthfilemodtime && ofilemodtime >= esfmodtime && ofilemodtime >= svpmodtime &&
+            ofilemodtime >= corrfilemodtime);
 
       /* deal with information */
       if (outofdate || !checkuptodate) {
@@ -7040,6 +7045,13 @@ int main(int argc, char **argv) {
         }
         else {
           fprintf(stderr, "\t\t\tSVP file:                   None\n");
+        }
+        if (corrfilemodtime > 0) {
+          mb_get_date_string(verbose, (double)corrfilemodtime, dummy);
+          fprintf(stderr, "\t\t\tNewest correction file:     %s %12d\n", dummy, ofilemodtime - corrfilemodtime);
+        }
+        else {
+          fprintf(stderr, "\t\t\tNewest correction file:     None\n");
         }
         if (ofilemodtime > 0) {
           mb_get_date_string(verbose, (double)ofilemodtime, dummy);

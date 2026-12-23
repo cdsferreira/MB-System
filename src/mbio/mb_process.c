@@ -49,6 +49,60 @@
 #include "mb_status.h"
 
 /*--------------------------------------------------------------------*/
+/* Get the modification time of the newest of the tide, static and backscatter
+ * correction files that a parameter file uses (0 if it uses none). */
+int mb_pr_corrfilemodtime(int verbose, struct mb_process_struct *process, int *corrfilemodtime, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:   %d\n", verbose);
+		fprintf(stderr, "dbg2       process:   %p\n", (void *)process);
+	}
+
+	const bool use_ampcorr = process->mbp_ampcorr_mode == MBP_AMPCORR_ON;
+	const bool use_sscorr = process->mbp_sscorr_mode == MBP_SSCORR_ON;
+	const bool use_bslevel = process->mbp_bslevel_mode == MBP_BSLEVEL_ON;
+	const bool use_topofile =
+	    (use_ampcorr && (process->mbp_ampcorr_slope == MBP_AMPCORR_USETOPO || process->mbp_ampcorr_slope == MBP_AMPCORR_USETOPOSLOPE))
+	    || (use_sscorr && (process->mbp_sscorr_slope == MBP_SSCORR_USETOPO || process->mbp_sscorr_slope == MBP_SSCORR_USETOPOSLOPE))
+	    || (use_bslevel && (process->mbp_bslevel_slope == MBP_AMPCORR_USETOPO || process->mbp_bslevel_slope == MBP_AMPCORR_USETOPOSLOPE));
+	const struct {
+		bool use;
+		const char *file;
+	} corrfiles[] = {
+	    {process->mbp_tide_mode != MBP_TIDE_OFF, process->mbp_tidefile},
+	    {process->mbp_static_mode != MBP_STATIC_OFF, process->mbp_staticfile},
+	    {use_ampcorr, process->mbp_ampcorrfile},
+	    {use_ampcorr, process->mbp_ampcorr_themefile},
+	    {use_sscorr, process->mbp_sscorrfile},
+	    {use_sscorr, process->mbp_sscorr_themefile},
+	    {use_topofile, process->mbp_ampsscorr_topofile},
+	    {use_bslevel && process->mbp_bslevel_absorption == MBP_BSLEVEL_ON, process->mbp_bslevel_absorptionfile},
+	    {process->mbp_bspattern_mode == MBP_BSPATTERN_ON, process->mbp_bspattern_file}};
+
+	*corrfilemodtime = 0;
+	*error = MB_ERROR_NO_ERROR;
+	for (size_t i = 0; i < sizeof(corrfiles) / sizeof(corrfiles[0]); i++) {
+		struct stat file_status;
+		if (corrfiles[i].use && corrfiles[i].file[0] != '\0' && stat(corrfiles[i].file, &file_status) == 0
+		    && (file_status.st_mode & S_IFMT) != S_IFDIR)
+			*corrfilemodtime = MAX(*corrfilemodtime, (int)file_status.st_mtime);
+	}
+
+	const int status = MB_SUCCESS;
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return value:\n");
+		fprintf(stderr, "dbg2       corrfilemodtime:   %d\n", *corrfilemodtime);
+		fprintf(stderr, "dbg2       error:             %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:            %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
 int mb_pr_checkstatus(int verbose, char *file, int *prstatus, int *error) {
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
@@ -132,10 +186,14 @@ int mb_pr_checkstatus(int verbose, char *file, int *prstatus, int *error) {
 		    (file_status.st_mode & S_IFMT) != S_IFDIR)
 			svpmodtime = file_status.st_mtime;
 
+		/* get mod time for the newest of the tide, static and backscatter correction files if needed */
+		int corrfilemodtime = 0;
+		mb_pr_corrfilemodtime(verbose, &process, &corrfilemodtime, error);
+
 		/* now check if processed file is out of date */
 		if (ofilemodtime > 0 && ofilemodtime >= ifilemodtime && ofilemodtime >= pfilemodtime && ofilemodtime >= navfilemodtime &&
 		    ofilemodtime >= navadjfilemodtime && ofilemodtime >= attitudefilemodtime && ofilemodtime >= sensordepthfilemodtime &&
-		    ofilemodtime >= esfmodtime && ofilemodtime >= svpmodtime) {
+		    ofilemodtime >= esfmodtime && ofilemodtime >= svpmodtime && ofilemodtime >= corrfilemodtime) {
 			*prstatus = MB_PR_FILE_UP_TO_DATE;
 		}
 	}

@@ -12,9 +12,11 @@ import lzma
 import math
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -184,6 +186,37 @@ class KmallProgramsTest(unittest.TestCase):
       values.append([sounding for swath in soundings(data) for sounding in swath if sounding[3] == 2])
     self.assertEqual(len(values[0]), 48)
     self.assertEqual(values[1], values[0])
+
+  def testMbprocessCorrectionFiles(self):
+    """mbprocess processes a file again after a change of a tide, static, amplitude or sidescan correction file."""
+    times = [row[0] for row in self.rows('mblist', '-F261', '-Iraw.mb261', '-OM')]
+    run('mbbackangle', '-F261', '-Iraw.mb261', cwd=self.dir)
+    text = {'tide.txt': ''.join('%.3f 1.0\n' % t for t in (times[0] - 60.0, times[-1] + 60.0)),
+            'static.txt': ''.join('%d 1.0\n' % beam for beam in range(1600))}
+    for name in 'raw.mb261.aga', 'raw.mb261.sga':
+      with open(os.path.join(self.dir, name)) as f:
+        text[name] = f.read()
+    now = time.time()
+    for parameters in (('TIDEFILE:tide.txt', 'TIDEFORMAT:1'), ('STATICFILE:static.txt',),
+                       ('AMPCORRFILE:raw.mb261.aga',), ('SSCORRFILE:raw.mb261.sga',)):
+      with self.subTest(parameters=parameters):
+        name = parameters[0].split(':')[1]
+        with open(os.path.join(self.dir, name), 'w') as f:
+          f.write(text[name])
+        shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'corrected.mb261'))
+        for old in 'corrected.mb261.par', 'correctedp.mb261':
+          if os.path.exists(os.path.join(self.dir, old)):
+            os.remove(os.path.join(self.dir, old))
+        run('mbset', '-F261', '-Icorrected.mb261', *['-P' + parameter for parameter in parameters], cwd=self.dir)
+        run('mbprocess', '-F261', '-Icorrected.mb261', cwd=self.dir)
+        output = os.path.join(self.dir, 'correctedp.mb261')
+        for file, age in (('corrected.mb261', 300.0), ('corrected.mb261.par', 300.0), (name, 300.0), (output, 200.0)):
+          os.utime(os.path.join(self.dir, file), (now - age, now - age))
+        run('mbprocess', '-F261', '-Icorrected.mb261', cwd=self.dir)
+        self.assertAlmostEqual(os.path.getmtime(output), now - 200.0, delta=2.0)
+        os.utime(os.path.join(self.dir, name), (now - 100.0, now - 100.0))
+        run('mbprocess', '-F261', '-Icorrected.mb261', cwd=self.dir)
+        self.assertGreater(os.path.getmtime(output), now - 10.0)
 
 
 if __name__ == '__main__':
