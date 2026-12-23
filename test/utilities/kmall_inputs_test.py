@@ -22,10 +22,11 @@ import subprocess
 import tempfile
 import unittest
 
-# places in a #MRZ datagram of the heading, the depth of the transducer (floats) and latitude and longitude (doubles)
+# places in a #MRZ datagram of the heading, the depth of the transducer and, after it, the height of the water level relative
+# to the reference point (floats, positive down), and of latitude and longitude (doubles)
 HEADING, DEPTH, POSITION = 132, 140, 160
 
-Swath = collections.namedtuple('Swath', 'time heading depth latitude longitude')
+Swath = collections.namedtuple('Swath', 'time heading depth water_level latitude longitude')
 Fix = collections.namedtuple('Fix', 'time latitude longitude')
 Ping = collections.namedtuple('Ping', 'time longitude latitude depth heading speed roll pitch heave')
 Beam = collections.namedtuple('Beam', 'time angle angle_forward')
@@ -44,7 +45,7 @@ def datagrams(data):
 
 def swaths(data):
   """The swaths of a file in time order."""
-  return sorted(Swath(time, *struct.unpack_from('<f', data, start + HEADING), *struct.unpack_from('<f', data, start + DEPTH),
+  return sorted(Swath(time, *struct.unpack_from('<f', data, start + HEADING), *struct.unpack_from('<2f', data, start + DEPTH),
                       *struct.unpack_from('<dd', data, start + POSITION))
                 for start, _, kind, time in datagrams(data) if kind == b'#MRZ')
 
@@ -105,6 +106,35 @@ def interpolate(values, time):
   first, second = values[after - 1], values[after]
   part = (time - first[0]) / (second[0] - first[0])
   return type(first)(*(a + part * (b - a) for a, b in zip(first, second)))
+
+
+def vehicle(data):
+  """The data of a ship as those of an underwater vehicle that dives with 1 m/s: with an active depth sensor (DPHI) at the
+  reference point and its depth (#SDE) at each swath and every 0.1 s between them. As in such data the logged depth of the
+  transducer (here 0.3 m less) is not the one that belongs to the soundings, which are relative to the water level."""
+  start = swaths(data)[0].time
+  parts = []
+  for place, size, kind, time in datagrams(data):
+    part = bytearray(data[place:place + size])
+    if kind == b'#MRZ':
+      depth, water_level = struct.unpack_from('<2f', part, DEPTH)
+      struct.pack_into('<2f', part, DEPTH, depth + (time - start) - 0.3, water_level - (time - start))
+    elif kind == b'#IIP':
+      text = part[22:-4].replace(b'DPHI:U=NOT_SET', b'DPHI:X=0.000;Y=0.000;Z=0.000;D=0.000;U=ACTIVE')
+      size = 22 + len(text) + 4
+      part = struct.pack('<I', size) + part[4:20] + struct.pack('<H', len(text) + 2) + text + struct.pack('<I', size)
+    parts.append((time, bytes(part)))
+  values = [(swath.time, start - swath.time + swath.water_level) for swath in swaths(data)]
+  times = [time for time, _ in values] + [start + 0.1 * i + 0.05 for i in range(int(10 * (values[-1][0] - start)))]
+  header = next(data[place + 8:place + 12] for place, _, kind, _ in datagrams(data) if kind == b'#MRZ')
+  for time in times:
+    before, after = next(pair for pair in zip(values, values[1:]) if pair[0][0] <= time <= pair[1][0])
+    depth = -before[1] - (time - before[0]) / (after[0] - before[0]) * (after[1] - before[1])
+    body = struct.pack('<4H4f2d', 8, 0, 1, 0, depth, depth, 0.0, 1.0, 200.0, 200.0) + b'depth   '
+    size = 20 + len(body) + 4
+    parts.append((time, struct.pack('<I4s', size, b'#SDE') + header + struct.pack('<2I', int(time), round(time % 1 * 1e9))
+                  + body + struct.pack('<I', size)))
+  return b''.join(part for _, part in sorted(parts, key=lambda pair: pair[0]))
 
 
 def distance(position, other):
@@ -259,6 +289,50 @@ class KmallInputsTest(unittest.TestCase):
         for old, new in zip(before, after):
           self.assertAlmostEqual(new[0] - old[0], 1.0, delta=0.002)
           self.assertAlmostEqual(new[1] - old[1], change, delta=0.002)
+
+  def testSoundingsMoveWithVehicle(self):
+    """Whatever changes the depth of the sonar of an underwater vehicle (its depth sensor, roll and pitch, the place of the
+    sonar on the vehicle, or the times), the soundings, which are relative to the water level, move with the sonar. If the
+    user chooses the depth sensor of the vehicle, whose depth is used anyway, or gives its own platform file, nothing changes."""
+    data = vehicle(self.em304)
+    self.write('file.kmall', data)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=own.plf')
+    self.write('lower.plf', re.sub('(?m)^(OFFSET_POSITION +0 +0 +[^ ]+ +[^ ]+ +)([^ ]+)',
+                                   lambda match: '%s%f' % (match.group(1), float(match.group(2)) - 0.5),
+                                   self.read('own.plf').decode()))
+    self.write('pitch.txt', ''.join('%.9f %.9f %.9f %.9f\n' % (sample.time, sample.roll, sample.pitch + 2.0, sample.heave)
+                                    for sample in samples(self.em304, 1)))
+    expected = swaths(self.preprocess(data)[0])
+    self.assertEqual(len(expected), 4)
+    self.assertAlmostEqual(expected[0].depth, swaths(self.em304)[0].depth, delta=0.1)  # not that logged with -0.3 m
+    before = self.soundings()
+    latency = ['--time-latency-constant=0.5']
+    for options, change in ((['--sensordepth-async=59'], 0.0), (['--sensordepth-async=59', '--no-change-survey'], 0.0),
+                            (['--platform-file=own.plf'], 0.0), (['--platform-file=lower.plf'], 0.5),
+                            (['--filter=3', '--filter-apply-sensordepth'], None), (['--filter=3'], None),
+                            (['--filter=3', '--filter-apply-attitude'], None),
+                            (['--attitude-file=pitch.txt', '--attitude-file-format=1'], None),
+                            (['--time-latency-constant=2', '--time-latency-apply-attitude'], None),
+                            (latency + ['--time-latency-apply-sensordepth'], 0.5),
+                            (latency + ['--time-latency-apply-sensordepth', '--time-latency-apply-attitude'], 0.5),
+                            (latency + ['--time-latency-apply-survey'], -0.5)):
+      with self.subTest(options=options):
+        output, _ = self.preprocess(data, *options)
+        after = self.soundings()
+        self.assertGreater(len(after), 1000)
+        self.assertEqual(len(before), len(after))
+        if change == 0.0:
+          for old, new in zip(before, after):
+            self.assertAlmostEqual(new[1], old[1], delta=0.002)
+        elif change is None:
+          self.assertTrue(any(abs(new[1] - old[1]) > 0.02 for old, new in zip(before, after)))
+        else:  # not in the first and last ping, for which the first and last depth are used
+          self.assertTrue(any(abs(new[1] - old[1] - change) < 0.05 for old, new in zip(before, after)))
+        # The two swaths of the first ping are before the first motion sample: which roll and pitch the sonar used for the
+        # height of its array on the vehicle is not known there
+        changed = options[0] in ('--filter=3', '--attitude-file=pitch.txt') or '--time-latency-apply-attitude' in options
+        for old, new in list(zip(expected, swaths(output)))[2 if changed else 0:]:
+          self.assertAlmostEqual(new.depth + new.water_level, old.depth + old.water_level, delta=0.0005)
 
   def testAttitudeFile(self):
     """The values of an attitude file have the signs of the KMALL data (roll positive with the port side up, heave down): the

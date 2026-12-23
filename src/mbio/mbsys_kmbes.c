@@ -734,20 +734,78 @@ static bool mbsys_kmbes_samples_usable(const double *sample_time_d, int n, int j
 }
 
 /*--------------------------------------------------------------------*/
+/* Return true if the installation text has an active depth sensor (DPHI), as on an
+    underwater vehicle: the depth of this sensor gives the water level and the depth of the sonar. */
+static bool mbsys_kmbes_depth_sensor_active(void *store_ptr) {
+  const char *start;
+  const char *end;
+  return mbsys_kmbes_iip_segment(store_ptr, "DPHI:", &start, &end) && mbsys_kmbes_iip_active(start, end);
+}
+
+/*--------------------------------------------------------------------*/
 /* Get the heave (m, positive down) that the sonar used for a swath, which is part of the
     transducer depth logged in the MRZ. The MRZ has the height of the water level relative to
     the vessel reference point at the time of the swath, which is the static one of the
     installation (SWLZ) minus this heave. Return false if the heave is not known: without
     installation text, or with a depth sensor (DPHI), whose depth changes the water level. */
 static bool mbsys_kmbes_sonar_heave(void *store_ptr, const struct mbsys_kmbes_mrz *mrz, double *heave) {
+  if (mbsys_kmbes_depth_sensor_active(store_ptr))
+    return false;
   const char *start;
   const char *end;
-  if (mbsys_kmbes_iip_segment(store_ptr, "DPHI:", &start, &end) && mbsys_kmbes_iip_active(start, end))
-    return false;
   double water_level;
   if (!mbsys_kmbes_iip_segment(store_ptr, "EMXI:", &start, &end) || !mbsys_kmbes_iip_double(start, end, "SWLZ", &water_level))
     return false;
   *heave = water_level - mrz->pingInfo.z_waterLevelReRefPoint_m;
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
+/* Get the height (m, positive down) of the transmit array relative to the vessel reference point
+    at the given roll and pitch of the vessel (degrees), from its place in the installation text.
+    Return false if the text has no transmit array. */
+static bool mbsys_kmbes_transmitter_height(void *store_ptr, double roll, double pitch, double *height) {
+  const char *start;
+  const char *end;
+  double x;
+  double y;
+  double z;
+  if (!mbsys_kmbes_iip_segment(store_ptr, "TRAI_TX1:", &start, &end) || !mbsys_kmbes_iip_double(start, end, "X", &x)
+      || !mbsys_kmbes_iip_double(start, end, "Y", &y) || !mbsys_kmbes_iip_double(start, end, "Z", &z))
+    return false;
+  *height = -x * sin(DTR * pitch) + (y * sin(DTR * roll) + z * cos(DTR * roll)) * cos(DTR * pitch);
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
+/* Get the depth (m) of the transmit array that a sonar with a depth sensor used for the soundings
+    of a swath logged at time_d: the height of the array on the vehicle minus that of the water
+    level, to which the soundings are relative. The transducer depth logged in the MRZ is not this
+    one, but as if taken 0.2 to 0.3 s after the ping. Like the sonar, use the installation text and
+    the motion samples in the file, which the reader keeps, and not the platform model and the
+    attitude, which the user can change (roll and pitch of the vessel, only used if no motion
+    samples have been read yet). Return false without depth sensor. */
+static bool mbsys_kmbes_sonar_depth(int verbose, void *mbio_ptr, void *store_ptr, const struct mbsys_kmbes_mrz *mrz,
+                                    double time_d, double roll, double pitch, double *depth) {
+  if (!mbsys_kmbes_depth_sensor_active(store_ptr))
+    return false;
+  double sonar_heave;
+  double sonar_roll;
+  double sonar_pitch;
+  int interp_error = MB_ERROR_NO_ERROR;
+  if (mb_attint_interp(verbose, mbio_ptr, time_d, &sonar_heave, &sonar_roll, &sonar_pitch, &interp_error) == MB_SUCCESS) {
+    const char *start;
+    const char *end;
+    double offset;
+    const bool second = mbsys_kmbes_active_attitude_system(store_ptr) == MB_DATA_NAV2;
+    const bool found = mbsys_kmbes_iip_segment(store_ptr, second ? "ATTI_2:" : "ATTI_1:", &start, &end);
+    roll = sonar_roll + (found && mbsys_kmbes_iip_double(start, end, "R", &offset) ? offset : 0.0);
+    pitch = sonar_pitch + (found && mbsys_kmbes_iip_double(start, end, "P", &offset) ? offset : 0.0);
+  }
+  double height;
+  if (!mbsys_kmbes_transmitter_height(store_ptr, roll, pitch, &height))
+    return false;
+  *depth = height - mrz->pingInfo.z_waterLevelReRefPoint_m;
   return true;
 }
 
@@ -1471,9 +1529,15 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         sensordepth_change = sensordepth - mrz->pingInfo.txTransducerDepth_m;
 
         /* the depth of a sounding is relative to the water level, which the MRZ gives like the
-            sounding itself relative to the vessel reference point: it moves with the transducer */
-        if (pars->move_soundings && !pars->no_change_survey)
-          mrz->pingInfo.z_waterLevelReRefPoint_m -= sensordepth_change;
+            sounding itself relative to the vessel reference point: it moves with the transducer.
+            With a depth sensor the logged depth of the transducer is not that of the ping time,
+            and not the one that the sonar used for the soundings */
+        if (pars->move_soundings && !pars->no_change_survey) {
+          double sonar_depth;
+          if (!mbsys_kmbes_sonar_depth(verbose, mbio_ptr, store_ptr, mrz, time_d - time_change, roll, pitch, &sonar_depth))
+            sonar_depth = mrz->pingInfo.txTransducerDepth_m;
+          mrz->pingInfo.z_waterLevelReRefPoint_m -= sensordepth - sonar_depth;
+        }
         mrz->pingInfo.txTransducerDepth_m = sensordepth;
         xmt->xmtPingInfo.sensordepth = sensordepth;
       }

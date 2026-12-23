@@ -893,9 +893,9 @@ struct mb_preprocess_struct {
   double nav_gap_max;
   double heading_gap_max;
 
-  /* The user has given or chosen the sensordepth: if it differs from the depth that the sonar
-     used for the soundings, the soundings move with the sonar. So far only
-     mbsys_kmbes_preprocess() uses this. */
+  /* The user has given, chosen or changed the sensordepth or something else that the depth of the
+     sonar follows from: if this depth differs from the one that the sonar used for the soundings,
+     the soundings move with the sonar. So far only mbsys_kmbes_preprocess() uses this. */
   bool move_soundings;
 
   /* The user has given, chosen or changed the heave: it replaces the heave that the sonar used,
