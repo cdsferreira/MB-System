@@ -144,6 +144,16 @@ class KmallProgramsTest(unittest.TestCase):
       self.assertAlmostEqual(depth, sum(v[0] for v in values) / len(values), delta=0.0002)
       self.assertAlmostEqual(distance, sum(v[1] for v in values) / len(values), delta=0.0002)
 
+  def testMbnavlistSonarDepth(self):
+    """mbnavlist gives the sonar depth that belongs to the soundings of each ping."""
+    pings = self.rows('mblist', '-F261', '-Iraw.mb261', '-OMc')
+    self.assertEqual(len(pings), 2)
+    self.assertEqual(self.rows('mbnavlist', '-F261', '-Iraw.mb261', '-OMc'), pings)
+    # navigation records in the file of the sonar: for these data the draft is the sonar depth
+    records = self.rows('mbnavlist', '-F261', '-Iraw.kmall', '-N1', '-Ocph')
+    self.assertGreater(max(abs(heave) for _, _, heave in records), 0.1)
+    self.assertEqual([depth for depth, _, _ in records], [draft for _, draft, _ in records])
+
 
 if __name__ == '__main__':
   unittest.main()

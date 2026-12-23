@@ -135,6 +135,45 @@ int printsimplevalue(int verbose, double value, int width, int precision, bool a
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+/* The sonar depth is draft plus heave, except for formats whose draft is already the sonar depth
+    (for example the Kongsberg kmall format): the first survey pings of a file show which. */
+static bool get_draft_is_sensordepth(int verbose, char *file, int format) {
+	double bounds[4] = {-360.0, 360.0, -90.0, 90.0};
+	int btime_i[7] = {1962, 2, 21, 10, 30, 0, 0};
+	int etime_i[7] = {2062, 2, 21, 10, 30, 0, 0};
+	double btime_d;
+	double etime_d;
+	int beams_bath;
+	int beams_amp;
+	int pixels_ss;
+	void *mbio_ptr = nullptr;
+	void *store_ptr = nullptr;
+	int error = MB_ERROR_NO_ERROR;
+	if (mb_read_init(verbose, file, format, 1, 0, bounds, btime_i, etime_i, 0.0, 1.0, &mbio_ptr, &btime_d, &etime_d,
+	                 &beams_bath, &beams_amp, &pixels_ss, &error) != MB_SUCCESS)
+		return false;
+	mb_get_store(verbose, mbio_ptr, &store_ptr, &error);
+
+	double difference_draft = 0.0;
+	double difference_heave = 0.0;
+	for (int npings = 0; npings < 100 && error <= MB_ERROR_NO_ERROR;) {
+		int kind;
+		int time_i[7];
+		double time_d, navlon, navlat, speed, heading, draft, roll, pitch, heave, sensordepth, altitude;
+		if (mb_read_ping(verbose, mbio_ptr, store_ptr, &kind, &error) == MB_SUCCESS && kind == MB_DATA_DATA) {
+			npings++;
+			if (mb_extract_nav(verbose, mbio_ptr, store_ptr, &kind, time_i, &time_d, &navlon, &navlat, &speed, &heading, &draft,
+			                   &roll, &pitch, &heave, &error) == MB_SUCCESS
+			    && mb_extract_altitude(verbose, mbio_ptr, store_ptr, &kind, &sensordepth, &altitude, &error) == MB_SUCCESS) {
+				difference_draft += fabs(draft - sensordepth);
+				difference_heave += fabs(draft + heave - sensordepth);
+			}
+		}
+	}
+	mb_close(verbose, &mbio_ptr, &error);
+	return difference_draft < difference_heave;
+}
+/*--------------------------------------------------------------------*/
 
 int main(int argc, char **argv) {
 	int verbose = 0;
@@ -569,6 +608,8 @@ int main(int argc, char **argv) {
 			fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
 			exit(error);
 		}
+		const bool draft_is_sensordepth =
+		    (data_kind > 0 ? data_kind : nav_source) != MB_DATA_DATA && get_draft_is_sensordepth(verbose, file, format);
 
 		/* allocate memory for data arrays */
 		if (error == MB_ERROR_NO_ERROR)
@@ -637,6 +678,9 @@ int main(int argc, char **argv) {
 				status = MB_SUCCESS;
 			}
 
+			/* the sonar depth of a survey ping is the one that belongs to its soundings */
+			const double ping_sensordepth = sensordepth;
+
 			/* check for appropriate navigation record */
 
 			/* if the -K option is used look for a particular
@@ -698,7 +742,12 @@ int main(int argc, char **argv) {
 					roll = aroll[inav];
 					pitch = apitch[inav];
 					heave = aheave[inav];
-					sensordepth = draft - heave;
+					if (kind == MB_DATA_DATA && n == 1)
+						sensordepth = ping_sensordepth;
+					else if (draft_is_sensordepth)
+						sensordepth = draft;
+					else
+						sensordepth = draft + heave;
 
 					/* calculate course made good and distance */
 					mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
