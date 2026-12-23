@@ -1019,9 +1019,10 @@ int main(int argc, char **argv) {
           mb_memory_clear(verbose, &error);
           exit(error);
         }
-        memset((void *)voxel_count, 0, (size_t)n_voxel);
         n_voxel_alloc = n_voxel;
       }
+      if (n_voxel > 0)
+        memset((void *)voxel_count, 0, (size_t)n_voxel);
 
       /* count the soundings in each voxel */
       for (int i = 0; n_voxel > 0 && i < n_pings; i++) {

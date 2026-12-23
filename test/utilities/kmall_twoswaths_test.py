@@ -212,6 +212,25 @@ class KmallTwoSwathsTest(unittest.TestCase):
     self.assertEqual(outside - limits, set())
     self.assertLess(len(limits), 1.2 * len(outside))
 
+  def testMbvoxelcleanDatalist(self):
+    """mbvoxelclean counts the soundings of each file on their own, also after another file in a datalist."""
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261')
+    shutil.copy(os.path.join(testdata, '0367_20240503_073513_EX2401_MB.snipped.kmall'),
+                os.path.join(self.dir, 'other.kmall'))
+    run('mbpreprocess', '--input=other.kmall', '--format=261', cwd=self.dir)
+    with open(os.path.join(self.dir, 'datalist.mb-1'), 'w') as f:
+      f.write('other.mb261 261\nraw.mb261 261\n')
+    edits = []
+    for source in ('--input=raw.mb261', '--format=261'), ('--input=datalist.mb-1', '--format=-1'):
+      esf = os.path.join(self.dir, 'raw.mb261.esf')
+      if os.path.exists(esf):
+        os.remove(esf)
+      run('mbvoxelclean', *source, '--voxel-size=200/2000', '--occupy-threshold=6', '--flag-empty',
+          '--ignore-occupied', cwd=self.dir)
+      edits.append(run('mbdumpesf', '-Iraw.mb261.esf', cwd=self.dir))
+    self.assertGreater(edits[0].count('beam:'), 0)
+    self.assertEqual(edits[0], edits[1])
+
 
 if __name__ == '__main__':
   unittest.main()
