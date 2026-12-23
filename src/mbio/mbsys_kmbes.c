@@ -887,7 +887,8 @@ static void mbsys_kmbes_sonar_lever(int verbose, struct mb_platform_struct *plat
 /* Move a position from the navigation sensor and a depth from the depth sensor to the
     vessel reference point (the platform origin), given the orientation of the platform. If
     the navigation sensor is the sonar, the position is that of the sonar reference point,
-    as MB-System reports it. */
+    as MB-System reports it. If the platform has no depth sensor, the depth is that of the
+    sonar (the transmit array). */
 static void mbsys_kmbes_position_to_origin(int verbose, const struct mb_preprocess_struct *pars,
                                            struct mb_platform_struct *platform, const mb_3D_orientation *orientation,
                                            double *lon, double *lat, double *depth) {
@@ -906,6 +907,14 @@ static void mbsys_kmbes_position_to_origin(int verbose, const struct mb_preproce
     mb_platform_displacement_to_lonlat(navlat, orientation->heading, -acrosstrack, -alongtrack, &dlon, &dlat);
     *lon = navlon + dlon;
     *lat = navlat + dlat;
+  }
+  if (platform->source_depth < 0) {
+    double lever_east;
+    double lever_north;
+    double lever_up;
+    mb_platform_lever_origin(verbose, (void *)platform, pars->target_sensor, 0, orientation->heading, orientation->roll,
+                             orientation->pitch, &lever_east, &lever_north, &lever_up, &error);
+    *depth += lever_up;
   }
 }
 

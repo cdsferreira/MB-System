@@ -275,18 +275,23 @@ class KmallInputsTest(unittest.TestCase):
         self.assertAlmostEqual(ping.pitch, signs[1] * sample.pitch - 0.14, delta=0.012)
 
   def testSensordepthFile(self):
-    """A file with the true depth of the sonar at each moment changes nothing. The depth of the ship changes with the heave,
-    which was added a second time between the transmission and the echo."""
+    """A file with the true depth of the sonar at each moment changes nothing, whether the sonar (sensor 0) is named as the
+    sensor that measured it or not. The depth changes with heave, roll and pitch, also between the transmission and the
+    echo."""
     swath, = swaths(self.em712)
     motion = samples(self.em712, 1)
-    draft = swath.depth - interpolate(motion, swath.time).heave
-    self.write('depth.txt', ''.join('%.6f %.4f\n' % (sample.time, draft + sample.heave) for sample in motion))
-    before, after = (beams(self.preprocess(self.em712, *options)[0])
-                     for options in ([], ['--sensordepth-file=depth.txt', '--sensordepth-file-format=1']))
-    self.assertEqual(len(before), len(after))
-    for beam, other in zip(before, after):
-      self.assertAlmostEqual(beam.time, other.time, delta=1e-6)
-      self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
+    height = lambda sample: array_height(sample, 0.28, -0.14) + sample.heave
+    level = height(interpolate(motion, swath.time)) - swath.depth
+    self.write('depth.txt', ''.join('%.6f %.5f\n' % (sample.time, height(sample) - level) for sample in motion))
+    expected, _ = self.preprocess(self.em712)
+    for options in ([], ['--sensordepth-sensor=0']):
+      with self.subTest(options=options):
+        output, _ = self.preprocess(self.em712, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1', *options)
+        self.assertAlmostEqual(swaths(output)[0].depth, swath.depth, delta=0.001)
+        self.assertEqual(len(beams(output)), len(beams(expected)))
+        for beam, other in zip(beams(output), beams(expected)):
+          self.assertAlmostEqual(beam.time, other.time, delta=2e-6)
+          self.assertAlmostEqual(beam.angle, other.angle, delta=0.0002)
 
   def testSensordepthOfEachPing(self):
     """A file with one depth for each ping (as an fnv file has them) or each swath changes nothing if these are those of the

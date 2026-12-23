@@ -639,7 +639,9 @@ description associated with the sensor depth data being used, whether that
 derives from asynchronous records in the data stream or from an external
 navigation file. Note that if the external sensor depth data have been calculated to
 define the vertical location of the target survey sensor, then the sensor id should be
-the same as the survey sensor so that a null lever arm correction is made.
+the same as the survey sensor so that a null lever arm correction is made. This is also
+done without this option if the platform has no depth sensor, as the platform model of the
+kmall data of a ship.
 .br
 .TP
 .B --heading-file=\fIFILE\fP
