@@ -276,6 +276,51 @@ class KmallProgramsTest(unittest.TestCase):
           lever = (x * math.sin(roll) + z * math.cos(roll)) * math.cos(pitch) - y * math.sin(pitch) - z
           self.assertAlmostEqual(row[2] - depth, lever, delta=0.002)
 
+  def testTurnOfTheShip(self):
+    """New depths lie where the ship pointed when each pulse was sent, not where it pointed at the time of the ping."""
+    delays = {}
+    pings = []
+    start = 0
+    while start < len(self.data):
+      size, kind = struct.unpack_from('<I4s', self.data, start)
+      if kind == b'#MRZ':
+        seconds, nanoseconds = struct.unpack_from('<2I', self.data, start + 12)
+        info = start + 24 + struct.unpack_from('<H', self.data, start + 24)[0]
+        info_size, = struct.unpack_from('<H', self.data, info)
+        sectors, sector_size = struct.unpack_from('<2H', self.data, info + 92)
+        first = info + info_size
+        pings.append((seconds + 1.0e-9 * nanoseconds,
+                      {self.data[first + i * sector_size]: struct.unpack_from('<f', self.data, first + i * sector_size + 4)[0]
+                       for i in range(sectors)}))
+      start += size
+    for i, (swath, (time_swath, sectors)) in enumerate(zip(soundings(self.data), pings)):
+      time_ping = pings[i // 2 * 2][0]
+      for beam, sounding in enumerate(swath):
+        delays[i // 2, len(swath) * (i % 2) + beam] = time_swath - time_ping + sectors[sounding[2]]
+
+    # a ship that keeps its heading, and one that turns to starboard by 0.2 degrees each second
+    times = [pings[0][0] + 0.1 * i for i in range(-20, 120)]
+    with open(os.path.join(self.dir, 'attitude.txt'), 'w') as f:
+      f.writelines('%.3f 1.0 0.5 0.0\n' % t for t in times)
+    positions = []
+    for name, rate in ('steady', 0.0), ('turn', 0.2):
+      with open(os.path.join(self.dir, name + '.txt'), 'w') as f:
+        f.writelines('%.3f %.5f\n' % (t, 88.8 + rate * (t - times[0])) for t in times)
+      with open(os.path.join(self.dir, name + '.kmall'), 'wb') as f:
+        f.write(self.data)
+      run('mbpreprocess', '--input=%s.kmall' % name, '--format=261', '--heading-file=%s.txt' % name,
+          '--heading-file-format=1', '--attitude-file=attitude.txt', '--attitude-file-format=1', cwd=self.dir)
+      run('mbsvplist', '-F261', '-I%s.mb261' % name, '-P', cwd=self.dir)
+      run('mbprocess', '-F261', '-I%s.mb261' % name, '-P', cwd=self.dir)
+      positions.append(self.rows('mblist', '-F261', '-I%sp.mb261' % name, '-MA', '-OM#DE'))
+    steady, turn = positions
+    self.assertGreater(len(steady), 3000)
+    self.assertEqual([row[:2] for row in turn], [row[:2] for row in steady])
+    first = steady[0][0]
+    for (time_ping, beam, _, before), (_, _, across, along) in zip(steady, turn):
+      angle = math.radians(0.2 * delays[int(time_ping > first), int(beam)])
+      self.assertAlmostEqual(along - before, -across * math.sin(angle), delta=0.1)
+
 
 if __name__ == '__main__':
   unittest.main()

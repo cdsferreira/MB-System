@@ -1346,7 +1346,7 @@ static bool mbsys_kmbes_stored_attitude(int verbose, const struct mbsys_kmbes_st
   double angle;
   if (!mbsys_kmbes_stored_ray(stored, sounding, &angle, ttime))
     return false;
-  const double azimuth = tx_orientation.heading
+  const double azimuth = stored->orientation.heading
                          + RTD * atan2(sounding->y_reRefPoint_m - stored->lever_acrosstrack,
                                        sounding->x_reRefPoint_m - stored->lever_alongtrack);
   mb_3D_vector beam;
@@ -1513,8 +1513,10 @@ static void mbsys_kmbes_stored_navigation(int verbose, const struct mb_preproces
     mbsys_kmbes_platform_orientation(verbose, stored->platform, true, sensors->heading, sensors->roll, sensors->pitch,
                                      &installed.heading, &installed.roll, &installed.pitch);
     const double change = remainder(given.heading - installed.heading, 360.0);
-    if (done)
+    if (done) {
       stored->sensors.heading -= change;
+      stored->orientation.heading -= change;
+    }
     else
       orientation->heading += change;
     if (orientation->heading < 0.0)
@@ -2263,7 +2265,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                 means flip sign of RX steer) */
         tx_steer = tx_sign * mrz->sectorInfo[mrz->sounding[i].txSectorNumb].tiltAngleReTx_deg;
         rx_steer = rx_sign * (mrz->sounding[i].beamAngleReRx_deg - mrz->sounding[i].beamAngleCorrection_deg);
-        reference_heading = tx_orientation.heading;
+        /* The beam azimuth has to be relative to the heading at the ping time, because the soundings
+            are placed with that heading. The vessel may have turned until a late sector fires. */
+        reference_heading = heading;
 //fprintf(stderr, "%s:%d:%s: beam %d: beamAngleReRx_deg:%f beamAngleCorrection_deg:%f roll:%f %f rx_steer:%f  tx_steer:%f tx att: %f %f %f\n",
 //__FILE__, __LINE__, __func__, i, mrz->sounding[i].beamAngleReRx_deg, mrz->sounding[i].beamAngleCorrection_deg,
 //roll, beamroll, rx_steer, tx_steer, roll, pitch, heading);
