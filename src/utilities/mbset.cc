@@ -1265,8 +1265,10 @@ int main(int argc, char **argv) {
 					fprintf(stderr, "  Cut[%d]: sidescan  ", i);
 				if (process.mbp_cut_mode[i] == MBP_CUT_MODE_NUMBER)
 					fprintf(stderr, "  number   ");
-				else if (process.mbp_cut_kind[i] == MBP_CUT_MODE_DISTANCE)
+				else if (process.mbp_cut_mode[i] == MBP_CUT_MODE_DISTANCE)
 					fprintf(stderr, "  distance ");
+				else if (process.mbp_cut_mode[i] == MBP_CUT_MODE_SPEED)
+					fprintf(stderr, "  speed    ");
 				fprintf(stderr, "  %f %f\n", process.mbp_cut_min[i], process.mbp_cut_max[i]);
 			}
 

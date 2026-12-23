@@ -20,7 +20,7 @@ import time
 import unittest
 
 
-def run(*args, cwd, check=True):
+def run(*args, cwd, check=True, output='stdout'):
   """Runs a program of the build and returns what it prints. The programs that it starts are also those of the build."""
   programs = os.path.abspath('../../src/utilities')
   env = dict(os.environ, PATH=programs + os.pathsep + os.environ.get('PATH', ''))
@@ -28,7 +28,7 @@ def run(*args, cwd, check=True):
                            capture_output=True, text=True, errors='replace')
   if check and process.returncode:
     raise AssertionError('%s failed (%d): %s' % (' '.join(args), process.returncode, process.stderr[-1000:]))
-  return process.stdout
+  return getattr(process, output)
 
 
 def soundings(data):
@@ -217,6 +217,24 @@ class KmallProgramsTest(unittest.TestCase):
         os.utime(os.path.join(self.dir, name), (now - 100.0, now - 100.0))
         run('mbprocess', '-F261', '-Icorrected.mb261', cwd=self.dir)
         self.assertGreater(os.path.getmtime(output), now - 10.0)
+
+  def testListedNames(self):
+    """The listings of mbprocess and mbset name the attitude file, the sonar depth file and the kinds of cuts."""
+    shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'names.mb261'))
+    for name in 'attitude.txt', 'depth.txt':
+      with open(os.path.join(self.dir, name), 'w') as f:
+        f.write('1619914000.0 1.0 1.0 1.0\n1619915000.0 1.0 1.0 1.0\n')
+    parameters = ('ATTITUDEFILE:attitude.txt', 'ATTITUDEFORMAT:1', 'SONARDEPTHFILE:depth.txt', 'SONARDEPTHFORMAT:1',
+                  'BATHCUTNUMBER:0:10', 'BATHCUTDISTANCE:3000:4000', 'BATHCUTSPEED:0:1')
+    run('mbset', '-F261', '-Inames.mb261', *['-P' + parameter for parameter in parameters], cwd=self.dir)
+    text = run('mbprocess', '-F261', '-Inames.mb261', '-T', cwd=self.dir, output='stderr')
+    self.assertRegex(text, r'Attitude file: .*<\S*attitude.txt>')
+    self.assertRegex(text, r'Sonar depth file: .*<\S*depth.txt>')
+    for text in (run('mbset', '-F261', '-Inames.mb261', '-L', '-V', cwd=self.dir, output='stderr'),
+                 run('mbprocess', '-F261', '-Inames.mb261', '-V', cwd=self.dir, output='stderr')):
+      self.assertRegex(text, r'number +0\.0+ 10\.0')
+      self.assertRegex(text, r'distance +3000\.0+ 4000\.0')
+      self.assertRegex(text, r'speed +0\.0+ 1\.0')
 
 
 if __name__ == '__main__':

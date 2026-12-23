@@ -1198,9 +1198,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         fprintf(stderr, "  Cut[%d]: sidescan  ", i);
       if (process->mbp_cut_mode[i] == MBP_CUT_MODE_NUMBER)
         fprintf(stderr, "  number   ");
-      else if (process->mbp_cut_kind[i] == MBP_CUT_MODE_DISTANCE)
+      else if (process->mbp_cut_mode[i] == MBP_CUT_MODE_DISTANCE)
         fprintf(stderr, "  distance ");
-      else if (process->mbp_cut_kind[i] == MBP_CUT_MODE_SPEED)
+      else if (process->mbp_cut_mode[i] == MBP_CUT_MODE_SPEED)
         fprintf(stderr, "  speed    ");
       fprintf(stderr, "  %f %f\n", process->mbp_cut_min[i], process->mbp_cut_max[i]);
     }
@@ -7016,19 +7016,19 @@ int main(int argc, char **argv) {
         }
         if (attitudefilemodtime > 0) {
           mb_get_date_string(verbose, (double)attitudefilemodtime, dummy);
-          fprintf(stderr, "\t\t\tSonar depth file:           %s %12d <%s>\n", dummy, ofilemodtime - attitudefilemodtime,
+          fprintf(stderr, "\t\t\tAttitude file:              %s %12d <%s>\n", dummy, ofilemodtime - attitudefilemodtime,
                   process->mbp_attitudefile);
         }
         else {
-          fprintf(stderr, "\t\t\tSonar depth file:           None\n");
+          fprintf(stderr, "\t\t\tAttitude file:              None\n");
         }
         if (sensordepthfilemodtime > 0) {
           mb_get_date_string(verbose, (double)sensordepthfilemodtime, dummy);
-          fprintf(stderr, "\t\t\tAttitude file:              %s %12d <%s>\n", dummy,
+          fprintf(stderr, "\t\t\tSonar depth file:           %s %12d <%s>\n", dummy,
                   ofilemodtime - sensordepthfilemodtime, process->mbp_sensordepthfile);
         }
         else {
-          fprintf(stderr, "\t\t\tAttitude file:              None\n");
+          fprintf(stderr, "\t\t\tSonar depth file:           None\n");
         }
         if (esfmodtime > 0) {
           mb_get_date_string(verbose, (double)esfmodtime, dummy);
