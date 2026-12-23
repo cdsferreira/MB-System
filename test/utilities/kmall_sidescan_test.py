@@ -250,6 +250,10 @@ class KmallSidescanTest(unittest.TestCase):
     self.preprocess('levels', data)
     self.check_filter('levels.mb261', 1, '-S1/21/1/1', lambda level, window: sum(window) / len(window), 1.0)
 
+  def testFilterOffset(self):
+    """mbfilter adds the offset of a high-pass filter to the pixels with a value only."""
+    self.check_filter('raw.mb261', 2, '-D1/21/1/1', lambda level, window: level - sum(window) / len(window) + 1000.0, 0.2)
+
 
 if __name__ == '__main__':
   unittest.main()

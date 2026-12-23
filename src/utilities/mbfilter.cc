@@ -694,7 +694,7 @@ int main(int argc, char **argv) {
 	int smooth_xdim = 3;
 	int smooth_ldim = 3;
 	int num_filters = 0;
-	struct mbfilter_filter_struct filters[MBFILTER_NFILTER_MAX];
+	struct mbfilter_filter_struct filters[MBFILTER_NFILTER_MAX] = {};
 	hipass_mode_t hipass_mode = MBFILTER_HIPASS_NONE;
 	int hipass_xdim = 10;
 	int hipass_ldim = 3;
@@ -1635,7 +1635,10 @@ int main(int argc, char **argv) {
 					if (iteration == filters[ifilter].iteration - 1) {
 						for (int j = 0; j < ndata; j++) {
 							for (int i = 0; i < ping[j].ndatapts; i++) {
-								ping[j].data_i_ptr[i] = ping[j].data_f_ptr[i] + filters[ifilter].hipass_offset;
+								/* empty pixels stay empty */
+								ping[j].data_i_ptr[i] = ping[j].data_f_ptr[i];
+								if (ping[j].data_f_ptr[i] > MB_SIDESCAN_NULL)
+									ping[j].data_i_ptr[i] += filters[ifilter].hipass_offset;
               }
             }
 					} else {
