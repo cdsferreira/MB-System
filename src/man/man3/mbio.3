@@ -6051,10 +6051,12 @@ int \fBmb_apply_time_filter\fP(
 
 The function \fBmb_apply_time_filter\fP replaces, in place, the
 \fIdata_num\fP values in \fIdata_value\fP (timestamped by
-\fIdata_time_d\fP) with a running-mean smoothed version computed
-over a time window of length \fIfilter_length\fP seconds. This is
-used, for example, to smooth noisy externally logged sensor time
-series before merging them with swath data.
+\fIdata_time_d\fP) with smoothed ones. Each is the value of a
+straight line fitted to the samples around it, with Gaussian weights
+that are 1/e for samples \fIfilter_length\fP seconds away. This is the
+weighted mean where the samples lie evenly on both sides. The data can
+have gaps. This is used, for example, to smooth noisy externally logged
+sensor time series before merging them with swath data.
 
 \---------------------------------------------------------
 .br

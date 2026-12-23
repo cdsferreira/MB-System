@@ -350,8 +350,9 @@ class KmallInputsTest(unittest.TestCase):
 
   def testSoundingsMoveWithVehicle(self):
     """Whatever changes the depth of the sonar of an underwater vehicle (its depth sensor, roll and pitch, the place of the
-    sonar on the vehicle, or the times), the soundings, which are relative to the water level, move with the sonar. If the
-    user chooses the depth sensor of the vehicle, whose depth is used anyway, or gives its own platform file, nothing changes."""
+    sonar on the vehicle, or the times), the soundings, which are relative to the water level, move with the sonar. If
+    the user chooses the depth sensor of the vehicle, whose depth is used anyway, or gives its own platform file, nothing
+    changes."""
     data = vehicle(self.em304)
     self.write('file.kmall', data)
     self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=own.plf')
@@ -383,7 +384,7 @@ class KmallInputsTest(unittest.TestCase):
           for old, new in zip(before, after):
             self.assertAlmostEqual(new[1], old[1], delta=0.002)
         elif change is None:
-          self.assertTrue(any(abs(new[1] - old[1]) > 0.02 for old, new in zip(before, after)))
+          self.assertTrue(any(abs(new[1] - old[1]) > 0.005 for old, new in zip(before, after)))
         else:  # not in the first and last ping, for which the first and last depth are used
           self.assertTrue(any(abs(new[1] - old[1] - change) < 0.05 for old, new in zip(before, after)))
         # The two swaths of the first ping are before the first motion sample: which roll and pitch the sonar used for the
@@ -481,6 +482,30 @@ class KmallInputsTest(unittest.TestCase):
                                   '--filter-apply-heading')
       results.append(swaths(output)[0].heading)
     self.assertAlmostEqual(math.remainder(results[1] - results[0] + 90, 360), 0, delta=0.001)
+
+  def testFilterAtFileEnd(self):
+    """The mean of the positions on one side of a ping at the start or the end of a file is that of another place, more
+    than 1 m away here. The filter must not move a ship that keeps its course and speed."""
+    for name, data in (('em304', self.em304), ('em712', self.em712)):
+      with self.subTest(name=name):
+        before, _ = self.preprocess(data)
+        after, _ = self.preprocess(data, '--filter=3', '--filter-apply-nav')
+        distances = [distance(swath, other) for swath, other in zip(swaths(after), swaths(before))]
+        self.assertGreater(max(distances), 0.0)
+        self.assertLess(max(distances), 0.3)
+
+  def testFilterWithGap(self):
+    """The filter gives the same values if another file, here from another year, is preprocessed in the same run."""
+    unfiltered, _ = self.preprocess(self.em712)
+    expected, _ = self.preprocess(self.em712, '--filter=1')
+    change = max(abs(a - b) for a, b in zip(pings(expected)[0][6:], pings(unfiltered)[0][6:]))
+    self.assertGreater(change, 0.05)
+    self.write('other.kmall', self.em304)
+    self.write('list.mb-1', 'file.kmall 261\nother.kmall 261\n')
+    self.run_program('mbpreprocess', '--input=list.mb-1', '--format=-1', '--filter=1')
+    output = self.read('file.mb261')
+    for a, b in zip(pings(output)[0], pings(expected)[0]):
+      self.assertAlmostEqual(a, b, delta=1e-6)
 
   def testNmeaNavigation(self):
     """The positions from a file with the sentences of a receiver (GGA) are those that the sonar read from the same

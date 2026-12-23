@@ -3363,11 +3363,16 @@ int mb_apply_time_latency(int verbose, int data_num, double *data_time_d, int ti
 }
 
 /*--------------------------------------------------------------------*/
-
+/*	function mb_apply_time_filter smooths a time series. Each value is replaced
+ *	by that of a straight line fitted to the samples around it, whose weights
+ *	get smaller with their time from it (Gaussian: 1/e at filter_length). If the
+ *	samples lie evenly on both sides this is their weighted mean. At the start
+ *	and the end of the data the mean of the samples on one side would be that
+ *	of another time: the position of a ship would be several metres off.
+ *	The data can have gaps, e.g. between the files of a datalist.
+ */
 int mb_apply_time_filter(int verbose, int data_num, double *data_time_d, double *data_value, double filter_length, int *error) {
 	double *data_value_filtered = NULL;
-	double dtime, dtol, filterweight, weight;
-	int nhalffilter;
 
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
@@ -3383,21 +3388,36 @@ int mb_apply_time_filter(int verbose, int data_num, double *data_time_d, double 
 	const size_t size = data_num * sizeof(double);
 	int status = mb_mallocd(verbose, __FILE__, __LINE__, size, (void **)&data_value_filtered, error);
 	if (status == MB_SUCCESS) {
-		dtime = (data_time_d[data_num - 1] - data_time_d[0]) / data_num;
-		nhalffilter = (int)(4.0 * filter_length / dtime);
+		/* the weight of samples farther away than this is almost zero */
+		const double time_max = 4.0 * filter_length;
+		int j1 = 0;
+		int j2 = 0;
 		for (int i = 0; i < data_num; i++) {
-			data_value_filtered[i] = 0.0;
-			filterweight = 0.0;
-			const int j1 = MAX(i - nhalffilter, 0);
-			const int j2 = MIN(i + nhalffilter, data_num - 1);
+			while (j1 < i && data_time_d[i] - data_time_d[j1] > time_max)
+				j1++;
+			j2 = MAX(i, j2);
+			while (j2 < data_num - 1 && data_time_d[j2 + 1] - data_time_d[i] <= time_max)
+				j2++;
+			double sum = 0.0;
+			double sum_t = 0.0;
+			double sum_tt = 0.0;
+			double sum_v = 0.0;
+			double sum_tv = 0.0;
 			for (int j = j1; j <= j2; j++) {
-				dtol = (data_time_d[j] - data_time_d[i]) / filter_length;
-				weight = exp(-dtol * dtol);
-				data_value_filtered[i] += weight * data_value[j];
-				filterweight += weight;
+				const double dtol = (data_time_d[j] - data_time_d[i]) / filter_length;
+				const double weight = exp(-dtol * dtol);
+				sum += weight;
+				sum_t += weight * dtol;
+				sum_tt += weight * dtol * dtol;
+				sum_v += weight * data_value[j];
+				sum_tv += weight * dtol * data_value[j];
 			}
-			if (filterweight > 0.0)
-				data_value_filtered[i] /= filterweight;
+			/* a line needs samples at different times */
+			const double determinant = sum * sum_tt - sum_t * sum_t;
+			if (determinant > 1.0e-9 * sum * sum)
+				data_value_filtered[i] = (sum_tt * sum_v - sum_t * sum_tv) / determinant;
+			else
+				data_value_filtered[i] = sum_v / sum;
 		}
 		for (int i = 0; i < data_num; i++) {
 			data_value[i] = data_value_filtered[i];

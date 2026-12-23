@@ -221,7 +221,7 @@ data from separate records. The files can therefore
 be listed in any order, and pings near the start or end of a file can use data logged in the
 file before or after it. If the data of two files overlap by more than 60 seconds, as those
 of two sonars or vessels can, \fBmbpreprocess\fP prints a warning: their pings can get each
-other's values, and the files should be preprocessed separately. The options \fB--filter\fP,
+other's values, and the files should be preprocessed separately. The options
 \fB--kluge-time-jumps\fP, \fB--kluge-ancilliary-time-jumps\fP and
 \fB--kluge-mbaripressure-time-jumps\fP treat the data of a datalist
 as one series, including the gaps between the files, and should only be used with single
@@ -1030,7 +1030,11 @@ associated with survey data and ancilliary data.
 Specifies the half width in seconds of a Gaussian smoothing filter that can be applied to
 ancilliary time series data prior to merging with the survey data. This includes
 the navigation, heading, sensor depth, attitude and altitude data, or only those given
-by the following options, which have no effect without this one.
+by the following options, which have no effect without this one. Each value is replaced by
+that of a straight line fitted to the samples around it with Gaussian weights, which is their
+weighted mean where there are samples on both sides. At the start and the end of the data the
+result is less certain. For the heave, roll, pitch and heading of a ship the filter should
+not be longer than about 1 second, because a longer one removes part of the motion of the ship.
 .TP
 .B --filter-apply-nav
 Specifies that the smoothing filtering will be applied to the navigation data
