@@ -841,8 +841,9 @@ the project, fixing problems caused by a since-fixed bug.
 .TP
 .B \--fix-sensordepth
 This option causes \fBmbnavadjustmerge\fP to recalculate the sensordepth values
-in the project file from the imported swath data, fixing problems caused by a
-since-fixed bug.
+in the project file from the navigation files inside the project, fixing problems
+caused by a since-fixed bug. If these files were made before the sonar depth was
+stored there, use \fB--remake-mb166-files\fP first, in the same command.
 .TP
 .B \--verbose
 This option increases the verbosity of \fBMBnavadjustmerge\fP, which

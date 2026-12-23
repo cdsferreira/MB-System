@@ -5998,7 +5998,7 @@ int mbnavadjust_import_file(int verbose, struct mbna_project *project,
         headingy = cos(DTR * heading);
         navlon_old = navlon;
         navlat_old = navlat;
-        sensordepth_old = draft - heave;
+        sensordepth_old = sensordepth;
         section->etime_d = time_d;
         section->num_pings++;
         file->num_pings++;
@@ -6011,7 +6011,7 @@ int mbnavadjust_import_file(int verbose, struct mbna_project *project,
           section->snav_time_d[section->num_snav] = time_d;
           section->snav_lon[section->num_snav] = navlon;
           section->snav_lat[section->num_snav] = navlat;
-          section->snav_sensordepth[section->num_snav] = draft - heave;;
+          section->snav_sensordepth[section->num_snav] = sensordepth;
           section->snav_lon_offset[section->num_snav] = 0.0;
           section->snav_lat_offset[section->num_snav] = 0.0;
           section->snav_z_offset[section->num_snav] = 0.0;
@@ -6066,7 +6066,7 @@ int mbnavadjust_import_file(int verbose, struct mbna_project *project,
           distscale = MAX(0.001, distmax / 32000);
           ostore->depth_scale = depthscale;
           ostore->distance_scale = distscale;
-          ostore->sensordepth = draft - heave;
+          ostore->sensordepth = sensordepth;
           ostore->roll = roll;
           ostore->pitch = pitch;
           ostore->heave = heave;
@@ -6082,11 +6082,11 @@ int mbnavadjust_import_file(int verbose, struct mbna_project *project,
                   ss, ssacrosstrack, ssalongtrack, comment, error);
         }
 
-        /* write out nav data associated with bath to format 166 file */
+        /* write out nav data associated with bath to format 166 file - with the sonar depth, as in fnv files */
         if (nfp != NULL) {
-          fprintf(nfp, "%4.4d %2.2d %2.2d %2.2d %2.2d %2.2d.%6.6d %16.6f %.10f %.10f %.2f %.2f %.2f %.2f %.2f %.2f\r\n",
+          fprintf(nfp, "%4.4d %2.2d %2.2d %2.2d %2.2d %2.2d.%6.6d %16.6f %.10f %.10f %.2f %.2f %.4f %.2f %.2f %.2f\r\n",
             time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5], time_i[6], time_d, navlon, navlat,
-            heading, speed, draft, roll, pitch, heave);
+            heading, speed, sensordepth, roll, pitch, heave);
         }
       }
 

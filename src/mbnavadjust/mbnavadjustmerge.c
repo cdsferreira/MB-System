@@ -4466,7 +4466,7 @@ int main(int argc, char **argv) {
           mb_command buffer;
           char *result;
           int time_i[7];
-          double seconds, time_d, navlon, navlat, heading, speed, draft, roll, pitch, heave = 0.0;
+          double seconds, time_d, navlon, navlat, heading, speed, sensordepth, roll, pitch, heave;
           double *nav_time_d, *nav_lon, *nav_lat, *nav_sensordepth = NULL;
           int nnav_alloc = 0;
           while ((result = fgets(buffer, sizeof(buffer), nfp)) == buffer)
@@ -4493,11 +4493,11 @@ int main(int argc, char **argv) {
               }
               else if ((nscan = sscanf(buffer, "%d %d %d %d %d %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &time_i[0],
                                        &time_i[1], &time_i[2], &time_i[3], &time_i[4], &seconds, &time_d, &navlon, &navlat,
-                                       &heading, &speed, &draft, &roll, &pitch, &heave)) >= 11) {
+                                       &heading, &speed, &sensordepth, &roll, &pitch, &heave)) >= 12) {
                 nav_time_d[nnav] = time_d;
                 nav_lon[nnav] = navlon;
                 nav_lat[nnav] = navlat;
-                nav_sensordepth[nnav] = draft - heave;
+                nav_sensordepth[nnav] = sensordepth;
                 nnav++;
               }
             }
