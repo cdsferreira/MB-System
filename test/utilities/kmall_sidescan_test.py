@@ -211,6 +211,19 @@ class KmallSidescanTest(unittest.TestCase):
           self.assertEqual(self.pings('damaged.mb261', '-MA', '-OM#zD'), soundings)
           self.assertEqual(self.pings('damaged.mb261', '-NA', '-OM#bD')[-1], pixels[-1])
 
+  def testAveragedPings(self):
+    """The averages of the pixels of two pings leave out the pixels without a value."""
+    averages = {}
+    for ping in self.pings('raw.mb261', '-NA', '-OM#b'):
+      for pixel, level in ping:
+        averages.setdefault(pixel, []).append(level)
+    self.assertGreater(len([levels for levels in averages.values() if len(levels) == 1]), 50)
+    text = run('mbhistogram', '-F261', '-Iraw.mb261', '-P2', '-D-100/0', '-N101', cwd=self.dir)
+    histogram = {float(row[0]): float(row[1]) for row in map(str.split, text.splitlines()) if len(row) == 2}
+    self.assertEqual(sum(histogram.values()), len(averages))
+    mean = sum(level * number for level, number in histogram.items()) / len(averages)
+    self.assertAlmostEqual(mean, sum(sum(levels) / len(levels) for levels in averages.values()) / len(averages), delta=0.1)
+
 
 if __name__ == '__main__':
   unittest.main()

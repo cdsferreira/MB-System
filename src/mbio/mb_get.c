@@ -365,7 +365,7 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 					}
 				}
 				for (int i = 0; i < mb_io_ptr->new_pixels_ss; i++) {
-					if (mb_io_ptr->new_ss[i] != 0.0) {
+					if (mb_io_ptr->new_ss[i] != MB_SIDESCAN_NULL) {
 						mb_io_ptr->ss[i] = mb_io_ptr->ss[i] + mb_io_ptr->new_ss[i];
 						mb_io_ptr->ss_acrosstrack[i] = mb_io_ptr->ss_acrosstrack[i] + mb_io_ptr->new_ss_acrosstrack[i];
 						mb_io_ptr->ss_alongtrack[i] = mb_io_ptr->ss_alongtrack[i] + mb_io_ptr->new_ss_alongtrack[i];
@@ -626,7 +626,7 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 				*nss = i + 1;
 			}
 			else {
-				ss[i] = 0.0;
+				ss[i] = MB_SIDESCAN_NULL;
 				ssacrosstrack[i] = 0.0;
 				ssalongtrack[i] = 0.0;
 			}
