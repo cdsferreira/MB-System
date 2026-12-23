@@ -5345,8 +5345,6 @@ int mbsys_kmbes_makess(
   double ss[MBSYS_KMBES_MAX_PIXELS];
   int ss_cnt[MBSYS_KMBES_MAX_PIXELS];
   double ssalongtrack[MBSYS_KMBES_MAX_PIXELS];
-  int nbathsort;
-  double bathsort[MBSYS_KMBES_MAX_PIXELS];
   int nsoundings, nsamples;
   double median_altitude;
   double pixel_size_calc;
@@ -5394,7 +5392,13 @@ int mbsys_kmbes_makess(
 		/* get median altitude across all sub-pings for pixel size calculation */
 		if (!pixel_size_set) {
 				int nbathsort = 0;
-				double bathsort[MBSYS_KMBES_MAX_PIXELS];
+				size_t nbathsort_max = 0;
+				for (int imrz = 0; imrz < store->n_mrz_read; imrz++)
+						nbathsort_max += store->mrz[imrz].rxInfo.numSoundingsMaxMain + store->mrz[imrz].rxInfo.numExtraDetections;
+				double *bathsort = NULL;
+				if (nbathsort_max > 0
+						&& mb_mallocd(verbose, __FILE__, __LINE__, nbathsort_max * sizeof(double), (void **)&bathsort, error) != MB_SUCCESS)
+						return (MB_FAILURE);
 				for (int imrz = 0; imrz < store->n_mrz_read; imrz++) {
 						struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
 						for (int i = 0; i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections); i++) {
@@ -5418,6 +5422,8 @@ int mbsys_kmbes_makess(
 						else
 								(*pixel_size) = pixel_size_calc;
 				}
+				if (bathsort != NULL)
+						mb_freed(verbose, __FILE__, __LINE__, (void **)&bathsort, error);
 		}
 		
 		/* loop over all sub-ping MRZ datagrams, binning into per-swath pixel strips */

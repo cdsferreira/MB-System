@@ -7,6 +7,7 @@ set(tests
     kmall_firstping_test
     kmall_inputs_test
     kmall_raytrace_test
+    kmall_sidescan_test
     kmall_twoswaths_test
     kmall_programs_test
     mb7k2jstar_test
