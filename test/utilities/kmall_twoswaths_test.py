@@ -91,7 +91,7 @@ class KmallTwoSwathsTest(unittest.TestCase):
     esf = os.path.join(self.dir, name + '.esf')
     if os.path.exists(esf):
       os.remove(esf)
-    run(args[0], '-F261', '-I' + name, *args[1:], cwd=self.dir)
+    run(args[0], '--format=261', '--input=' + name, *args[1:], cwd=self.dir)
     text = run('mbdumpesf', '-I' + name + '.esf', cwd=self.dir)
     return {(round(float(time), 3), int(beam)) for time, beam in re.findall(r' time: (\S+) .*? beam:(\d+) ', text)}
 
@@ -193,6 +193,24 @@ class KmallTwoSwathsTest(unittest.TestCase):
                if abs(distance) > 300.0}
     self.assertEqual(outside - flagged, set())
     self.assertLess(len(flagged), 1.2 * len(outside))
+
+  def testMbvoxelcleanTooManyVoxels(self):
+    """mbvoxelclean says when the area has too many voxels, and keeps the edits of the file."""
+    edits = self.edits('mbclean', '-X25')
+    self.assertGreater(len(edits), 0)
+    process = subprocess.run([os.path.abspath('../../src/utilities/mbvoxelclean'), '--input=raw.mb261', '--format=261'],
+                             cwd=self.dir, capture_output=True, text=True, errors='replace')
+    self.assertNotEqual(process.returncode, 0)
+    self.assertIn('Too many voxels', process.stderr)
+    text = run('mbdumpesf', '-Iraw.mb261.esf', cwd=self.dir)
+    self.assertEqual({(round(float(time), 3), int(beam))
+                      for time, beam in re.findall(r' time: (\S+) .*? beam:(\d+) ', text)}, edits)
+    # the limits alone need no voxels
+    limits = self.edits('mbvoxelclean', '--ignore-empty', '--acrosstrack-minimum=-300', '--acrosstrack-maximum=300')
+    outside = {(time, beam) for (time, _), beams in self.swaths.items() for beam, distance, _ in beams
+               if abs(distance) > 300.0}
+    self.assertEqual(outside - limits, set())
+    self.assertLess(len(limits), 1.2 * len(outside))
 
 
 if __name__ == '__main__':

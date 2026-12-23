@@ -58,6 +58,7 @@
 #include <cstring>
 #include <ctime>
 #include <getopt.h>
+#include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -441,6 +442,7 @@ int main(int argc, char **argv) {
   memset((void *)&esf, 0, sizeof(esf));
 
   int n_files_tot = 0;
+  int n_files_unfiltered = 0;
   int n_pings_tot = 0;
   int n_beams_tot = 0;
   int n_beamflag_null_tot = 0;
@@ -682,12 +684,12 @@ int main(int argc, char **argv) {
       }
 
       void *store_ptr = nullptr;
-      double x_min;
-      double x_max;
-      double y_min;
-      double y_max;
-      double z_min;
-      double z_max;
+      double x_min = 0.0;
+      double x_max = 0.0;
+      double y_min = 0.0;
+      double y_max = 0.0;
+      double z_min = 0.0;
+      double z_max = 0.0;
 
       /* now deal with old edit save file */
       if (status == MB_SUCCESS) {
@@ -977,7 +979,22 @@ int main(int argc, char **argv) {
       const int n_voxel_z = (z_max - z_min) / voxel_size_z + 3;
       z_min = z_min - 0.5 * voxel_size_z;
       z_max = z_min + n_voxel_z * voxel_size_z;
-      int n_voxel = n_voxel_x * n_voxel_y * n_voxel_z;
+
+      /* no voxels are needed without the density filter, and it is not applied if there are more than an int can index */
+      int n_voxel = 0;
+      if (occupied_mode != MBVC_OCCUPIED_UNFLAG && empty_mode != MBVC_EMPTY_FLAG) {
+        n_voxel = 0;
+      }
+      else if ((double)n_voxel_x * (double)n_voxel_y * (double)n_voxel_z <= (double)std::numeric_limits<int>::max()) {
+        n_voxel = n_voxel_x * n_voxel_y * n_voxel_z;
+      }
+      else {
+        fprintf(stderr, "\nToo many voxels, density filter not applied to file:\n  %s\n", swathfile);
+        fprintf(stderr, "Voxels of %g x %g x %g m make %d x %d x %d voxels, at most %d can be used\n",
+                voxel_size_xy, voxel_size_xy, voxel_size_z, n_voxel_x, n_voxel_y, n_voxel_z,
+                std::numeric_limits<int>::max());
+        n_files_unfiltered++;
+      }
       if (verbose >= 2) {
         fprintf(stderr, "\ndbg2  final voxel bounds:\n");
         fprintf(stderr, "dbg2    x_min:      %10.3f m\n", x_min);
@@ -1007,7 +1024,7 @@ int main(int argc, char **argv) {
       }
 
       /* count the soundings in each voxel */
-      for (int i = 0; i < n_pings; i++) {
+      for (int i = 0; n_voxel > 0 && i < n_pings; i++) {
         for (int j = 0; j< pings[i].beams_bath; j++) {
           if (!mb_beam_check_flag_null(pings[i].beamflag[j])) {
             const int ix = (pings[i].bathx[j] - x_min) / voxel_size_xy;
@@ -1022,7 +1039,7 @@ int main(int argc, char **argv) {
       }
 
       // apply neighborhood to extend occupied region
-      if (neighborhood > 0) {
+      if (n_voxel > 0 && neighborhood > 0) {
 
         for (int ix=0; ix<n_voxel_x; ix++) {
           for (int iy=0; iy<n_voxel_y; iy++) {
@@ -1058,7 +1075,7 @@ int main(int argc, char **argv) {
       }
 
       /* apply density filter to the soundings  */
-      if (occupied_mode == MBVC_OCCUPIED_UNFLAG || empty_mode == MBVC_EMPTY_FLAG) {
+      if (n_voxel > 0) {
         for (int i = 0; i < n_pings; i++) {
           for (int j = 0; j < pings[i].beams_bath; j++) {
             if (!mb_beam_check_flag_null(pings[i].beamflag[j])) {
@@ -1285,6 +1302,12 @@ int main(int argc, char **argv) {
   /* check memory */
   if ((status = mb_memory_list(verbose, &error)) == MB_FAILURE) {
     fprintf(stderr, "Program %s completed but failed to deallocate all allocated memory - the code has a memory leak somewhere!\n", program_name);
+  }
+
+  /* fail if the density filter could not be applied to all files */
+  if (n_files_unfiltered > 0) {
+    fprintf(stderr, "\nDensity filter not applied to %d of %d files: use larger voxels (--voxel-size)\n", n_files_unfiltered, n_files_tot);
+    error = MB_ERROR_BAD_PARAMETER;
   }
 
   exit(error);

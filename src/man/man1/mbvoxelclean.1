@@ -143,8 +143,13 @@ is given in the \fBMBIO\fP manual page.
 .br
 Sets the size of the voxels used for calculating the density filter, in meters.
 Each voxel has uniform east-west (x) and north-south (y) width specified by
-\fBxysize\fP. The vertical (z) voxel width \fIzsize\fPcan be different, but
-matches \fIxysize\fP if not specified.
+\fBxysize\fP. The vertical (z) voxel width \fIzsize\fP can be different, but
+matches \fIxysize\fP if not specified. The default is 0.05 m, which suits lidar
+surveys of small areas. The voxels fill a box around all soundings of a file, and
+no more than 2,147,483,647 voxels can be used: the line of a ship needs larger ones
+(e.g. 20/10 for a sonar in 2000 m of water). If there would be more, the program says so,
+does not apply the density filter to that file, and ends with an exit status that is not 0.
+The edits that the file already has are kept.
 .TP
 \fB\-\-occupy-threshold\fP=\fIvalue\fP
 .br
