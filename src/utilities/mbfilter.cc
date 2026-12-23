@@ -128,6 +128,8 @@ struct mbfilter_ping_struct {
 	double *dataprocess;
 	double *datasave;
 	int ndatapts;
+	int nswath;                          /* swaths that follow each other in this ping */
+	int ifirst[MB_SWATHPARTS_MAX + 1];   /* first beam or pixel of each swath */
 	double *data_i_ptr;
 	double *data_f_ptr;
 	char *flag_ptr;
@@ -1455,6 +1457,15 @@ int main(int argc, char **argv) {
 					                             &ping[ndata].altitude, &error);
 				}
 				if (status == MB_SUCCESS && kind == MB_DATA_DATA) {
+					/* a ping can hold more than one swath */
+					int imiddle[MB_SWATHPARTS_MAX];
+					if (datakind == MBFILTER_SS)
+						mb_swathparts(verbose, ping[ndata].pixels_ss, ping[ndata].ssacrosstrack, MB_SWATHPARTS_MAX,
+						              &ping[ndata].nswath, ping[ndata].ifirst, imiddle, &error);
+					else
+						mb_swathparts(verbose, datakind == MBFILTER_AMP ? ping[ndata].beams_amp : ping[ndata].beams_bath,
+						              ping[ndata].bathacrosstrack, MB_SWATHPARTS_MAX, &ping[ndata].nswath, ping[ndata].ifirst,
+						              imiddle, &error);
 					ndata++;
 					nread++;
 					nreadtot++;
@@ -1546,14 +1557,13 @@ int main(int argc, char **argv) {
 						const int ndatapts = ping[j].ndatapts;
 
 						/* loop over each value */
+						int iswath = 0;
 						for (int i = 0; i < ndatapts; i++) {
-							/* get beginning and end values */
-							int ia = i - ndx;
-							int ib = i + ndx;
-							if (ia < 0)
-								ia = 0;
-							if (ib >= ndatapts)
-								ib = ndatapts - 1;
+							/* get beginning and end values, inside the swath of this value */
+							while (iswath < ping[j].nswath - 1 && i >= ping[j].ifirst[iswath + 1])
+								iswath++;
+							const int ia = std::max(i - ndx, ping[j].ifirst[iswath]);
+							const int ib = std::min(i + ndx, ping[j].ifirst[iswath + 1] - 1);
 							int nweight = 0;
 
 							/* construct arrays of values and weights */
@@ -1565,15 +1575,19 @@ int main(int argc, char **argv) {
 
 								/* loop over surrounding pings and values */
 								for (int jj = ja; jj <= jb; jj++) {
-									for (int ii = ia; ii <= ib; ii++) {
-                    if (ii < ping[jj].ndatapts) {
+									/* the same swath may begin at another number in the other ping */
+									if (iswath >= ping[jj].nswath)
+										continue;
+									const int ishift = ping[jj].ifirst[iswath] - ping[j].ifirst[iswath];
+									for (int ii = ia + ishift; ii <= ib + ishift; ii++) {
+                    if (ii < ping[jj].ifirst[iswath + 1]) {
   										double *dataptr1 = ping[jj].data_i_ptr;
   										char *flagptr1 = ping[jj].flag_ptr;
   										if ((jj != j || ii != i) && mb_beam_ok(flagptr1[ii])) {
   											values[nweight] = dataptr1[ii];
   											double ddis = 0.0;
                         if (ndx > 0) {
-                          double di = ((double) (ii - i)) / ((double)ndx);
+                          double di = ((double) (ii - ishift - i)) / ((double)ndx);
                           ddis += di * di;
                         }
                         if (ndl > 0) {
@@ -1706,6 +1720,9 @@ int main(int argc, char **argv) {
 					ping[j].beams_bath = ping[jj].beams_bath;
 					ping[j].beams_amp = ping[jj].beams_amp;
 					ping[j].pixels_ss = ping[jj].pixels_ss;
+					ping[j].nswath = ping[jj].nswath;
+					for (int i = 0; i <= ping[j].nswath; i++)
+						ping[j].ifirst[i] = ping[jj].ifirst[i];
 					for (int i = 0; i < ping[j].beams_bath; i++) {
 						ping[j].beamflag[i] = ping[jj].beamflag[i];
 						ping[j].bath[i] = ping[jj].bath[i];

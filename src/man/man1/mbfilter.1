@@ -72,7 +72,8 @@ matrices which are convolved with the swath data image
 (M is the filter dimension in the acrosstrack direction
 and N is the filter dimension in the alongtrack direction).
 Missing or flagged data are ignored in the filtering
-process.
+process. If a ping holds more than one swath, the window
+ends at the edges of the swath.
 
 Low-pass filters are specified with the \fB\-S\fP option,
 high-pass filters with the \fB\-D\fP option, and contrast

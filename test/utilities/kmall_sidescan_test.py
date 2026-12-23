@@ -81,10 +81,25 @@ class KmallSidescanTest(unittest.TestCase):
   def pings(self, name, *options):
     """Rows of mblist for the beams or pixels of a file, by ping."""
     pings = {}
-    for line in run('mblist', '-F261', '-I' + name, *options, cwd=self.dir).splitlines():
+    for line in run('mblist', '-F71' if name.endswith(('.ffa', '.ffs')) else '-F261', '-I' + name, *options,
+                    cwd=self.dir).splitlines():
       values = [float(v) for v in line.split()]
       pings.setdefault(values[0], []).append(values[1:])
     return [pings[time] for time in sorted(pings)]
+
+  def check_filter(self, name, kind, option, calculate, delta):
+    """Compares the output of mbfilter for the amplitudes (kind 1) or the sidescan (kind 2) with calculate(level,
+    window) for each beam or pixel. The window holds the levels of the beam or pixel and of the 10 to each side of it
+    in the same swath, in ascending order."""
+    run('mbfilter', '-F261', '-I' + name, '-A%d' % kind, option, cwd=self.dir)
+    columns, swath = (('-MA', '-OM#B'), BEAMS) if kind == 1 else (('-NA', '-OM#b'), PIXELS)
+    levels, filtered = [[{int(number): level for number, level in ping} for ping in self.pings(file, *columns)]
+                        for file in (name, name + ('.ffa' if kind == 1 else '.ffs'))]
+    self.assertEqual([sorted(ping) for ping in filtered], [sorted(ping) for ping in levels])
+    for ping, result in zip(levels, filtered):
+      for number, level in ping.items():
+        window = sorted(ping[i] for i in range(number - 10, number + 11) if i in ping and i // swath == number // swath)
+        self.assertAlmostEqual(result[number], calculate(level, window), delta=delta, msg='number %d' % number)
 
   def testManySoundings(self):
     """Sidescan of pings with four swaths of 800 beams, as from a sonar with two heads and two swaths."""
@@ -223,6 +238,17 @@ class KmallSidescanTest(unittest.TestCase):
     self.assertEqual(sum(histogram.values()), len(averages))
     mean = sum(level * number for level, number in histogram.items()) / len(averages)
     self.assertAlmostEqual(mean, sum(sum(levels) / len(levels) for levels in averages.values()) / len(averages), delta=0.1)
+
+  def testFilterWindow(self):
+    """The window of the filters of mbfilter ends at the edge of a swath."""
+    data = bytearray(self.data)
+    for number, (start, _) in enumerate(datagrams(data, b'#MRZ')):
+      swath = Swath(data, start)
+      for i in range(swath.number):
+        # the reflectivities of the first swath are -10 dB, and those of the second one -40 dB
+        struct.pack_into('<2f', data, swath.first + i * swath.size + 48, *[-10.0 if number % 2 == 0 else -40.0] * 2)
+    self.preprocess('levels', data)
+    self.check_filter('levels.mb261', 1, '-S1/21/1/1', lambda level, window: sum(window) / len(window), 1.0)
 
 
 if __name__ == '__main__':
