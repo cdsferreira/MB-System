@@ -144,6 +144,18 @@ class KmallTwoSwathsTest(unittest.TestCase):
     expected = {beam for beams in sides.values() if len(beams) < counts[-1] for beam in beams}
     self.assertEqual(self.edits('mbclean', '-U%d' % counts[-1]), expected)
 
+  def testMbareacleanDensity(self):
+    """mbareaclean -M keeps the soundings of a cell whose depths are nearest to the median."""
+    depths = {(time, beam): depth for (time, _), beams in self.swaths.items() for beam, _, depth in beams}
+    median = sorted(depths.values())[len(depths) // 2]
+    # one cell holds all soundings, and no depth is outside the threshold
+    flagged = self.edits('mbareaclean', '-S20000', '-M100/1/500')
+    # a few more than 500 are left if several have the same depth
+    self.assertTrue(500 <= len(depths) - len(flagged) < 510, len(depths) - len(flagged))
+    # the program reads the .fbt file, whose depths are rounded
+    kept = max(abs(depth - median) for beam, depth in depths.items() if beam not in flagged)
+    self.assertLess(kept, min(abs(depths[beam] - median) for beam in flagged) + 0.05)
+
 
 if __name__ == '__main__':
   unittest.main()

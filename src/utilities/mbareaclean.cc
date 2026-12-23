@@ -1152,16 +1152,17 @@ int main(int argc, char **argv) {
 					/* run qsort */
 					qsort((void *)bindepths, binnum, sizeof(double), mb_double_compare);
 					const double median_depth = bindepths[binnum / 2];
-					double median_depth_low;
-					double median_depth_high;
-					if (mediandensity_filter && binnum / 2 - mediandensity_filter_nmax / 2 >= 0)
-						median_depth_low = bindepths[binnum / 2 + mediandensity_filter_nmax / 2];
-					else
-						median_depth_low = bindepths[0];
-					if (mediandensity_filter && binnum / 2 + mediandensity_filter_nmax / 2 < binnum)
-						median_depth_high = bindepths[binnum / 2 + mediandensity_filter_nmax / 2];
-					else
-						median_depth_high = bindepths[binnum - 1];
+					/* get the range of the nmax soundings nearest the median */
+					int ilow = 0;
+					int ihigh = binnum - 1;
+					while (mediandensity_filter && ihigh > ilow && ihigh - ilow >= mediandensity_filter_nmax) {
+						if (median_depth - bindepths[ilow] > bindepths[ihigh] - median_depth)
+							ilow++;
+						else
+							ihigh--;
+					}
+					const double median_depth_low = bindepths[ilow];
+					const double median_depth_high = bindepths[ihigh];
 
 					/* process the soundings */
 					for (int i = 0; i < gsndgnum[kgrid]; i++) {
