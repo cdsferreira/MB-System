@@ -5323,6 +5323,88 @@ int mbsys_kmbes_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_pt
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Gets the numbers of seabed image samples of a sounding to port and to starboard of its centre
+   sample. The samples are stored in order of time, so from the inside to the outside of the swath. */
+static void mbsys_kmbes_ss_samples(const struct mbsys_kmbes_mrz_sounding *sounding, int *nport, int *nstarboard) {
+  const int nbefore = MAX(sounding->SIcentreSample - 1, 0);
+  const int nafter = MAX(sounding->SInumSamples - sounding->SIcentreSample, 0);
+  *nport = sounding->y_reRefPoint_m < 0.0 ? nafter : nbefore;
+  *nstarboard = sounding->y_reRefPoint_m < 0.0 ? nbefore : nafter;
+}
+/*--------------------------------------------------------------------*/
+/* Gets the acrosstrack distance between the seabed image samples of a sounding, to port and to
+   starboard of its centre sample. The samples of a swath follow one another along the seafloor, so
+   those between the centre samples of two usable soundings share the distance between the two. Their
+   number is the difference of the travel times times the sample rate, or, where the travel times
+   are nearly equal (near nadir), the number of samples that the two soundings have on this way. */
+static void mbsys_kmbes_ss_spacing(const struct mbsys_kmbes_mrz *mrz, int isounding, double *spacing_port, double *spacing_starboard) {
+  const struct mbsys_kmbes_mrz_sounding *sounding = &mrz->sounding[isounding];
+  int nsamples[2];
+  mbsys_kmbes_ss_samples(sounding, &nsamples[0], &nsamples[1]);
+
+  /* get the spacing towards the next usable main sounding on each side - extra detections do not
+     lie on the line of the main soundings */
+  const int nmain = isounding < mrz->rxInfo.numSoundingsMaxMain ? mrz->rxInfo.numSoundingsMaxMain : 0;
+  double spacing[2] = {-1.0, -1.0};
+  bool gap[2] = {false, false};
+  for (int iside = 0; iside < 2; iside++) {
+    const int step = iside == 0 ? -1 : 1;
+    int j = isounding + step;
+    while (j >= 0 && j < nmain && !mb_beam_ok(mrz->sounding[j].beamflag))
+      j += step;
+    if (j >= 0 && j < nmain) {
+      const struct mbsys_kmbes_mrz_sounding *neighbor = &mrz->sounding[j];
+      int nsamples_neighbor[2];
+      mbsys_kmbes_ss_samples(neighbor, &nsamples_neighbor[0], &nsamples_neighbor[1]);
+      const double nsamples_time = fabs(neighbor->twoWayTravelTime_sec - sounding->twoWayTravelTime_sec) * mrz->rxInfo.seabedImageSampleRate;
+      const int nsamples_stored = nsamples[iside] + nsamples_neighbor[1 - iside];
+      spacing[iside] = fabs(neighbor->y_reRefPoint_m - sounding->y_reRefPoint_m) / MAX(nsamples_time, MAX(nsamples_stored, 1));
+      gap[iside] = j != isounding + step;
+    }
+  }
+
+  /* the outermost soundings have no neighbor on one side - use the spacing on a flat seafloor
+     there, or that of the other side if it is smaller. Do so also next to flagged soundings: the
+     mean spacing over the gap says little about the samples at its edge, above all if nadir lies in it */
+  double spacing_use[2] = {MAX(spacing[0], 0.0), MAX(spacing[1], 0.0)};
+  for (int iside = 0; iside < 2; iside++) {
+    if ((spacing[iside] < 0.0 || gap[iside]) && nsamples[iside] > 0 && mrz->rxInfo.seabedImageSampleRate > 0.0) {
+      const double acrosstrack = fabs(sounding->y_reRefPoint_m);
+      const double depth = sounding->z_reRefPoint_m;
+      const bool outward = (sounding->y_reRefPoint_m < 0.0) == (iside == 0);
+      const double range = sqrt(acrosstrack * acrosstrack + depth * depth)
+          + (outward ? nsamples[iside] : -nsamples[iside]) * 0.5 * mrz->pingInfo.soundSpeedAtTxDepth_mPerSec / mrz->rxInfo.seabedImageSampleRate;
+      const double acrosstrack_end = range > fabs(depth) ? sqrt(range * range - depth * depth) : 0.0;
+      spacing_use[iside] = fabs(acrosstrack_end - acrosstrack) / nsamples[iside];
+      const double spacing_other = spacing[gap[iside] ? iside : 1 - iside];
+      if (spacing_other >= 0.0)
+        spacing_use[iside] = MIN(spacing_use[iside], spacing_other);
+    }
+  }
+  *spacing_port = spacing_use[0];
+  *spacing_starboard = spacing_use[1];
+}
+/*--------------------------------------------------------------------*/
+/* Gets the position of a sounding for the sidescan. The distances of a sounding are relative to the
+   position and heading of its own swath, but the sidescan of all swaths is returned with those of
+   the first one: convert them, as mbsys_kmbes_extract() does for the soundings. */
+static void mbsys_kmbes_ss_position(const struct mbsys_kmbes_struct *store, int imrz, int isounding, double *acrosstrack, double *alongtrack) {
+  const struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
+  *acrosstrack = mrz->sounding[isounding].y_reRefPoint_m;
+  *alongtrack = mrz->sounding[isounding].x_reRefPoint_m;
+  if (imrz > 0) {
+    const struct mbsys_kmbes_xmt *xmt0 = &store->xmt[0];
+    const struct mbsys_kmbes_xmt *xmt = &store->xmt[imrz];
+    mbsys_kmbes_reproject_beam_to_reference(
+        xmt->xmtPingInfo.longitude, xmt->xmtPingInfo.latitude, mrz->pingInfo.headingVessel_deg,
+        xmt0->xmtPingInfo.longitude, xmt0->xmtPingInfo.latitude, xmt0->xmtPingInfo.heading,
+        *acrosstrack - xmt->xmtPingInfo.lever_acrosstrack,
+        *alongtrack - xmt->xmtPingInfo.lever_alongtrack, acrosstrack, alongtrack);
+    *acrosstrack += xmt->xmtPingInfo.lever_acrosstrack;
+    *alongtrack += xmt->xmtPingInfo.lever_alongtrack;
+  }
+}
+/*--------------------------------------------------------------------*/
 int mbsys_kmbes_makess(
     int verbose, void *mbio_ptr, void *store_ptr,
     int pixel_size_set,  // TODO(schwehr): bool
@@ -5429,8 +5511,6 @@ int mbsys_kmbes_makess(
 		/* loop over all sub-ping MRZ datagrams, binning into per-swath pixel strips */
 		for (int imrz = 0; imrz < store->n_mrz_read; imrz++) {
 				struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
-				const struct mbsys_kmbes_xmt *xmt0 = &store->xmt[0];
-				const struct mbsys_kmbes_xmt *xmt = &store->xmt[imrz];
 		
 				/* determine which strip this swath maps to:
 				 * swathAlongPosition 0 = aft = first strip (pixel offset 0)
@@ -5447,66 +5527,21 @@ int mbsys_kmbes_makess(
 								int kc = k1 + mrz->sounding[i].SIcentreSample - 1;
 								int k2 = k1 + mrz->sounding[i].SInumSamples - 1;
 		
-								/* The distances of a sounding are relative to the position and heading of its
-								   own swath, but the sidescan of all swaths is returned with those of the first
-								   one: convert them, as mbsys_kmbes_extract() does for the soundings */
-								double acrosstrack = mrz->sounding[i].y_reRefPoint_m;
-								double alongtrack = mrz->sounding[i].x_reRefPoint_m;
-								if (imrz > 0) {
-										mbsys_kmbes_reproject_beam_to_reference(
-												xmt->xmtPingInfo.longitude, xmt->xmtPingInfo.latitude, mrz->pingInfo.headingVessel_deg,
-												xmt0->xmtPingInfo.longitude, xmt0->xmtPingInfo.latitude, xmt0->xmtPingInfo.heading,
-												acrosstrack - xmt->xmtPingInfo.lever_acrosstrack,
-												alongtrack - xmt->xmtPingInfo.lever_alongtrack, &acrosstrack, &alongtrack);
-										acrosstrack += xmt->xmtPingInfo.lever_acrosstrack;
-										alongtrack += xmt->xmtPingInfo.lever_alongtrack;
-								}
+								double acrosstrack, alongtrack, spacing_port, spacing_starboard;
+								mbsys_kmbes_ss_position(store, imrz, i, &acrosstrack, &alongtrack);
+								mbsys_kmbes_ss_spacing(mrz, i, &spacing_port, &spacing_starboard);
 		
-								/* dx1, dx2 geometry - same logic as original, unchanged */
-								double dx1, dx2;
-								if (mrz->sounding[i].y_reRefPoint_m < 0.0) {
-										/* port side */
-										dx1 = (i > 0)
-													? (mrz->sounding[i].y_reRefPoint_m - mrz->sounding[i-1].y_reRefPoint_m)
-														/ (mrz->sounding[i].SInumSamples - mrz->sounding[i].SIcentreSample)
-													: 0.0;
-										dx2 = (i < nsoundings - 1)
-													? (mrz->sounding[i+1].y_reRefPoint_m - mrz->sounding[i].y_reRefPoint_m)
-														/ mrz->sounding[i].SIcentreSample
-													: dx1;
-										if (i == 0) dx1 = dx2;
-		
-										for (int k = k1; k <= k2; k++) {
-												double xx = acrosstrack - (k < kc ? dx2 : dx1) * (k - kc);
-												const int kk = center_pixel + (int)(xx / (*pixel_size));
-												if (kk >= pixel_offset && kk < pixel_offset + pixels_per_swath
-																&& mrz->SIsample_desidB[k] > -32767) {
-														ss[kk] += 0.1 * (float)(mrz->SIsample_desidB[k]);
-														ssalongtrack[kk] += alongtrack;
-														ss_cnt[kk]++;
-												}
-										}
-								} else {
-										/* starboard side */
-										dx1 = (i > 0)
-													? (mrz->sounding[i].y_reRefPoint_m - mrz->sounding[i-1].y_reRefPoint_m)
-														/ mrz->sounding[i].SIcentreSample
-													: 0.0;
-										dx2 = (i < nsoundings - 1)
-													? (mrz->sounding[i+1].y_reRefPoint_m - mrz->sounding[i].y_reRefPoint_m)
-														/ (mrz->sounding[i].SInumSamples - mrz->sounding[i].SIcentreSample)
-													: dx1;
-										if (i == 0) dx1 = dx2;
-		
-										for (int k = k1; k <= k2; k++) {
-												double xx = acrosstrack + (k < kc ? dx1 : dx2) * (k - kc);
-												const int kk = center_pixel + (int)(xx / (*pixel_size));
-												if (kk >= pixel_offset && kk < pixel_offset + pixels_per_swath
-																&& mrz->SIsample_desidB[k] > -32767) {
-														ss[kk] += 0.1 * (float)(mrz->SIsample_desidB[k]);
-														ssalongtrack[kk] += alongtrack;
-														ss_cnt[kk]++;
-												}
+								/* the samples are stored from the inside to the outside of the swath */
+								const int outward = mrz->sounding[i].y_reRefPoint_m < 0.0 ? -1 : 1;
+								for (int k = k1; k <= k2; k++) {
+										const int n = outward * (k - kc);
+										const double xx = acrosstrack + n * (n < 0 ? spacing_port : spacing_starboard);
+										const int kk = center_pixel + (int)floor(xx / (*pixel_size) + 0.5);
+										if (kk >= pixel_offset && kk < pixel_offset + pixels_per_swath
+														&& mrz->SIsample_desidB[k] > -32767) {
+												ss[kk] += 0.1 * (float)(mrz->SIsample_desidB[k]);
+												ssalongtrack[kk] += alongtrack;
+												ss_cnt[kk]++;
 										}
 								}
 						}

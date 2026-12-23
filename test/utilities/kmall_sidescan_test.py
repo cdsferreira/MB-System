@@ -16,6 +16,9 @@ import subprocess
 import tempfile
 import unittest
 
+BEAMS = 800
+PIXELS = 1024
+
 
 def run(*args, cwd):
   """Runs a program of the build and returns what it prints. The programs that it starts are also those of the build."""
@@ -36,6 +39,24 @@ def datagrams(data, kind):
     if name == kind:
       yield start, size
     start += size
+
+
+class Swath:
+  """The soundings and seabed image samples in a #MRZ datagram."""
+
+  def __init__(self, data, start):
+    info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+    info_size, = struct.unpack_from('<H', data, info)
+    sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
+    receiver = info + info_size + sectors * sector_size
+    receiver_size, self.main, _, self.size = struct.unpack_from('<4H', data, receiver)
+    extra, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
+    self.first = receiver + receiver_size + classes * class_size
+    self.number = self.main + extra
+    self.samples = self.first + self.number * self.size
+    self.good = [data[self.first + i * self.size + 3] == 0 for i in range(self.number)]
+    self.centers, self.counts = zip(*[struct.unpack_from('<2H', data, self.first + i * self.size + 116)
+                                      for i in range(self.number)])
 
 
 class KmallSidescanTest(unittest.TestCase):
@@ -90,6 +111,19 @@ class KmallSidescanTest(unittest.TestCase):
       self.assertGreater(len(soundings), 3000)
     # the added swaths are copies of the others, so the averages in the pixels are the same
     self.assertEqual(self.pings('many.mb261', '-NA', '-OM#bD'), self.pings('raw.mb261', '-NA', '-OM#bD'))
+
+  def testGapAroundNadir(self):
+    """Without the soundings around nadir there is no sidescan: the samples of the soundings beside the gap are not
+    spread over it."""
+    for distance in 100, 400:
+      with self.subTest(distance=distance):
+        run('mbset', '-F261', '-Iraw.mb261', '-PSSRECALCMODE:1', '-PBATHCUTDISTANCE:-%d:%d' % (distance, distance),
+            '-POUTFILE:gap%d.mb261' % distance, cwd=self.dir)
+        run('mbprocess', '-F261', '-Iraw.mb261', '-P', cwd=self.dir)
+        os.remove(os.path.join(self.dir, 'raw.mb261.par'))
+        places = [place for ping in self.pings('gap%d.mb261' % distance, '-NA', '-OM#bd') for _, _, place in ping]
+        self.assertGreater(len(places), 2000)
+        self.assertEqual([place for place in places if abs(place) < 0.9 * distance], [])
 
 
 if __name__ == '__main__':
