@@ -288,6 +288,14 @@ class KmallTwoSwathsTest(unittest.TestCase):
     """mbmosaic takes the width of the sidescan pixels from the pixels of a swath, not from those of two."""
     self.compare_mosaics('--data-type=4', '--grid-spacing=3/3/meters!')
 
+  def testMbmosaicAngles(self):
+    """mbmosaic uses the right angles of the pixels of a second swath for the priorities."""
+    self.compare_mosaics('--data-type=4', '--grid-spacing=20/20/meters!', '--priority-source=5', '--priority-range=1')
+
+  def testMbmosaicSlopes(self):
+    """mbmosaic takes the slope of the seafloor from the soundings of one swath."""
+    self.compare_mosaics('--data-type=7', '--grid-spacing=5/5/meters!')
+
 
 if __name__ == '__main__':
   unittest.main()

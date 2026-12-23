@@ -679,15 +679,23 @@ int mbmosaic_get_beamslopes(int verbose, int beams_bath, char *beamflag, double 
 			fprintf(stderr, "dbg2         beam:%d  flag:%d  bath:%f %f\n", i, beamflag[i], bath[i], bathacrosstrack[i]);
 	}
 
-	/* get grazing angle priorities */
-	/* loop over data getting angle based priorities */
+	/* a ping can hold the beams of several swaths one after the other */
+	int nswath;
+	int ifirst[MB_SWATHPARTS_MAX + 1];
+	int imiddle[MB_SWATHPARTS_MAX];
+	const int status = mb_swathparts(verbose, beams_bath, bathacrosstrack, MB_SWATHPARTS_MAX, &nswath, ifirst, imiddle, error);
+
+	/* loop over data getting the slope between the neighboring good beams of the same swath */
+	int iswath = 0;
 	for (int i = 0; i < beams_bath; i++) {
+		while (iswath < nswath - 1 && i >= ifirst[iswath + 1])
+			iswath++;
 		if (mb_beam_ok(beamflag[i])) {
 			/* find previous good beam */
 			bool found_pre = false;
 			int i0;
-			if (i > 0) {
-				for (int j = i - 1; j >= 0 && !found_pre; j--) {
+			if (i > ifirst[iswath]) {
+				for (int j = i - 1; j >= ifirst[iswath] && !found_pre; j--) {
 					if (mb_beam_ok(beamflag[j])) {
 						found_pre = true;
 						i0 = j;
@@ -698,8 +706,8 @@ int mbmosaic_get_beamslopes(int verbose, int beams_bath, char *beamflag, double 
 			/* find post good beam */
 			bool found_post = false;
 			int i1;
-			if (i < beams_bath - 1) {
-				for (int j = i + 1; j < beams_bath && !found_post; j++) {
+			if (i < ifirst[iswath + 1] - 1) {
+				for (int j = i + 1; j < ifirst[iswath + 1] && !found_post; j++) {
 					if (mb_beam_ok(beamflag[j])) {
 						found_post = true;
 						i1 = j;
@@ -731,8 +739,6 @@ int mbmosaic_get_beamslopes(int verbose, int beams_bath, char *beamflag, double 
 			}
 		}
 	}
-
-	const int status = MB_SUCCESS;
 
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBmosaic function <%s> completed\n", __func__);
@@ -1009,6 +1015,9 @@ int mbmosaic_get_ssangles(int verbose, int nangle, double *table_angle, double *
 	for (int i = 0; i < pixels_ss; i++) {
 		/* get angles only for valid sidescan */
 		if (ss[i] > MB_SIDESCAN_NULL) {
+			/* the pixels of a second swath begin again on the port side */
+			if (ssacrosstrack[i] < table_xtrack[jstart])
+				jstart = 0;
 			bool found = false;
 			for (int j = jstart; j < nangle - 1 && !found; j++) {
 				if (ssacrosstrack[i] < table_xtrack[j]) {
