@@ -5181,17 +5181,14 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       else
         ssv_start = ssv;
 
-      /* if heave adjustment specified do it */
-      if (process->mbp_heave_mode != MBP_HEAVE_OFF) {
-        if (process->mbp_heave_mode == MBP_HEAVE_MULTIPLY || process->mbp_heave_mode == MBP_HEAVE_MULTIPLYOFFSET) {
-          for (int i = 0; i < nbath; i++)
-            bheave[i] *= process->mbp_heave_mult;
-        }
-        if (process->mbp_heave_mode == MBP_HEAVE_OFFSET || process->mbp_heave_mode == MBP_HEAVE_MULTIPLYOFFSET) {
-          for (int i = 0; i < nbath; i++)
-            bheave[i] += process->mbp_heave;
-        }
-      }
+      /* if heave adjustment specified do it - keep the original heave, which the existing
+          bathymetry contains */
+      const double heave_mult =
+          process->mbp_heave_mode == MBP_HEAVE_MULTIPLY || process->mbp_heave_mode == MBP_HEAVE_MULTIPLYOFFSET
+          ? process->mbp_heave_mult : 1.0;
+      const double heave_offset =
+          process->mbp_heave_mode == MBP_HEAVE_OFFSET || process->mbp_heave_mode == MBP_HEAVE_MULTIPLYOFFSET
+          ? process->mbp_heave : 0.0;
 
       /* if tt adjustment specified do it */
       if (process->mbp_tt_mode == MBP_TT_MULTIPLY) {
@@ -5263,7 +5260,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             }
 
             /* add heave and draft */
-            depth_offset_use = bheave[i] + draft + lever_heave;
+            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
 
             /* check depth_offset - use static shift if depth_offset negative */
             if (depth_offset_use >= depth[0]) {
@@ -5341,7 +5338,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             }
 
             /* add heave and draft */
-            depth_offset_use = bheave[i] + draft + lever_heave;
+            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
             depth_offset_org = bheave[i] + draft_org;
 
             /* strip off heave + draft */
@@ -5394,15 +5391,16 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
 
       /* recalculate bathymetry by changes to transducer depth  */
       else if (process->mbp_bathrecalc_mode == MBP_BATHRECALC_OFFSET || process->mbp_tide_mode == MBP_TIDE_ON ||
-               process->mbp_lever_mode == MBP_LEVER_ON || process->mbp_navadj_mode == MBP_NAVADJ_LLZ) {
+               process->mbp_lever_mode == MBP_LEVER_ON || process->mbp_navadj_mode == MBP_NAVADJ_LLZ ||
+               process->mbp_heave_mode != MBP_HEAVE_OFF) {
         /* get draft change */
         depth_offset_change = draft - draft_org + lever_heave;
 
         /* loop over the beams */
         for (int i = 0; i < nbath; i++) {
           if (beamflag[i] != MB_FLAG_NULL) {
-            /* apply transducer depth change to depths */
-            bath[i] += depth_offset_change;
+            /* apply transducer depth and heave change to depths */
+            bath[i] += depth_offset_change + bheave[i] * heave_mult + heave_offset - bheave[i];
 
             if (verbose >= 5) {
               fprintf(stderr, "dbg5       %3d %3d %8.2f %8.2f %8.2f\n", idata, i, bathacrosstrack[i],
@@ -5429,7 +5427,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           if (beamflag[i] != MB_FLAG_NULL) {
             /* calculate average water sound speed
             for current depth value */
-            depth_offset_use = bheave[i] + draft + lever_heave;
+            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
             zz = bath[i] - depth_offset_use;
             int k = -1;
             for (int j = 0; j < nsvp - 1; j++) {

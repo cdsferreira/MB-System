@@ -236,6 +236,29 @@ class KmallProgramsTest(unittest.TestCase):
       self.assertRegex(text, r'distance +3000\.0+ 4000\.0')
       self.assertRegex(text, r'speed +0\.0+ 1\.0')
 
+  def testHeaveOffset(self):
+    """HEAVEOFFSET changes the depths as DRAFTOFFSET does, with and without a new calculation of the bathymetry."""
+    run('mbsvplist', '-F261', '-Iraw.mb261', '-O', cwd=self.dir)
+    profiles = [name for name in os.listdir(self.dir) if name.endswith('.svp')]
+    self.assertGreater(len(profiles), 0)
+
+    def depths(*parameters):
+      shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'heave.mb261'))
+      if os.path.exists(os.path.join(self.dir, 'heave.mb261.par')):
+        os.remove(os.path.join(self.dir, 'heave.mb261.par'))
+      run('mbset', '-F261', '-Iheave.mb261', *['-P' + parameter for parameter in parameters], cwd=self.dir)
+      run('mbprocess', '-F261', '-Iheave.mb261', '-P', cwd=self.dir)
+      return {(time, beam): depth for time, beam, depth in self.rows('mblist', '-F261', '-Iheavep.mb261', '-MA', '-OM#z')}
+    for recalculation in ((), ('SVPFILE:' + profiles[0], 'SVPMODE:1')):
+      with self.subTest(recalculation=recalculation):
+        before, heave, draft = [depths(*recalculation, *change) for change in
+                                (('DRAFTOFFSET:0.0',), ('HEAVEOFFSET:1.0',), ('DRAFTOFFSET:1.0',))]
+        self.assertGreater(len(before), 3000)
+        for beam in before:
+          self.assertAlmostEqual(heave[beam], draft[beam], delta=0.002)
+        nearest = sorted(depth - before[beam] for beam, depth in heave.items())[len(before) // 2]
+        self.assertAlmostEqual(nearest, 1.0, delta=0.1)
+
   def testLeverArm(self):
     """LEVERMODE changes the depths by the vertical part of the lever arm turned with roll and pitch."""
     before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#zRP')

@@ -421,6 +421,11 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
           4: draft set to constant
    DRAFT constant
         sets draft value (m) [0.0]
+        \- note: replaces the sonar depth of every ping.
+          If the sonar depth contains the heave (e.g.
+          Kongsberg data) or the changing depth of a
+          submerged vehicle, use DRAFTOFFSET instead:
+          with DRAFT these changes go into the depths.
    DRAFTOFFSET offset
         sets value added to draft (m) [0.0]
    DRAFTMULTIPLY multiplier
@@ -440,8 +445,14 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
           3: heave correction by offset and multiply
    HEAVEOFFSET offset
         sets value added to heave (m)
+        \- note: a positive value makes the depths larger
    HEAVEMULTIPLY multiplier
         sets value multiplied by heave
+        \- note: this is the heave given for each beam. If
+          the sonar depth contains the heave of the ping
+          (e.g. KMALL data), it is only the small
+          difference between the heave of the ping and
+          that at the time of the beam.
 
  LEVER CORRECTION:
    LEVERMODE mode
