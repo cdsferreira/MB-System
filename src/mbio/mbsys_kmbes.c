@@ -5430,7 +5430,7 @@ int mbsys_kmbes_makess(
   int nsoundings, nsamples;
   double median_altitude;
   double pixel_size_calc;
-  const int pixel_int_use = 0;  // TODO(schwehr): Likely a bug
+  const int pixel_int_use = pixel_int + 1;
   int first, last, k1, kc, k2;
   double dx1, dx2, xx;
 

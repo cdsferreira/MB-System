@@ -175,6 +175,24 @@ class KmallSidescanTest(unittest.TestCase):
         self.assertGreater(len(places), 2000)
         self.assertEqual([place for place in places if abs(place) < 0.9 * distance], [])
 
+  def testInterpolation(self):
+    """SSINTERPOLATE:5 fills the gaps of up to 5 pixels in the sidescan of each swath, and changes no other pixel."""
+    values = {}
+    for pixels in 0, 5:
+      run('mbset', '-F261', '-Iraw.mb261', '-PSSRECALCMODE:1', '-PSSINTERPOLATE:%d' % pixels, '-POUTFILE:raw%dp.mb261' % pixels,
+          cwd=self.dir)
+      run('mbprocess', '-F261', '-Iraw.mb261', '-N', cwd=self.dir)
+      values[pixels] = [{int(pixel): level for pixel, level in ping}
+                        for ping in self.pings('raw%dp.mb261' % pixels, '-NA', '-OM#b')]
+    for before, after in zip(values[0], values[5]):
+      gaps = []
+      for first, last in zip(sorted(before), sorted(before)[1:]):
+        if first // PIXELS == last // PIXELS and 1 < last - first <= 6:
+          gaps += range(first + 1, last)
+      self.assertGreater(len(gaps), 0)
+      self.assertEqual(sorted(set(after) - set(before)), gaps)
+      self.assertEqual({pixel: after[pixel] for pixel in before}, before)
+
 
 if __name__ == '__main__':
   unittest.main()
