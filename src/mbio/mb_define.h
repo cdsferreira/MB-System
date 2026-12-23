@@ -188,6 +188,9 @@ typedef char mb_command[MB_COMMAND_LENGTH];
 /* maximum number of asynchronous nav samples per record */
 #define MB_NAV_MAX 256
 
+/* maximum number of swaths that mb_swathparts() looks for in one ping */
+#define MB_SWATHPARTS_MAX 8
+
 /* maximum number of record types that can specified to have contents dumped during
    reading for debugging */
 #define MB_NUM_DEBUG_RECORD_MAX 10
@@ -493,6 +496,10 @@ int mb_swathbounds(int verbose, int checkgood, int nbath, int nss,
                   double *ss, double *ssacrosstrack,
                   int *ibeamport, int *ibeamcntr, int *ibeamstbd,
                   int *ipixelport, int *ipixelcntr, int *ipixelstbd, int *error);
+int mb_swathparts_direction(int verbose, int n, const double *acrosstrack, int *direction, int *error);
+int mb_swathparts(int verbose, int n, const double *acrosstrack, int nswathmax, int *nswath, int *ifirst, int *imiddle, int *error);
+int mb_swathparts_lonlat(int verbose, int n, double navlon, double navlat, double heading, const double *lon, const double *lat, int nswathmax, int *nswath, int *ifirst, int *imiddle, int *error);
+int mb_swathparts_pixels(int verbose, int npixels, const double *ssacrosstrack, int *nswath, int *ifirst, int *ipixel, int *error);
 int mb_info_init(int verbose, struct mb_info_struct *mb_info, int *error);
 int mb_get_info(int verbose, char *file, struct mb_info_struct *mb_info, int lonflip, int *error);
 int mb_get_info_datalist(int verbose, char *read_file, int *format, struct mb_info_struct *mb_info, int lonflip, int *error);

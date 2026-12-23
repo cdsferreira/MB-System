@@ -50,6 +50,11 @@
 /* room for a shell command with two quoted file paths */
 #define MB_SHELL_COMMAND_MAXLINE (5 * MB_PATH_MAXLINE)
 
+/* mb_swathparts(): two swaths are told apart if the top between them stands
+ * at least five beams and a tenth of all beams above the valleys */
+#define MB_SWATHPARTS_TOP_MIN 5
+#define MB_SWATHPARTS_TOP_FRACTION 0.1
+
 /*--------------------------------------------------------------------*/
 int mb_check_info(int verbose, char *file, int lonflip, double bounds[4], bool *file_in_bounds, int *error) {
 	if (verbose >= 2) {
@@ -1078,6 +1083,321 @@ int mb_swathbounds(int verbose, int checkgood, int nbath, int nss,
 	return (status);
 }
 
+/*--------------------------------------------------------------------*/
+/* The beams (or pixels) of a swath mostly run from port to starboard, but from
+ * starboard to port if the sonar is mounted the other way round. *direction is
+ * 1 or -1. Beams that lie some way apart are compared, so that noise and the
+ * border between two swaths do no harm. Beams without a distance (0.0) are not
+ * used. */
+int mb_swathparts_direction(int verbose, int n, const double *acrosstrack, int *direction, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:       %d\n", verbose);
+		fprintf(stderr, "dbg2       n:             %d\n", n);
+		fprintf(stderr, "dbg2       acrosstrack:   %p\n", (const void *)acrosstrack);
+	}
+
+	int nuse = 0;
+	for (int i = 0; i < n; i++) {
+		if (acrosstrack[i] != 0.0)
+			nuse++;
+	}
+
+	/* compare each beam i with the beam j that lies nlag beams before it */
+	const int nlag = MAX(nuse / 16, 1);
+	int nahead = 0;
+	int nsteps = 0;
+	int j = 0;
+	for (int i = 0; i < n; i++) {
+		if (acrosstrack[i] == 0.0)
+			continue;
+		if (nahead < nlag) {
+			nahead++;
+			continue;
+		}
+		while (acrosstrack[j] == 0.0)
+			j++;
+		if (acrosstrack[i] > acrosstrack[j])
+			nsteps++;
+		else if (acrosstrack[i] < acrosstrack[j])
+			nsteps--;
+		j++;
+	}
+	*direction = nsteps < 0 ? -1 : 1;
+
+	const int status = MB_SUCCESS;
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       direction:     %d\n", *direction);
+		fprintf(stderr, "dbg2       error:         %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:        %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* Used by mb_swathparts(): sums up the beams ibeg to iend - 1, -1 for each beam on the side of the distance center
+ * where the swath begins and +1 for each beam on the other side, and finds the top *itop that is highest above the
+ * valleys on both sides. Returns its height, and the depth of the two valleys in *low1 and *low2. */
+static int mb_swathparts_top(int ibeg, int iend, const double *acrosstrack, double center, int direction, double *work,
+                             int *itop, int *low1, int *low2) {
+	/* get the lowest sum from each beam on */
+	int sum = 0;
+	for (int i = ibeg; i < iend; i++) {
+		if (acrosstrack[i] != 0.0)
+			sum += direction * acrosstrack[i] < direction * center ? -1 : 1;
+		work[i] = sum;
+	}
+	for (int i = iend - 2; i >= ibeg; i--)
+		work[i] = MIN(work[i], work[i + 1]);
+
+	/* find the top that is highest above the valleys on both sides */
+	*itop = ibeg;
+	*low1 = 0;
+	*low2 = 0;
+	int top = 0;
+	int sumlow = 0;
+	sum = 0;
+	for (int i = ibeg; i < iend; i++) {
+		if (acrosstrack[i] != 0.0) {
+			sum += direction * acrosstrack[i] < direction * center ? -1 : 1;
+			sumlow = MIN(sumlow, sum);
+			const int height = MIN(sum - sumlow, sum - (int)work[i]);
+			if (height > top) {
+				top = height;
+				*itop = i;
+				*low1 = sumlow;
+				*low2 = (int)work[i];
+			}
+		}
+	}
+
+	return (top);
+}
+/*--------------------------------------------------------------------*/
+/* The beams (or pixels) of a swath run from port to starboard, or from
+ * starboard to port. Some formats, e.g. KMALL, hold the two swaths that a
+ * sonar records with one ping in a single MBIO ping, so that the beam numbers
+ * run through both. This function finds the first beam ifirst[] and the first
+ * beam of the second side imiddle[] (starboard, if the beams run from port to
+ * starboard) of each swath from the acrosstrack distances. The array ifirst[]
+ * has room for nswathmax + 1 values: the last beam of swath i is
+ * ifirst[i+1] - 1.
+ *
+ * Each beam counts -1 if it lies on the first side of the median distance and
+ * +1 if it lies on the second side. The sum over the beams falls and rises
+ * once for each swath, and the next swath begins at the top between two
+ * valleys. Only the side of a beam matters, so that soundings with a false
+ * distance do no harm. Beams without a distance (0.0) are not used. */
+int mb_swathparts(int verbose, int n, const double *acrosstrack, int nswathmax,
+                    int *nswath, int *ifirst, int *imiddle, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:       %d\n", verbose);
+		fprintf(stderr, "dbg2       n:             %d\n", n);
+		fprintf(stderr, "dbg2       acrosstrack:   %p\n", (const void *)acrosstrack);
+		fprintf(stderr, "dbg2       nswathmax:     %d\n", nswathmax);
+	}
+
+	*nswath = 1;
+	ifirst[0] = 0;
+	ifirst[1] = MAX(n, 0);
+	imiddle[0] = 0;
+
+	int direction = 1;
+	mb_swathparts_direction(verbose, n, acrosstrack, &direction, error);
+
+	/* get array for the sorted distances, and then for the sums */
+	double *work = NULL;
+	int status = MB_SUCCESS;
+	if (n > 0)
+		status = mb_mallocd(verbose, __FILE__, __LINE__, n * sizeof(double), (void **)&work, error);
+
+	/* split at the highest top until none is left */
+	int iswath = 0;
+	while (status == MB_SUCCESS && n > 0 && iswath < *nswath && *nswath < nswathmax) {
+		const int ibeg = ifirst[iswath];
+		const int iend = ifirst[iswath + 1];
+
+		/* get the median distance */
+		int nuse = 0;
+		for (int i = ibeg; i < iend; i++) {
+			if (acrosstrack[i] != 0.0)
+				work[nuse++] = acrosstrack[i];
+		}
+		qsort((void *)work, nuse, sizeof(double), mb_double_compare);
+		const double median = nuse > 0 ? work[nuse / 2] : 0.0;
+
+		int itop;
+		int low1;
+		int low2;
+		const int top = mb_swathparts_top(ibeg, iend, acrosstrack, median, direction, work, &itop, &low1, &low2);
+
+		/* the next swath begins at the next beam with a distance, or halfway
+		    if the beams around the middle have none */
+		if (top >= MB_SWATHPARTS_TOP_MIN && top > MB_SWATHPARTS_TOP_FRACTION * nuse) {
+			int inext = itop + 1;
+			while (inext < iend && acrosstrack[inext] == 0.0)
+				inext++;
+			const int ihalf = (ibeg + iend) / 2;
+			if (itop < ihalf && ihalf < inext)
+				inext = ihalf;
+			for (int i = *nswath; i > iswath; i--)
+				ifirst[i + 1] = ifirst[i];
+			ifirst[iswath + 1] = inext;
+			(*nswath)++;
+		}
+		else {
+			iswath++;
+		}
+	}
+
+	/* the second side begins where the sum relative to the sonar is lowest */
+	for (int i = 0; i < *nswath; i++) {
+		int nuse = 0;
+		int sum = 0;
+		int sumlow = 0;
+		imiddle[i] = ifirst[i];
+		for (int j = ifirst[i]; j < ifirst[i + 1]; j++) {
+			if (acrosstrack[j] != 0.0) {
+				nuse++;
+				sum += direction * acrosstrack[j] < 0.0 ? -1 : 1;
+				if (sum < sumlow) {
+					sumlow = sum;
+					imiddle[i] = j + 1;
+				}
+			}
+		}
+		if (nuse == 0)
+			imiddle[i] = (ifirst[i] + ifirst[i + 1]) / 2;
+
+		/* a sonar with two heads, e.g. the EM 3002, has beams of both heads on both sides of the middle: the sum
+		    has two valleys of about the same depth, and the second head begins at the top between them */
+		if (status == MB_SUCCESS && nuse > 0) {
+			int itop;
+			int low1;
+			int low2;
+			const int top = mb_swathparts_top(ifirst[i], ifirst[i + 1], acrosstrack, 0.0, direction, work, &itop, &low1, &low2);
+			if (top >= MB_SWATHPARTS_TOP_MIN && abs(low1 - low2) <= top)
+				imiddle[i] = itop + 1;
+		}
+	}
+
+	if (work != NULL)
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&work, error);
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       nswath:        %d\n", *nswath);
+		for (int i = 0; i < *nswath; i++)
+			fprintf(stderr, "dbg2       swath %d:       first beam %d  second side from beam %d\n", i, ifirst[i], imiddle[i]);
+		fprintf(stderr, "dbg2       error:         %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:        %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* Finds the pixels of each swath that mb_swathparts() found in the beams of a ping: swath i has the pixels
+	ipixel[i] to ipixel[i + 1] - 1, ipixel[] has *nswath + 1 values. If the pixels are not arranged in the same
+	swaths, the ping is taken as one swath: *nswath is set to 1, with all beams and all pixels. */
+int mb_swathparts_pixels(int verbose, int npixels, const double *ssacrosstrack, int *nswath, int *ifirst, int *ipixel, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:       %d\n", verbose);
+		fprintf(stderr, "dbg2       npixels:       %d\n", npixels);
+		fprintf(stderr, "dbg2       ssacrosstrack: %p\n", (const void *)ssacrosstrack);
+		fprintf(stderr, "dbg2       nswath:        %d\n", *nswath);
+	}
+
+	int status = MB_SUCCESS;
+	if (npixels > 0) {
+		int nswathpixels;
+		int imiddle[MB_SWATHPARTS_MAX];
+		status = mb_swathparts(verbose, npixels, ssacrosstrack, MB_SWATHPARTS_MAX, &nswathpixels, ipixel, imiddle, error);
+		if (nswathpixels != *nswath) {
+			ifirst[1] = ifirst[*nswath];
+			ipixel[1] = npixels;
+			*nswath = 1;
+		}
+	}
+	else {
+		for (int i = 0; i <= *nswath; i++)
+			ipixel[i] = 0;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       nswath:        %d\n", *nswath);
+		for (int i = 0; i < *nswath; i++)
+			fprintf(stderr, "dbg2       swath %d:       first beam %d  first pixel %d\n", i, ifirst[i], ipixel[i]);
+		fprintf(stderr, "dbg2       error:         %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:        %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
+/* Finds the swaths of a ping like mb_swathparts(), from the positions of the beams or pixels.
+ * These are longitudes and latitudes as returned by mb_read(), in which empty beams have the
+ * position of the sonar.
+ */
+int mb_swathparts_lonlat(int verbose, int n, double navlon, double navlat, double heading, const double *lon, const double *lat,
+                           int nswathmax, int *nswath, int *ifirst, int *imiddle, int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:       %d\n", verbose);
+		fprintf(stderr, "dbg2       n:             %d\n", n);
+		fprintf(stderr, "dbg2       navlon:        %f\n", navlon);
+		fprintf(stderr, "dbg2       navlat:        %f\n", navlat);
+		fprintf(stderr, "dbg2       heading:       %f\n", heading);
+		fprintf(stderr, "dbg2       lon:           %p\n", (const void *)lon);
+		fprintf(stderr, "dbg2       lat:           %p\n", (const void *)lat);
+		fprintf(stderr, "dbg2       nswathmax:     %d\n", nswathmax);
+	}
+
+	/* get the acrosstrack distances */
+	double *acrosstrack = NULL;
+	int status = mb_mallocd(verbose, __FILE__, __LINE__, MAX(n, 1) * sizeof(double), (void **)&acrosstrack, error);
+	if (status == MB_SUCCESS) {
+		double mtodeglon, mtodeglat;
+		mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
+		const double headingx = sin(DTR * heading);
+		const double headingy = cos(DTR * heading);
+		for (int i = 0; i < n; i++)
+			acrosstrack[i] = headingy * remainder(lon[i] - navlon, 360.0) / mtodeglon - headingx * (lat[i] - navlat) / mtodeglat;
+		status = mb_swathparts(verbose, n, acrosstrack, nswathmax, nswath, ifirst, imiddle, error);
+		mb_freed(verbose, __FILE__, __LINE__, (void **)&acrosstrack, error);
+	}
+	else {
+		*nswath = 1;
+		ifirst[0] = 0;
+		ifirst[1] = MAX(n, 0);
+		imiddle[0] = 0;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       nswath:        %d\n", *nswath);
+		fprintf(stderr, "dbg2       error:         %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:        %d\n", status);
+	}
+
+	return (status);
+}
 /*--------------------------------------------------------------------*/
 int mb_info_init(int verbose, struct mb_info_struct *mb_info, int *error) {
 	if (verbose >= 2) {

@@ -5056,6 +5056,96 @@ ping's good data.
 
 \---------------------------------------------------------
 .br
+int \fBmb_swathparts\fP(
+ 		int \fIverbose\fP,
+ 		int \fIn\fP,
+ 		const double \fI*acrosstrack\fP,
+ 		int \fInswathmax\fP,
+ 		int \fI*nswath\fP,
+ 		int \fI*ifirst\fP,
+ 		int \fI*imiddle\fP,
+ 		int \fI*error\fP);
+
+The beams and the sidescan pixels of a swath are numbered from port to
+starboard, or from starboard to port if the sonar is mounted the other
+way round. Some sonars record two swaths with each ping, and in a few
+formats (e.g. format 261, Kongsberg KMALL) both are part of the same
+\fBMBIO\fP ping, so that the numbers run through the first swath and
+then through the second one. Neighboring numbers then lie on opposite
+sides of the seafloor where the second swath begins.
+
+The function \fBmb_swathparts\fP finds the swaths of a ping from the
+acrosstrack distances of its \fIn\fP beams (or pixels). It returns
+the number of swaths in \fI*nswath\fP. The swath \fIi\fP (counted from
+0) has the beams \fIifirst[i]\fP to \fIifirst[i+1]-1\fP, and its
+second side (starboard, if the beams run from port to starboard)
+begins with beam \fIimiddle[i]\fP. Two heads of a sonar that overlap in
+the middle, as with the EM 3002, are one swath, and the second side
+begins with the second head. No more than
+\fInswathmax\fP swaths are looked for (\fIMB_SWATHPARTS_MAX\fP, 8, is
+sufficient for all formats). The array \fIifirst\fP must have room for
+\fInswathmax\fP + 1 values, \fIimiddle\fP for \fInswathmax\fP
+values. Beams without a distance (0.0) are not used, and single wrong
+distances do no harm. A ping with one swath, or without any distance,
+has \fI*nswath\fP = 1.
+
+\---------------------------------------------------------
+.br
+int \fBmb_swathparts_direction\fP(
+ 		int \fIverbose\fP,
+ 		int \fIn\fP,
+ 		const double \fI*acrosstrack\fP,
+ 		int \fI*direction\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_swathparts_direction\fP finds from the acrosstrack
+distances of the \fIn\fP beams (or pixels) of a ping in which direction
+they are numbered: \fI*direction\fP is 1 from port to starboard, and -1
+from starboard to port.
+
+\---------------------------------------------------------
+.br
+int \fBmb_swathparts_pixels\fP(
+ 		int \fIverbose\fP,
+ 		int \fInpixels\fP,
+ 		const double \fI*ssacrosstrack\fP,
+ 		int \fI*nswath\fP,
+ 		int \fI*ifirst\fP,
+ 		int \fI*ipixel\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_swathparts_pixels\fP finds the sidescan pixels that
+belong to the swaths \fI*nswath\fP and \fIifirst\fP found with
+\fBmb_swathparts\fP in the beams of the same ping. The swath \fIi\fP has
+the pixels \fIipixel[i]\fP to \fIipixel[i+1]-1\fP. The array
+\fIipixel\fP must have room for \fIMB_SWATHPARTS_MAX\fP + 1 values. If the
+number of swaths of the pixels is another one, the ping is taken as one
+swath: \fI*nswath\fP, \fIifirst\fP and \fIipixel\fP are changed so that this
+swath has all beams and all pixels.
+
+\---------------------------------------------------------
+.br
+int \fBmb_swathparts_lonlat\fP(
+ 		int \fIverbose\fP,
+ 		int \fIn\fP,
+ 		double \fInavlon\fP,
+ 		double \fInavlat\fP,
+ 		double \fIheading\fP,
+ 		const double \fI*lon\fP,
+ 		const double \fI*lat\fP,
+ 		int \fInswathmax\fP,
+ 		int \fI*nswath\fP,
+ 		int \fI*ifirst\fP,
+ 		int \fI*imiddle\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_swathparts_lonlat\fP does the same as
+\fBmb_swathparts\fP with the longitudes and latitudes of the beams or
+pixels as returned by \fBmb_read\fP. The position and the heading of the
+sonar are \fInavlon\fP, \fInavlat\fP and \fIheading\fP.
+
+\---------------------------------------------------------
+.br
 int \fBmb_info_init\fP(
  		int \fIverbose\fP,
  		struct mb_info_struct \fI*mb_info\fP,
