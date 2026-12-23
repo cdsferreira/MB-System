@@ -1400,6 +1400,20 @@ int main(int argc, char **argv) {
       platform->source_rollpitch = attitude_sensor;
       platform->source_heave = attitude_sensor;
     }
+    if (target_sensor < 0)
+      target_sensor = platform->source_bathymetry;
+    if (target_sensor < 0)
+      fprintf(stderr, "\nWarning: no sensor of the platform is marked as the source of the bathymetry\n"
+                      "(SOURCE_BATHYMETRY): the offsets of the sonar are not used. Use --platform-target-sensor.\n");
+    for (const int sensor : {platform->source_position, platform->source_depth, platform->source_heading,
+                             platform->source_rollpitch, target_sensor}) {
+      if (sensor >= platform->num_sensors) {
+        fprintf(stderr, "\nThe platform has no sensor %d: its %d sensors have the numbers 0 to %d\n", sensor,
+                platform->num_sensors, platform->num_sensors - 1);
+        fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+        exit(MB_ERROR_BAD_PARAMETER);
+      }
+    }
 
     /* get sensor structures */
     // if (platform->source_bathymetry >= 0)
@@ -1416,8 +1430,6 @@ int main(int argc, char **argv) {
       sensor_rollpitch = &(platform->sensors[platform->source_rollpitch]);
     // if (platform->source_heave >= 0)
     //   sensor_heave = &(platform->sensors[platform->source_heave]);
-    if (target_sensor < 0)
-      target_sensor = platform->source_bathymetry;
     if (target_sensor >= 0)
       sensor_target = &(platform->sensors[target_sensor]);
   };
@@ -1753,6 +1765,7 @@ int main(int argc, char **argv) {
       bathymetry if requested by options or by the choice of the sources. */
   const merge_t nav_mode_option = nav_mode;
   const merge_t sensordepth_mode_option = sensordepth_mode;
+  const int sensordepth_async_option = sensordepth_async;
   const merge_t heading_mode_option = heading_mode;
   const merge_t attitude_mode_option = attitude_mode;
   const bool recalculate_bathymetry_option = preprocess_pars.recalculate_bathymetry;
@@ -1872,6 +1885,7 @@ int main(int argc, char **argv) {
 				 defaults based on the file's format */
 			nav_mode = nav_mode_option;
 			sensordepth_mode = sensordepth_mode_option;
+			sensordepth_async = sensordepth_async_option;
 			heading_mode = heading_mode_option;
 			attitude_mode = attitude_mode_option;
 			preprocess_pars.recalculate_bathymetry = recalculate_bathymetry_option;
@@ -1921,6 +1935,13 @@ int main(int argc, char **argv) {
 					sensordepth_async = MB_DATA_NAV;
 					sensordepth_async_reson7k3_auto = true;
 				}
+			}
+			else if (iformat == MBF_KEMKMALL && sensordepth_mode == MBPREPROCESS_MERGE_ASYNC
+			         && sensordepth_async != MB_DATA_SENSORDEPTH) {
+				fprintf(stderr, "\nWarning: only the records of type %d (#SDE) of kmall data have a measured depth of the\n"
+				                "sensor: --sensordepth-async=%d is not used for %s\n",
+				        MB_DATA_SENSORDEPTH, sensordepth_async, ifile);
+				sensordepth_async = MB_DATA_SENSORDEPTH;
 			}
 			if (heading_mode == MBPREPROCESS_MERGE_OFF) {
 				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
@@ -2333,7 +2354,7 @@ int main(int argc, char **argv) {
 	
 			/* kmall data without sensordepth records of their own keep the sonar depth of the ping
 				 records - sensordepth records of other files are those of another platform */
-			if (iformat == MBF_KEMKMALL && sensordepth_mode_option == MBPREPROCESS_MERGE_OFF
+			if (iformat == MBF_KEMKMALL && sensordepth_mode == MBPREPROCESS_MERGE_ASYNC
 			    && n_sensordepth == sensordepth_starts.back())
 				sources[ifile].no_sensordepth = true;
 

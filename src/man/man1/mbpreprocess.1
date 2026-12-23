@@ -321,7 +321,12 @@ multibeam bathymetry are then calculated using the corrected position and
 attitude data. This option is necessary because in general a platform may have
 multiple survey sensors (e.g. multibeam sonar, lidar, stereo camera rig, subbottom
 profiler, sidescan sonar), each of which will have a separate data processing
-workflow.
+workflow. Without it the target is the sensor that the platform file marks as the source
+of the bathymetry (SOURCE_BATHYMETRY). If there is none, \fBmbpreprocess\fP prints a
+warning, because the offsets of the sonar are then not used. The numbers of the sensors
+start with 0, and \fBmbpreprocess\fP stops if the platform does not have the sensor of this
+option or of \fB--nav-sensor\fP, \fB--sensordepth-sensor\fP, \fB--heading-sensor\fP or
+\fB--attitude-sensor\fP.
 .TP
 .B --output-sensor-fnv
 Causes \fBmbpreprocess\fP to output "fast navigation" or *.fnv files for each
@@ -632,6 +637,10 @@ What types of data records are present is format-dependent, as is the default
 choice of which record type is used as the sensor depth source. The
 program \fBmbinfo\fP can be used with the \fB-N\fP option to determine the numbers
 of different record types present in a data file.
+.br
+In Kongsberg kmall data (format 261) only the records of type 59 (#SDE), which the files of
+underwater vehicles have, contain a measured depth. They are used without this option, and
+another type is not used: \fBmbpreprocess\fP prints a warning.
 .TP
 .B --sensordepth-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor

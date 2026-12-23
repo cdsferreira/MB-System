@@ -311,6 +311,25 @@ class KmallInputsTest(unittest.TestCase):
           self.assertAlmostEqual(beam.time, other.time, delta=1e-5)
           self.assertAlmostEqual(beam.angle, other.angle, delta=0.001)
 
+  def testRecordsWithoutDepth(self):
+    """Only the records of a depth sensor (type 59) have a measured depth. With another type in the options the depth of the
+    sonar was that of the ping before, without a message. A ship keeps the logged depth, also if there are records of an
+    underwater vehicle in the same run."""
+    ship, _ = self.preprocess(self.em304)
+    under_water, _ = self.preprocess(vehicle(self.em304))
+    for data, expected, kind in ((self.em304, ship, 29), (vehicle(self.em304), under_water, 1)):
+      with self.subTest(kind=kind):
+        output, messages = self.preprocess(data, '--sensordepth-async=%d' % kind)
+        self.assertIn('--sensordepth-async=%d is not used for file.kmall' % kind, messages)
+        for swath, other in zip(swaths(output), swaths(expected)):
+          self.assertAlmostEqual(swath.depth, other.depth, delta=0.0001)
+    self.write('vehicle.kmall', vehicle(self.em304))
+    self.write('list.mb-1', 'vehicle.kmall 261\nfile.kmall 261\n')
+    self.preprocess(self.em304)
+    self.run_program('mbpreprocess', '--input=list.mb-1', '--format=-1', '--sensordepth-async=59')
+    output = self.read('file.mb261')
+    self.assertEqual([swath.depth for swath in swaths(output)], [swath.depth for swath in swaths(ship)])
+
   def testSoundingsMoveWithSonar(self):
     """If a file puts the sonar one metre deeper, the soundings are one metre deeper too, before any recalculation, unless
     the user does not want the survey data to change."""
@@ -730,6 +749,30 @@ class KmallInputsTest(unittest.TestCase):
         output, messages = self.preprocess(self.em712, '--filter-apply-' + name)
         self.assertTrue(output == expected, 'the survey file is different')
         self.assertIn('no data are filtered', messages)
+
+  def testUnknownSensor(self):
+    """The platform model of this file has the sensors 0 to 5. With a higher number the program used values from outside of
+    its table of sensors, or no offsets, without a message."""
+    self.write('file.kmall', self.em304)
+    for name in ('nav', 'sensordepth', 'heading', 'attitude', 'platform-target'):
+      with self.subTest(name=name):
+        self.run_program('mbpreprocess', '--input=file.kmall', '--format=261', '--%s-sensor=5' % name)
+        with self.assertRaisesRegex(AssertionError, 'The platform has no sensor 6: its 6 sensors have the numbers 0 to 5'):
+          self.run_program('mbpreprocess', '--input=file.kmall', '--format=261', '--%s-sensor=6' % name)
+
+  def testPlatformWithoutSonar(self):
+    """If a platform file does not say which sensor is the sonar, a message says that its offsets are not used."""
+    self.write('file.kmall', self.em712)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
+    platform = self.read('file.plf').decode()
+    self.write('unmarked.plf', re.sub('SOURCE_BATHYMETRY.*\n', '', platform))
+    expected, messages = self.preprocess(self.em712, '--platform-file=file.plf')
+    self.assertNotIn('SOURCE_BATHYMETRY', messages)
+    _, messages = self.preprocess(self.em712, '--platform-file=unmarked.plf')
+    self.assertIn('SOURCE_BATHYMETRY', messages)
+    output, messages = self.preprocess(self.em712, '--platform-file=unmarked.plf', '--platform-target-sensor=0')
+    self.assertNotIn('SOURCE_BATHYMETRY', messages)
+    self.assertTrue(output == expected, 'the survey file is different')
 
   def testSensorNavigation(self):
     """The navigation files of the sensors have a row for each ping, and the survey file is the same with them. The
