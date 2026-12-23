@@ -3086,6 +3086,13 @@ int mbsys_kmbes_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, i
       for (int i = 0;
             i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections);
             i++) {
+        /* mbsys_kmbes_extract() returns zeros for a sounding without a detection - leave the
+            estimates that the sonar stored for it as they are */
+        if (mb_beam_check_flag_null(beamflag[numSoundings]) && mb_beam_check_flag_null(mrz->sounding[i].beamflag)) {
+          numSoundings++;
+          continue;
+        }
+
         mrz->sounding[i].z_reRefPoint_m = bath[numSoundings]
                                 + mrz->pingInfo.z_waterLevelReRefPoint_m;
 //        mrz->sounding[i].z_reRefPoint_m = bath[numSoundings]

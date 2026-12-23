@@ -176,8 +176,7 @@ class KmallDepthTest(unittest.TestCase):
           for value in before:
             if value not in ('soundings', 'no detection'):
               self.assertEqual(after[value], before[value], value)
-          # beams without a detection have no distance from the sonar
-          self.assertEqual(set(after['no detection']), {after['lever arm']})
+          self.assertEqual(sorted(after['no detection']), sorted(before['no detection']))
           self.assertEqual(sorted(after['soundings']), sorted(before['soundings']))
           for beam, sounding in before['soundings'].items():
             for new, old in zip(after['soundings'][beam], sounding):

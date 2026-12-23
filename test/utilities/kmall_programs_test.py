@@ -29,6 +29,25 @@ def run(*args, cwd, check=True):
   return process.stdout
 
 
+def soundings(data):
+  """The bytes of each sounding in each #MRZ datagram."""
+  swaths = []
+  start = 0
+  while start < len(data):
+    size, kind = struct.unpack_from('<I4s', data, start)
+    if kind == b'#MRZ':
+      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+      info_size, = struct.unpack_from('<H', data, info)
+      sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
+      receiver = info + info_size + sectors * sector_size
+      receiver_size, number, _, length = struct.unpack_from('<4H', data, receiver)
+      _, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
+      first = receiver + receiver_size + classes * class_size
+      swaths.append([bytes(data[first + i * length:first + (i + 1) * length]) for i in range(number)])
+    start += size
+  return swaths
+
+
 class KmallProgramsTest(unittest.TestCase):
 
   @classmethod
@@ -153,6 +172,18 @@ class KmallProgramsTest(unittest.TestCase):
     records = self.rows('mbnavlist', '-F261', '-Iraw.kmall', '-N1', '-Ocph')
     self.assertGreater(max(abs(heave) for _, _, heave in records), 0.1)
     self.assertEqual([depth for depth, _, _ in records], [draft for _, draft, _ in records])
+
+  def testMbprocessKeepsRejectedSoundings(self):
+    """mbprocess leaves the values that the sonar stored for a sounding without a detection as they are."""
+    run('mbset', '-F261', '-Iraw.mb261', '-POUTFILE:kept.mb261', cwd=self.dir)
+    run('mbprocess', '-F261', '-Iraw.mb261', '-N', cwd=self.dir)
+    values = []
+    for name in 'raw.mb261', 'kept.mb261':
+      with open(os.path.join(self.dir, name), 'rb') as f:
+        data = f.read()
+      values.append([sounding for swath in soundings(data) for sounding in swath if sounding[3] == 2])
+    self.assertEqual(len(values[0]), 48)
+    self.assertEqual(values[1], values[0])
 
 
 if __name__ == '__main__':
