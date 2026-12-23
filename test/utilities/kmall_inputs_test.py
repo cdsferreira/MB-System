@@ -13,6 +13,7 @@ another one (U=ACTIVE_VEL), and one ping of an EM 712 (R/V Falkor (too), cruise 
 """
 
 import collections
+import datetime
 import lzma
 import math
 import os
@@ -189,9 +190,9 @@ class KmallInputsTest(unittest.TestCase):
     _, messages = self.run_program('mbpreprocess', '--input=file.kmall', '--format=261', *options)
     return self.read('file.mb261'), messages
 
-  def soundings(self):
-    """The depth of the sonar and that of each sounding in the output file of mbpreprocess."""
-    listing, _ = self.run_program('mblist', '--input=file.mb261', '--format=261', '--output-format=cz', '--beam-range=A')
+  def soundings(self, name='file.mb261'):
+    """The depth of the sonar and that of each sounding in an output file of mbpreprocess."""
+    listing, _ = self.run_program('mblist', '--input=' + name, '--format=261', '--output-format=cz', '--beam-range=A')
     return [[float(value) for value in line.split()] for line in listing.splitlines()]
 
   def process(self, name, *parameters):
@@ -591,6 +592,42 @@ class KmallInputsTest(unittest.TestCase):
           outputs.append(self.preprocess(self.em304, '--%s-file=values.fnv' % option, '--%s-file-format=9' % option)[0])
         self.assertTrue(outputs[0] == outputs[1], 'the survey file is different')
 
+  def testFileFormats(self):
+    """The same roll and depth of the sonar give the same soundings in each format of the files for mbprocess. The program
+    could not read the formats 3 (day of the year) and 9 (the fnv files of MB-System)."""
+    self.write('own.mb261', self.preprocess(self.em304)[0])
+    own = self.soundings('own.mb261')
+    rows = [(ping.time, ping.depth + 1.0, ping.roll + 0.5, ping.pitch, ping.heave) for ping in pings(self.read('own.mb261'))]
+    formats = {1: '{0:.6f}', 2: '{1:%Y %m %d %H %M %S.%f}', 3: '{1:%Y %j %H %M %S.%f}', 4: '{1:%Y %j} {2} {1:%S.%f}',
+               9: '{1:%Y %m %d %H %M %S.%f} {0:.6f} -65.0 18.0 90.0 9.0'}
+    for name, columns in (('ATTITUDE', (2, 3, 4)), ('SONARDEPTH', (1, ))):
+      outputs = {}
+      for number, form in formats.items():
+        lines = []
+        for row in rows:
+          moment = datetime.datetime(1970, 1, 1) + datetime.timedelta(microseconds=round(row[0] * 1e6))
+          values = row[1:] if number == 9 else [row[column] for column in columns]
+          lines.append(' '.join([form.format(row[0], moment, 60 * moment.hour + moment.minute)] + ['%.4f' % v for v in values]))
+        self.write('values.txt', '\n'.join(lines) + '\n')
+        listing = self.process('own.mb261', '-P%sFILE:values.txt' % name, '-P%sFORMAT:%d' % (name, number))
+        outputs[number] = [[float(value) for value in line.split()] for line in listing.splitlines()]
+      self.assertGreater(max(abs(new[-1] - old[1]) for new, old in zip(outputs[1], own)), 0.5)
+      for number, output in outputs.items():
+        with self.subTest(name=name, number=number):
+          self.assertEqual(len(output), len(outputs[1]))
+          self.assertLess(max(abs(a - b) for new, old in zip(output, outputs[1]) for a, b in zip(new[-5:], old[-5:])), 0.002)
+
+  def testFilesWithoutValues(self):
+    """If mbprocess finds no values in a file it stops, and the exit code says so."""
+    self.write('own.mb261', self.preprocess(self.em304)[0])
+    self.write('values.txt', 'text\n' * 5)
+    for name in ('NAV', 'NAVADJ', 'ATTITUDE', 'SONARDEPTH', 'TIDE'):
+      with self.subTest(name=name):
+        self.run_program('mbset', '--input=own.mb261', '-P%sFILE:values.txt' % name, '-P%sFORMAT:1' % name)
+        with self.assertRaisesRegex(AssertionError, 'read from file'):
+          self.run_program('mbprocess', '--force', '--input=own.mb261')
+        os.remove(os.path.join(self.directory.name, 'own.mb261.par'))
+
   def testKmallNavigation(self):
     """A KMALL file as navigation file gives the positions, heading and attitude of the motion sensors that the sonar uses,
     with the angular offsets, so that nothing changes if it is the file of the line itself."""
@@ -646,7 +683,8 @@ class KmallInputsTest(unittest.TestCase):
                                        ('sensordepth', None, 'value of the sensor depth file'),
                                        (None, 'SONARDEPTH', 'value of the sonar depth file'),
                                        ('attitude', None, 'not covered by attitude data'),
-                                       (None, 'ATTITUDE', 'value of the attitude file')):
+                                       (None, 'ATTITUDE', 'value of the attitude file'),
+                                       (None, 'TIDE', 'value of the tide file')):
       for complete, seconds in ((True, second - first + 2.0), (False, 2.0)):
         with self.subTest(option=option, parameter=parameter, complete=complete):
           self.write('values.txt', ''.join('%.6f 0.0 0.0 0.0\n' % (first - 1.0 + 0.1 * i * seconds) for i in range(11)))

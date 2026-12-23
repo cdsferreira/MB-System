@@ -153,15 +153,16 @@ The \fBmbprocess\fP commands found in parameter files are:
           last fix has the values of that fix, and mbprocess
           prints a warning with the number of these records
           and the longest time to that fix. The same holds
-          for NAVADJFILE, ATTITUDEFILE and SONARDEPTHFILE.
+          for NAVADJFILE, ATTITUDEFILE, SONARDEPTHFILE and
+          TIDEFILE.
    NAVFORMAT constant
         sets navigation file format [9]
  	see below (NAVIGATION FORMATS section) for
  	documentation of the supported navigation formats;
  	formats 1-10 are ASCII text, format 11 is RVDAS
- 	binary-like text, format 12 is Kongsberg
- 	Navlab binary, and format 13 is Kongsberg
- 	kmall navigation (#SKM records)
+ 	text (read by mbpreprocess, but not by mbprocess),
+ 	format 12 is Kongsberg Navlab binary, and format
+ 	13 is Kongsberg kmall navigation (#SKM records)
    NAVHEADING boolean
         sets heading to be merged from navigation file
         \- note: heading merged from navigation before
@@ -278,9 +279,7 @@ The \fBmbprocess\fP commands found in parameter files are:
           3: format is <yr jday hour min sec roll pitch heave>
           4: format is <yr jday daymin sec roll pitch heave>
           9: format is full MBPRONAV (*.nve) format with
-             roll, pitch, and heave fields
-          11: RVDAS $SPRINT format; roll and pitch extracted;
-              heave set to zero
+             roll, pitch, and heave fields, or an fnv file
           12: Kongsberg Navlab binary (navlab_smooth.bin);
               roll from field 4, pitch from field 5;
               heave set to zero (not available)
@@ -316,10 +315,8 @@ The \fBmbprocess\fP commands found in parameter files are:
           2: format is <yr mon day hour min sec sonardepth>
           3: format is <yr jday hour min sec sonardepth>
           4: format is <yr jday daymin sec sonardepth>
-          9: format is full MBPRONAV (*.nve) format;
-             sonardepth from the sensordepth field
-          11: RVDAS $SPRINT format; depth extracted from
-              the depth field of the $SPRINT sentence
+          9: format is full MBPRONAV (*.nve) format, or an
+             fnv file; sonardepth from the sensordepth field
           12: Kongsberg Navlab binary (navlab_smooth.bin);
               sensordepth from field 3 (meters, positive down)
         \- time_d = decimal seconds since 1/1/1970
@@ -1115,7 +1112,7 @@ include the following:
  	         8              Simrad 90 Nav
  	         9              MBPRONAV (*.nve Files)
  	         10             R2RNAV (*_hires.r2rnav Files)
- 	         11             RVDAS ($SPRINT sentences)
+ 	         11             RVDAS ($SPRINT sentences), only for mbpreprocess
  	         12             Kongsberg Navlab Binary (navlab_smooth.bin)
  	         13             Kongsberg kmall navigation (#SKM records)
 

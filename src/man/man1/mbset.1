@@ -223,12 +223,15 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
         sets attitude file path
     ATTITUDEFORMAT constant
         sets attitude file format [1]
-        \- attitude files can be in one of four ASCII
-          table formats
+        \- attitude files can be in one of several formats:
           1: format is <time_d roll pitch heave>
           2: format is <yr mon day hour min sec roll pitch heave>
           3: format is <yr jday hour min sec roll pitch heave>
           4: format is <yr jday daymin sec roll pitch heave>
+          9: format is full MBPRONAV (*.nve) format with
+             roll, pitch, and heave fields, or an fnv file
+          12: Kongsberg Navlab binary (navlab_smooth.bin);
+              roll and pitch only, heave set to zero
         \- time_d = decimal seconds since 1/1/1970
         \- daymin = decimal minutes start of day
         \- roll = positive starboard up, degrees
@@ -248,12 +251,14 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
         sets sonardepth file path
     SONARDEPTHFORMAT constant
         sets sonardepth file format [1]
-        \- sonardepth files can be in one of four ASCII
-          table formats
+        \- sonardepth files can be in one of several formats:
           1: format is <time_d sonardepth>
           2: format is <yr mon day hour min sec sonardepth>
           3: format is <yr jday hour min sec sonardepth>
           4: format is <yr jday daymin sec sonardepth>
+          9: format is full MBPRONAV (*.nve) format, or an
+             fnv file; sonardepth from the sensordepth field
+          12: Kongsberg Navlab binary (navlab_smooth.bin)
         \- time_d = decimal seconds since 1/1/1970
         \- daymin = decimal minutes start of day
         \- sonardepth = sonar depth positive down, meters

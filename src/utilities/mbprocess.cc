@@ -940,6 +940,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   outside_records attitude_outside;
   outside_records sensordepth_outside;
   outside_records navadj_outside;
+  outside_records tide_outside;
 
   /* edit save file control variables */
   struct mb_esf_struct esf;
@@ -2070,7 +2071,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (nnav < 2) {
       fprintf(stderr, "\nNo navigation read from file <%s>\n", process->mbp_navfile);
       fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
+      exit(MB_ERROR_BAD_DATA);
     }
 
     /* apply time shift if needed */
@@ -2216,7 +2217,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (nanav < 2) {
       fprintf(stderr, "\nNo adjusted navigation read from file <%s>\n", process->mbp_navadjfile);
       fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
+      exit(MB_ERROR_BAD_DATA);
     }
 
     /* set up spline interpolation of adjusted nav points */
@@ -2376,7 +2377,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           mb_get_itime(verbose, time_j, time_i);
           mb_get_time(verbose, time_i, &time_d);
           attitudetime[nattitude] = time_d;
-          if (nget == 9)
+          if (nget == 8)
             attitude_ok = true;
         }
 
@@ -2390,6 +2391,15 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           mb_get_time(verbose, time_i, &time_d);
           attitudetime[nattitude] = time_d;
           if (nget == 7)
+            attitude_ok = true;
+        }
+
+        /* deal with attitude in form: yr mon day hour min sec time_d lon lat heading speed draft roll pitch heave */
+        else if (process->mbp_attitude_format == 9) {
+          const int nget = sscanf(buffer, "%*d %*d %*d %*d %*d %*f %lf %*f %*f %*f %*f %*f %lf %lf %lf",
+                        &attitudetime[nattitude], &attituderoll[nattitude], &attitudepitch[nattitude],
+                        &attitudeheave[nattitude]);
+          if (nget == 4)
             attitude_ok = true;
         }
       }
@@ -2432,7 +2442,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (nattitude < 2) {
       fprintf(stderr, "\nNo attitude read from file <%s>\n", process->mbp_attitudefile);
       fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
+      exit(MB_ERROR_BAD_DATA);
     }
 
     /* get start and finish times of attitude */
@@ -2580,7 +2590,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           mb_get_itime(verbose, time_j, time_i);
           mb_get_time(verbose, time_i, &time_d);
           fsensordepthtime[nsensordepth] = time_d;
-          if (nget == 7)
+          if (nget == 6)
             sensordepth_ok = true;
         }
 
@@ -2594,6 +2604,14 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           mb_get_time(verbose, time_i, &time_d);
           fsensordepthtime[nsensordepth] = time_d;
           if (nget == 5)
+            sensordepth_ok = true;
+        }
+
+        /* deal with sensordepth in form: yr mon day hour min sec time_d lon lat heading speed draft */
+        else if (process->mbp_sensordepth_format == 9) {
+          const int nget = sscanf(buffer, "%*d %*d %*d %*d %*d %*f %lf %*f %*f %*f %*f %lf",
+                        &fsensordepthtime[nsensordepth], &fsensordepth[nsensordepth]);
+          if (nget == 2)
             sensordepth_ok = true;
         }
       }
@@ -2637,7 +2655,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (nsensordepth < 2) {
       fprintf(stderr, "\nNo sensordepth read from file <%s>\n", process->mbp_sensordepthfile);
       fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
+      exit(MB_ERROR_BAD_DATA);
     }
 
     /* get start and finish times of sensordepth */
@@ -2790,7 +2808,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     if (ntide < 1) {
       fprintf(stderr, "\nNo tide read from file <%s>\n", process->mbp_tidefile);
       fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
+      exit(MB_ERROR_BAD_DATA);
     }
 
     /* get start and finish times of tide */
@@ -5008,6 +5026,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       && process->mbp_tide_mode == MBP_TIDE_ON && ntide > 0) {
       /* interpolate tide */
       mb_linear_interp(verbose, tidetime - 1, tide - 1, ntide, time_d, &tideval, &itidetime, error);
+      tide_outside.add(tidetime, ntide, time_d);
 
       /* apply tide to to draft / sonar depth */
       draft -= tideval;
@@ -6294,6 +6313,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   attitude_outside.warn("attitude", idata, process->mbp_ifile);
   sensordepth_outside.warn("sonar depth", idata, process->mbp_ifile);
   navadj_outside.warn("adjusted navigation", idata, process->mbp_ifile);
+  tide_outside.warn("tide", idata, process->mbp_ifile);
 
   /* report the theme correction */
   if (amptheme != nullptr)
