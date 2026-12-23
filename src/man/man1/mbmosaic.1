@@ -322,6 +322,12 @@ Sets the type of data to be read and mosaiced.
  	\fIdatatype\fP = 6, acrosstrack grazing angle will be mosaiced.
  	\fIdatatype\fP = 7, acrosstrack slope will be mosaiced.
 .br
+The angles are given in degrees and without sign: with \fIdatatype\fP = 5 the
+angle between the beam and the vertical, and with \fIdatatype\fP = 6 the angle
+between the beam and the normal of the seafloor, both in the plane across the
+track. The slope (\fIdatatype\fP = 7) is the change of the depth divided by the
+distance across the track, also without sign.
+.br
 Mosaicing of bathymetry is not supported, and so \fIdatatype\fP values of 1 (bathymetry)
 and 2 (topography) are not allowed. Bathymetry and topography should be gridded with
 \fBmbgrid\fP.

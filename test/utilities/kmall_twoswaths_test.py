@@ -296,6 +296,38 @@ class KmallTwoSwathsTest(unittest.TestCase):
     """mbmosaic takes the slope of the seafloor from the soundings of one swath."""
     self.compare_mosaics('--data-type=7', '--grid-spacing=5/5/meters!')
 
+  def testMbmosaicSeafloorAngle(self):
+    """The angles of mbmosaic -A6 are those against the seafloor: with a seafloor that is tilted by 20 degrees, deeper
+    to starboard, they are 20 degrees larger than the angles against a flat seafloor on the starboard side, and 20
+    degrees smaller on the port side."""
+    with open(os.path.join(self.dir, 'raw.kmall'), 'rb') as f:
+      data = bytearray(f.read())
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from('<I4s', data, start)
+      if kind == b'#MRZ':
+        info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+        info_size, = struct.unpack_from('<H', data, info)
+        sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
+        receiver = info + info_size + sectors * sector_size
+        receiver_size, number, _, length = struct.unpack_from('<4H', data, receiver)
+        _, classes, class_size = struct.unpack_from('<3H', data, receiver + 26)
+        for i in range(number):
+          sounding = receiver + receiver_size + classes * class_size + i * length
+          across, = struct.unpack_from('<f', data, sounding + 100)
+          struct.pack_into('<f', data, sounding + 96, 900.0 + across * math.tan(math.radians(20.0)))
+      start += size
+    with open(os.path.join(self.dir, 'tilted.kmall'), 'wb') as f:
+      f.write(data)
+    run('mbpreprocess', '--input=tilted.kmall', '--format=261', cwd=self.dir)
+    flat, seafloor = [self.mosaic(['tilted.mb261'], '--data-type=%d' % kind, '--grid-spacing=20/20/meters!') for kind in (5, 6)]
+    # the ship sails to the east, and the first cells are those in the north, the port side
+    differences = [b - a for a, b in zip(flat, seafloor) if a is not None and a > 25.0]
+    self.assertGreater(len(differences), 200)
+    port, starboard = differences[:100], differences[-100:]
+    self.assertLess(max(abs(difference + 20.0) for difference in port), 1.0)
+    self.assertLess(max(abs(difference - 20.0) for difference in starboard), 1.0)
+
 
 if __name__ == '__main__':
   unittest.main()

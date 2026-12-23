@@ -3248,7 +3248,7 @@ int main(int argc, char **argv) {
 															grid[kgrid] = -gangles[ib];
 													}
 													else if (datatype == MBMOSAIC_DATA_GRAZING) {
-														double slope = slopes[ib] + gangles[ib];
+														double slope = gangles[ib] - RTD * atan(slopes[ib]);
 														if (slope < 0)
 															slope = -slope;
 														grid[kgrid] = slope;
@@ -3838,7 +3838,7 @@ int main(int argc, char **argv) {
 														sigma[kgrid] += norm_weight * gangles[ib] * gangles[ib];
 													}
 													else if (datatype == MBMOSAIC_DATA_GRAZING) {
-														double slope = slopes[ib] + gangles[ib];
+														double slope = gangles[ib] - RTD * atan(slopes[ib]);
 														if (slope < 0)
 															slope = -slope;
 														grid[kgrid] += norm_weight * slope;
