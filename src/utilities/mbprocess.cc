@@ -5074,19 +5074,19 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       if (process->mbp_nav_mode == MBP_NAV_ON && inavtime > 0) {
         mb_coor_scale(verbose, nlat[inavtime - 1], &mtodeglon, &mtodeglat);
         del_time = ntime[inavtime] - ntime[inavtime - 1];
-        dx = (nlon[inavtime] - nlon[inavtime - 1]) / mtodeglon;
+        dx = remainder(nlon[inavtime] - nlon[inavtime - 1], 360.0) / mtodeglon;
         dy = (nlat[inavtime] - nlat[inavtime - 1]) / mtodeglat;
       }
       else if (process->mbp_navadj_mode >= MBP_NAVADJ_LL && inavadjtime > 0) {
         mb_coor_scale(verbose, nalat[inavadjtime - 1], &mtodeglon, &mtodeglat);
         del_time = natime[inavadjtime] - natime[inavadjtime - 1];
-        dx = (nalon[inavadjtime] - nalon[inavadjtime - 1]) / mtodeglon;
+        dx = remainder(nalon[inavadjtime] - nalon[inavadjtime - 1], 360.0) / mtodeglon;
         dy = (nalat[inavadjtime] - nalat[inavadjtime - 1]) / mtodeglat;
       }
       else if ((kind == MB_DATA_DATA && idata > 1) || (kind == nav_source && inav > 1)) {
         mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
         del_time = time_d - time_d_old;
-        dx = (navlon - navlon_old) / mtodeglon;
+        dx = remainder(navlon - navlon_old, 360.0) / mtodeglon;
         dy = (navlat - navlat_old) / mtodeglat;
       }
       if ((process->mbp_nav_mode == MBP_NAV_ON) || (process->mbp_navadj_mode >= MBP_NAVADJ_LL) ||

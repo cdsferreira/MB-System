@@ -761,7 +761,7 @@ int main(int argc, char **argv) {
 					}
 					else {
 						time_interval = time_d - time_d_old;
-						const double dx = (navlon - navlon_old) / mtodeglon;
+						const double dx = remainder(navlon - navlon_old, 360.0) / mtodeglon;
 						const double dy = (navlat - navlat_old) / mtodeglat;
 						distance = sqrt(dx * dx + dy * dy);
 						if (distance > 0.0)

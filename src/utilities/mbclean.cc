@@ -367,6 +367,16 @@ int mbclean_cube(int verbose, char *read_file, int format, int lonflip, int ping
     error = MB_ERROR_NO_ERROR;
   }
 
+  /* figure out lonflip for the grid, which can lie across 180 degrees */
+  if (gbnd[0] < -180.0)
+    lonflip = -1;
+  else if (gbnd[1] > 180.0)
+    lonflip = 1;
+  else if (lonflip == -1 && gbnd[1] > 0.0)
+    lonflip = 0;
+  else if (lonflip == 1 && gbnd[0] < 0.0)
+    lonflip = 0;
+
   /* geographic grid with the spacing in meters, as in mbgrid -F9 -E dx/dy/meters
      (dy = dx if not given) */
   double mtodeglon;
@@ -2108,7 +2118,7 @@ int main(int argc, char **argv) {
           const double headingy = cos(ping[nrec].heading * DTR);
           for (int j = 0; j <= nrec; j++) {
             for (int i = 0; i < ping[j].beams_bath; i++) {
-              ping[j].bathx[i] = (ping[j].navlon - ping[0].navlon) / mtodeglon +
+              ping[j].bathx[i] = remainder(ping[j].navlon - ping[0].navlon, 360.0) / mtodeglon +
                                  headingy * ping[j].bathacrosstrack[i] + headingx * ping[j].bathalongtrack[i];
               ping[j].bathy[i] = (ping[j].navlat - ping[0].navlat) / mtodeglat -
                                  headingx * ping[j].bathacrosstrack[i] + headingy * ping[j].bathalongtrack[i];

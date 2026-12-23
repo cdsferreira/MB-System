@@ -3867,7 +3867,7 @@ int main(int argc, char **argv) {
           speed_made_good_old = speed;
         }
         else {
-          dx = (navlon - navlon_old) / mtodeglon;
+          dx = remainder(navlon - navlon_old, 360.0) / mtodeglon;
           dy = (navlat - navlat_old) / mtodeglat;
           dist = sqrt(dx * dx + dy * dy);
           if (dist > 0.0)

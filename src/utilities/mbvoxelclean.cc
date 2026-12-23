@@ -788,7 +788,7 @@ int main(int argc, char **argv) {
           pings[n_pings].heading = heading;
           pings[n_pings].sensordepth = sensordepth;
           pings[n_pings].beams_bath = beams_bath;
-          const double sensorx = (navlon - mb_info.lon_start) / mtodeglon;
+          const double sensorx = remainder(navlon - mb_info.lon_start, 360.0) / mtodeglon;
           const double sensory = (navlat - mb_info.lat_start) / mtodeglat;
           const double sensorz = -sensordepth;
           const double headingx = sin(heading * DTR);
@@ -798,7 +798,7 @@ int main(int argc, char **argv) {
             pings[n_pings].beamflagorg[j] = beamflag[j];
             if (!mb_beam_check_flag_null(beamflag[j])) {
               pings[n_pings].bathacrosstrack[j] = bathacrosstrack[j];
-              pings[n_pings].bathx[j] = (navlon - mb_info.lon_start) / mtodeglon +
+              pings[n_pings].bathx[j] = sensorx +
                        headingy * bathacrosstrack[j] + headingx * bathalongtrack[j];
               pings[n_pings].bathy[j] = (navlat - mb_info.lat_start) / mtodeglat -
                        headingx * bathacrosstrack[j] + headingy * bathalongtrack[j];

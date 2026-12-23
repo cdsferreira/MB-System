@@ -564,6 +564,16 @@ int main(int argc, char **argv) {
 			binsize = 0.2 * mb_info.altitude_max;
 	}
 
+	/* figure out lonflip for the area, which can lie across 180 degrees */
+	if (areabounds[0] < -180.0)
+		lonflip = -1;
+	else if (areabounds[1] > 180.0)
+		lonflip = 1;
+	else if (lonflip == -1 && areabounds[1] > 0.0)
+		lonflip = 0;
+	else if (lonflip == 1 && areabounds[0] < 0.0)
+		lonflip = 0;
+
 	/* calculate grid properties */
 	double mtodeglon;
 	double mtodeglat;

@@ -2918,7 +2918,11 @@ int main(int argc, char **argv) {
   if ((filter_apply & MBPREPROCESS_TIME_LATENCY_APPLY_NAV) && n_nav > 0 && n_nav_alloc >= n_nav) {
     if (verbose > 0)
       fprintf(stderr, "Applying %f second Gaussian filter to %d position data\n", filter_length, n_nav);
-    mb_apply_time_filter(verbose, n_nav, nav_time_d, nav_navlon, filter_length, &error);
+    /* longitudes on both sides of 180 degrees are filtered like headings on both sides of north */
+    mb_apply_time_filter_heading(verbose, n_nav, nav_time_d, nav_navlon, filter_length, &error);
+    for (int i = 0; i < n_nav; i++)
+      if (nav_navlon[i] > 180.0)
+        nav_navlon[i] -= 360.0;
     mb_apply_time_filter(verbose, n_nav, nav_time_d, nav_navlat, filter_length, &error);
   }
 

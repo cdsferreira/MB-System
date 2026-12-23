@@ -321,6 +321,75 @@ class KmallProgramsTest(unittest.TestCase):
       angle = math.radians(0.2 * delays[int(time_ping > first), int(beam)])
       self.assertAlmostEqual(along - before, -across * math.sin(angle), delta=0.1)
 
+  def testLineAcross180Degrees(self):
+    """The programs give the same for a line across 180 degrees longitude as for the line where it is."""
+    data = bytearray(self.data)
+    places = []
+    swaths = []
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from('<I4s', data, start)
+      if kind == b'#MRZ':
+        swaths.append(start + 24 + struct.unpack_from('<H', data, start + 24)[0] + 132)
+      elif kind in (b'#SPO', b'#CPO'):
+        places.append(start + 20 + struct.unpack_from('<H', data, start + 20)[0] + 20)
+      elif kind == b'#SKM':
+        info, _, _, _, samples, sample, _ = struct.unpack_from('<HBBHHHH', data, start + 20)
+        places += [start + 20 + info + i * sample + 28 for i in range(samples)]
+      start += size
+    # halfway between the last swath of the first ping and the first swath of the second one
+    change = 180.0 - 0.5 * sum(struct.unpack_from('<d', data, place)[0] for place in swaths[1:3])
+    for place in places + swaths:
+      longitude = struct.unpack_from('<d', data, place)[0] + change
+      struct.pack_into('<d', data, place, longitude if longitude <= 180.0 else longitude - 360.0)
+
+    def moved(longitude):
+      return (longitude + change + 180.0) % 360.0 - 180.0
+
+    def edits(*args):
+      if os.path.exists(os.path.join(self.dir, 'line.mb261.esf')):
+        os.remove(os.path.join(self.dir, 'line.mb261.esf'))
+      run(*args, '--format=261', '--input=line.mb261', cwd=self.dir)
+      with open(os.path.join(self.dir, 'line.mb261.esf'), 'rb') as f:
+        return f.read()[1024:]
+
+    results = []
+    for swath_data, area, move in ((self.data, (0.0, 0.0), moved), (data, (change, change), float)):
+      with open(os.path.join(self.dir, 'line.kmall'), 'wb') as f:
+        f.write(swath_data)
+      result = {}
+      run('mbpreprocess', '--input=line.kmall', '--format=261', '--filter=2.0', '--filter-apply-nav', cwd=self.dir)
+      result['filter'] = [[move(row[0])] + row[1:] for row in self.rows('mblist', '-F261', '-Iline.mb261', '-OXY')]
+      run('mbpreprocess', '--input=line.kmall', '--format=261', cwd=self.dir)
+      result['mblist'] = self.rows('mblist', '-F261', '-Iline.mb261', '-OMhsL')
+      result['averages'] = [[move(row[0])] + row[1:]
+                            for row in self.rows('mblist', '-F261', '-Iline.mb261', '-P2', '-OXY')]
+      result['mbnavlist'] = self.rows('mbnavlist', '-F261', '-Iline.mb261', '-OMhsL')
+      for parameter in 'HEADINGMODE:1', 'BATHCUTSPEED:0:100':
+        if os.path.exists(os.path.join(self.dir, 'line.mb261.par')):
+          os.remove(os.path.join(self.dir, 'line.mb261.par'))
+        run('mbset', '-F261', '-Iline.mb261', '-P' + parameter, cwd=self.dir)
+        run('mbprocess', '-F261', '-Iline.mb261', '-P', cwd=self.dir)
+        result[parameter] = self.rows('mblist', '-F261', '-Ilinep.mb261', '-MA', '-OM#zH')
+      west, east, south, north = -78.70, -78.62, 28.48, 28.56
+      result['mbclean'] = edits('mbclean', '--deviation-max=3.0')
+      result['cube'] = edits('mbclean', '--cube-spacing=60', '--cube-flag=outlier', '--cube-flag-threshold=0.1')
+      result['mbareaclean'] = edits('mbareaclean', '--bin-size=100', '--std-dev-filter=1.0/10',
+                                    '--bounds=%.9f/%.9f/%f/%f' % (west + area[0], east + area[1], south, north))
+      result['mbvoxelclean'] = edits('mbvoxelclean', '--voxel-size=30/3', '--occupy-threshold=4', '--flag-empty')
+      results.append(result)
+    for name, here in results[0].items():
+      with self.subTest(name=name):
+        there = results[1][name]
+        self.assertGreater(len(here), 0)
+        self.assertEqual(len(there), len(here))
+        if isinstance(here, bytes):
+          self.assertEqual(there, here)
+        else:
+          for row, other in zip(here, there):
+            for value, value_other in zip(row, other):
+              self.assertAlmostEqual(value_other, value, delta=1.0e-6 if name in ('filter', 'averages') else 0.01)
+
 
 if __name__ == '__main__':
   unittest.main()

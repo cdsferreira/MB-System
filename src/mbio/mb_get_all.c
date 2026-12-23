@@ -279,7 +279,7 @@ int mb_get_all(int verbose, void *mbio_ptr, void **store_ptr, int *kind, int tim
 
 		/* get distance value */
 		if (mb_io_ptr->old_time_d > 0.0) {
-			const double dx = (*navlon - mb_io_ptr->old_lon) / mtodeglon;
+			const double dx = remainder(*navlon - mb_io_ptr->old_lon, 360.0) / mtodeglon;
 			const double dy = (*navlat - mb_io_ptr->old_lat) / mtodeglat;
 			*distance = 0.001 * sqrt(dx * dx + dy * dy); /* km */
 		}
@@ -329,7 +329,7 @@ int mb_get_all(int verbose, void *mbio_ptr, void **store_ptr, int *kind, int tim
 
 		/* get distance value */
 		if (mb_io_ptr->old_ntime_d > 0.0) {
-			const double dx = (*navlon - mb_io_ptr->old_nlon) / mtodeglon;
+			const double dx = remainder(*navlon - mb_io_ptr->old_nlon, 360.0) / mtodeglon;
 			const double dy = (*navlat - mb_io_ptr->old_nlat) / mtodeglat;
 			*distance = 0.001 * sqrt(dx * dx + dy * dy); /* km */
 		}

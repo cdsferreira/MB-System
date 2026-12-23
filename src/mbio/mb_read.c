@@ -88,6 +88,7 @@ int mb_read(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], d
 	double mtodeglat;
 	double headingx = 0.0;
 	double headingy = 0.0;
+	double first_lon = 0.0;
 
 	/* read the data */
 	bool done = false;
@@ -321,7 +322,10 @@ int mb_read(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], d
 			/* bin the values */
 			mb_io_ptr->pings_binned++;
 			mb_io_ptr->time_d = mb_io_ptr->time_d + mb_io_ptr->new_time_d;
-			mb_io_ptr->lon = mb_io_ptr->lon + mb_io_ptr->new_lon;
+			/* the pings can be on both sides of 180 degrees longitude */
+			if (mb_io_ptr->pings_binned == 1)
+				first_lon = mb_io_ptr->new_lon;
+			mb_io_ptr->lon = mb_io_ptr->lon + first_lon + remainder(mb_io_ptr->new_lon - first_lon, 360.0);
 			mb_io_ptr->lat = mb_io_ptr->lat + mb_io_ptr->new_lat;
 			mb_io_ptr->speed = mb_io_ptr->speed + mb_io_ptr->new_speed;
 			mb_io_ptr->heading = mb_io_ptr->heading + mb_io_ptr->new_heading;
@@ -513,6 +517,8 @@ int mb_read(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], d
 	if (*error <= MB_ERROR_NO_ERROR && *error > MB_ERROR_COMMENT) {
 		/* get navigation values */
 		*navlon = mb_io_ptr->lon / mb_io_ptr->pings_binned;
+		if (mb_io_ptr->pings_binned > 1)
+			mb_apply_lonflip(verbose, mb_io_ptr->lonflip, navlon);
 		*navlat = mb_io_ptr->lat / mb_io_ptr->pings_binned;
 		headingx = headingx / mb_io_ptr->pings_binned;
 		headingy = headingy / mb_io_ptr->pings_binned;
@@ -535,7 +541,7 @@ int mb_read(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], d
 
 		/* get distance value */
 		if (mb_io_ptr->old_time_d > 0.0) {
-			const double dx = (*navlon - mb_io_ptr->old_lon) / mtodeglon;
+			const double dx = remainder(*navlon - mb_io_ptr->old_lon, 360.0) / mtodeglon;
 			const double dy = (*navlat - mb_io_ptr->old_lat) / mtodeglat;
 			*distance = 0.001 * sqrt(dx * dx + dy * dy); /* km */
 		}
