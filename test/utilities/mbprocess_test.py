@@ -87,6 +87,24 @@ class MbprocessTest(unittest.TestCase):
       output = self.run_program(tmp, 'mbprocess', '-F58', '-Imissing.mb58')
       self.assertIn('Data skipped - input file cannot be read: missing.mb58', output)
 
+  def testRepeatedPings(self):
+    # KLUGE004 leaves out pings with a time that is not after that of the ping before.
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       'testdata/mb58/0008_20111219_210356_METEOR_EM122.snipped.all')
+    with open(src, 'rb') as f:
+      data = f.read()
+    with tempfile.TemporaryDirectory() as tmp:
+      soundings = {}
+      for name, copies, kluge in ('single', 1, 0), ('twice', 2, 0), ('dropped', 2, 1):
+        with open(os.path.join(tmp, name + '.mb58'), 'wb') as f:
+          f.write(copies * data)
+        self.run_program(tmp, 'mbset', '-F58', '-I%s.mb58' % name, '-PKLUGE004:%d' % kluge, '-PDRAFTOFFSET:0.5')
+        self.run_program(tmp, 'mbprocess', '-F58', '-I%s.mb58' % name)
+        soundings[name] = self.run_program(tmp, 'mblist', '-F58', '-I%sp.mb58' % name, '-MA', '-OM#zDE')
+      self.assertGreater(soundings['single'].count('\n'), 500)
+      self.assertEqual(2 * soundings['single'], soundings['twice'])
+      self.assertEqual(soundings['single'], soundings['dropped'])
+
   # TODO(schwehr): Add tests of actual usage.
 
 

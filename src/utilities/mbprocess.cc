@@ -4744,7 +4744,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     }
 
     /* compare and save survey data timestamps */
-    if (process->mbp_kluge004 && error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
+    if (process->mbp_kluge004 && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
       if (time_d <= time_d_lastping) {
         *error = MB_ERROR_UNINTELLIGIBLE;
         *status = MB_FAILURE;
