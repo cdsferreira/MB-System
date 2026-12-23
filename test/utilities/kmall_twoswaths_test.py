@@ -448,6 +448,35 @@ class KmallTwoSwathsTest(unittest.TestCase):
       self.assertGreater(max(changes[0]), 2.0)
       self.assertEqual(max(changes[1]), 0.0)
 
+  def testSlopes(self):
+    """The slopes and grazing angles of mblist come from the soundings of the same swath."""
+    swaths = {}
+    for time, beam, distance, depth, sonar, slope, flat, angle in self.beams('raw.mb261', 'M#DzcaGg'):
+      swaths.setdefault((time, beam // BEAMS), []).append((distance, depth, slope))
+      self.assertAlmostEqual(flat, math.degrees(math.atan(distance / (depth - sonar))), delta=0.01)
+      self.assertAlmostEqual(angle, flat + slope, delta=0.01)
+    self.assertEqual(len(swaths), 4)
+    others = 0
+    for swath in swaths.values():
+      for (x0, z0, _), (x, z, slope), (x1, z1, _) in zip(swath, swath[1:], swath[2:]):
+        slope0, slope1 = [(b - a) / d if d else 0.0 for a, b, d in ((z0, z, x - x0), (z, z1, x1 - x))]
+        others += abs(slope - math.degrees(math.atan(slope0 + (x - x0) / (x1 - x0) * (slope1 - slope0)))) > 0.1
+    self.assertLess(others, 150)  # of 3,144, where the distances do not grow from beam to beam
+
+    # the depth of the seafloor below a pixel lies between those of the soundings on both sides of it
+    rows = run('mblist', '-F261', '-Iraw.mb261', '-NA', '-Q', '-OM#bdcaGg', cwd=self.dir).splitlines()
+    rows = [row for row in ([float(value) for value in line.split()] for line in rows) if row[2] > -1.0e8]
+    self.assertGreater(len(rows), 3000)
+    for time, pixel, _, distance, sonar, slope, flat, angle in rows:
+      swath = swaths[time, pixel // 1024]
+      depth = swath[0][1] if distance < swath[0][0] else swath[-1][1]
+      for (x0, z0, _), (x1, z1, _) in zip(swath, swath[1:]):
+        if x0 <= distance <= x1:
+          depth = z0 + (distance - x0) / (x1 - x0) * (z1 - z0)
+          break
+      self.assertAlmostEqual(flat, math.degrees(math.atan(distance / (depth - sonar))), delta=0.05)
+      self.assertAlmostEqual(angle, flat + slope, delta=0.01)
+
 
 if __name__ == '__main__':
   unittest.main()
