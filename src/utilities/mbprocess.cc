@@ -5112,7 +5112,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       if (process->mbp_heading_mode == MBP_HEADING_CALC || process->mbp_heading_mode == MBP_HEADING_CALCOFFSET) {
         heading = headingcalc;
       }
-      else {
+      /* the speed calculated from two positions is less exact than that of the
+          data or of the merged navigation: use it only if there is no other */
+      if (speed <= 0.0) {
         speed = speedcalc;
       }
       time_d_old = time_d;

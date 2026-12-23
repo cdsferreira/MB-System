@@ -390,6 +390,19 @@ class KmallProgramsTest(unittest.TestCase):
             for value, value_other in zip(row, other):
               self.assertAlmostEqual(value_other, value, delta=1.0e-6 if name in ('filter', 'averages') else 0.01)
 
+  def testSpeedCut(self):
+    """BATHCUTSPEED uses the speed in the data, and the processed file keeps it."""
+    speeds = dict(self.rows('mblist', '-F261', '-Iraw.mb261', '-OMS'))
+    slow, fast = sorted(speeds.values())
+    self.assertGreater(fast - slow, 0.05)
+    shutil.copy(os.path.join(self.dir, 'raw.mb261'), os.path.join(self.dir, 'speed.mb261'))
+    run('mbset', '-F261', '-Ispeed.mb261', '-PBATHCUTSPEED:0:%.3f' % (slow + 0.2 * (fast - slow)), cwd=self.dir)
+    run('mbprocess', '-F261', '-Ispeed.mb261', '-P', cwd=self.dir)
+    self.assertEqual(dict(self.rows('mblist', '-F261', '-Ispeedp.mb261', '-OMS')), speeds)
+    good = self.rows('mblist', '-F261', '-Ispeedp.mb261', '-MA', '-OMSz')
+    self.assertGreater(len(good), 1000)
+    self.assertEqual({speed for _, speed, _ in good}, {slow})
+
 
 if __name__ == '__main__':
   unittest.main()

@@ -359,6 +359,10 @@ The \fBmbprocess\fP commands found in parameter files are:
         or vehicle speed less than min or greater than
         max (note that flagging bathymetry also flags
         amplitude data)
+        \- the speed (km/hr) of the cutting commands is
+          that of the data or of the merged navigation;
+          if there is none it is calculated from two
+          positions
    AMPCUTNUMBER min max
         adds new amplitude data cutting command where
         min and max are the start and end beam numbers
@@ -570,7 +574,9 @@ The \fBmbprocess\fP commands found in parameter files are:
           heading correction applied
           0: no heading correction
           1: heading correction using course
-             made good
+             made good (calculated from two positions,
+             which is less exact than a heading sensor:
+             for data without heading only)
           2: heading correction by offset
           3: heading correction using course
              made good and offset
