@@ -683,8 +683,10 @@ int mbcontour_ping_copy(int verbose, int one, int two, struct swath *swath, int 
 		status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(double), (void **)&(ping1->bath), error);
 		status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(double), (void **)&(ping1->bathlon), error);
 		status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(double), (void **)&(ping1->bathlat), error);
-		status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(int), (void **)&(ping1->bflag[0]), error);
-		status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(int), (void **)&(ping1->bflag[1]), error);
+		if (swath->contour_algorithm != MB_CONTOUR_TRIANGLES) {
+			status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(int), (void **)&(ping1->bflag[0]), error);
+			status = mb_reallocd(verbose, __FILE__, __LINE__, ping2->beams_bath * sizeof(int), (void **)&(ping1->bflag[1]), error);
+		}
 		ping1->beams_bath_alloc = ping2->beams_bath;
 	}
 
@@ -705,7 +707,12 @@ int mbcontour_ping_copy(int verbose, int one, int two, struct swath *swath, int 
 		ping1->bath[i] = ping2->bath[i];
 		ping1->bathlon[i] = ping2->bathlon[i];
 		ping1->bathlat[i] = ping2->bathlat[i];
-		ping1->bflag[0][i] = ping2->bflag[1][i];
+	}
+
+	/* the triangle algorithm neither uses nor allocates these flags */
+	if (swath->contour_algorithm != MB_CONTOUR_TRIANGLES) {
+		for (int i = 0; i < ping2->beams_bath; i++)
+			ping1->bflag[0][i] = ping2->bflag[1][i];
 	}
 
 	/* assume success */
@@ -1309,6 +1316,7 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 			/* loop over reading */
 			int *npings = &swath_plot->npings;
 			*npings = 0;
+			int npings_plotted = 0;
 			bool done = false;
 			bool plotted_name = false;
 			while (!done) {
@@ -1349,10 +1357,12 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 						                     (void **)&(pingcur->bathlon), &error);
 						status = mb_reallocd(verbose, __FILE__, __LINE__, beams_bath * sizeof(double),
 						                     (void **)&(pingcur->bathlat), &error);
-						status = mb_reallocd(verbose, __FILE__, __LINE__, beams_bath * sizeof(int), (void **)&(pingcur->bflag[0]),
-						                     &error);
-						status = mb_reallocd(verbose, __FILE__, __LINE__, beams_bath * sizeof(int), (void **)&(pingcur->bflag[1]),
-						                     &error);
+						if (contour_algorithm != MB_CONTOUR_TRIANGLES) {
+							status = mb_reallocd(verbose, __FILE__, __LINE__, beams_bath * sizeof(int),
+							                     (void **)&(pingcur->bflag[0]), &error);
+							status = mb_reallocd(verbose, __FILE__, __LINE__, beams_bath * sizeof(int),
+							                     (void **)&(pingcur->bflag[1]), &error);
+						}
 						pingcur->beams_bath_alloc = beams_bath;
 					}
 
@@ -1371,8 +1381,14 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 						pingcur->bath[i] = bath[i];
 						pingcur->bathlon[i] = bathlon[i];
 						pingcur->bathlat[i] = bathlat[i];
-						pingcur->bflag[0][i] = 0;
-						pingcur->bflag[1][i] = 0;
+					}
+
+					/* the triangle algorithm neither uses nor allocates these flags */
+					if (contour_algorithm != MB_CONTOUR_TRIANGLES) {
+						for (int i = 0; i < beams_bath; i++) {
+							pingcur->bflag[0][i] = 0;
+							pingcur->bflag[1][i] = 0;
+						}
 					}
 
 					/* find the first beam of each swath if the ping has more than one */
@@ -1446,8 +1462,11 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 						}
 					}
 
-					/* plot data */
-					if (plot_contours || plot_triangles)
+					/* plot data - mb_contour() only constructs the triangles if there are none,
+					    so remove those of the pings plotted before. The last ping of a file may be
+					    the only one left: it was plotted with those before it */
+					swath_plot->ntri = 0;
+					if ((plot_contours || plot_triangles) && *npings > npings_plotted)
 						mb_contour(verbose, swath_plot, &error);
 
 					/* plot nav track */
@@ -1479,13 +1498,16 @@ int GMT_mbcontour(void *V_API, int mode, void *args) {
 					if (flush && save_new) {
 						status = mbcontour_ping_copy(verbose, 0, *npings, swath_plot, &error);
 						*npings = 1;
+						npings_plotted = 0;
 					}
 					else if (flush) {
 						*npings = 0;
+						npings_plotted = 0;
 					}
 					else if (*npings > 1) {
 						status = mbcontour_ping_copy(verbose, 0, *npings - 1, swath_plot, &error);
 						*npings = 1;
+						npings_plotted = 1;
 					}
 				}
 			}

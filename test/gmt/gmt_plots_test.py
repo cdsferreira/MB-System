@@ -126,6 +126,24 @@ class GmtPlotsTest(unittest.TestCase):
     for piece in pieces:
       self.assertLess(max(piece[1], piece[3]), 1000)
 
+  def testMbcontourTriangles(self):
+    """mbcontour -Z1 draws the contours of all pings, each once, however many pings it takes at a time. The file
+    has three pings of an EM120 (RVIB Nathaniel B. Palmer, survey NBP1403)."""
+    name = 'nbp1403-filtered-em120.mb56'
+    shutil.copy(os.path.join(self.testdata, 'mb56', name), self.dir)
+
+    def contours(*options):
+      return set(lines(self.run_program('gmt', 'mbcontour', '-I' + name, '-F56', '-Z1', '-A20/100000/90/0.01/0.1', '-p1',
+                                        '-JX6i/6i', '-R-150.02/-149.98/-58.04/-57.96', '-B0', '-P', *options)))
+    all_pings = contours()
+    self.assertGreater(len(all_pings), 400)
+    self.assertEqual(contours('-N3'), all_pings)
+    first_two = contours('-e2014/4/6/10/3/35')
+    two_at_a_time = contours('-N2')
+    self.assertGreater(len(first_two), 400)
+    self.assertLess(first_two, two_at_a_time)
+    self.assertGreater(len(two_at_a_time - first_two), 300)
+
 
 if __name__ == '__main__':
   unittest.main()
