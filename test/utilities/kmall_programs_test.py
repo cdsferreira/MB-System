@@ -513,6 +513,28 @@ class KmallProgramsTest(unittest.TestCase):
       with self.subTest(line=line):
         self.assertEqual(processed(line), (before, True))
 
+  def testInputListStays(self):
+    """mbgrid and mbmosaic write the list of the files used as root.mb-1. With an input list of this name, or with such a list
+    in the input list, they stop and leave the lists as they are."""
+    lists = {'used.mb-1': 'raw.mb261 261\n', 'survey.mb-1': 'used.mb-1 -1\n', 'surveys.mb-1': 'survey.mb-1 -1\n'}
+    programs = (('mbgrid', '--spacing=0.001/0.001/degrees!', '--algorithm=1', '--output-format=4'),
+                ('mbmosaic', '--grid-spacing=0.001/0.001/degrees!', '--grid-format=4', '--data-type=4'))
+    for name, content in lists.items():
+      with open(os.path.join(self.dir, name), 'w') as f:
+        f.write(content)
+    for command in programs:
+      for datalist, root in (('used.mb-1', 'used'), ('survey.mb-1', 'used'), ('survey.mb-1', 'survey'),
+                             ('surveys.mb-1', 'survey'), ('surveys.mb-1', 'map')):
+        with self.subTest(program=command[0], datalist=datalist, root=root):
+          grid = os.path.join(self.dir, root + '.asc')
+          if os.path.exists(grid):
+            os.remove(grid)
+          run(*command, '--input=' + datalist, '--output=' + root, cwd=self.dir, check=root == 'map')
+          for name, content in lists.items():
+            with open(os.path.join(self.dir, name)) as f:
+              self.assertEqual(f.read(), content)
+          self.assertEqual(os.path.exists(grid), root == 'map')
+
 
 if __name__ == '__main__':
   unittest.main()

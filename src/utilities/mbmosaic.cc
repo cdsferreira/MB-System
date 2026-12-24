@@ -62,6 +62,33 @@ static const char *shell_word(const char *text, char *out, size_t size) {
   return mb_shell_quote(text, out, size) != nullptr ? out : text;
 }
 
+/* True if a file is the input datalist or one of the datalists named there */
+static bool is_input_datalist(int verbose, char *inputlist, const char *file) {
+  void *datalist = nullptr;
+  int error = MB_ERROR_NO_ERROR;
+  struct stat file_status;
+  if (stat(file, &file_status) != 0
+      || mb_datalist_open(verbose, &datalist, inputlist, MB_DATALIST_LOOK_NO, &error) != MB_SUCCESS)
+    return false;
+  bool same = false;
+  mb_path path = "";
+  mb_path listpath = "";
+  int format = 0;
+  double weight = 0.0;
+  do {
+    /* check the input datalist and, one inside the other, those that name the data file read last */
+    for (const struct mb_datalist_struct *list = static_cast<struct mb_datalist_struct *>(datalist);
+         list != nullptr && !same; list = list->datalist) {
+      struct stat list_status;
+      same = strcmp(list->path, file) == 0
+             || (stat(list->path, &list_status) == 0 && list_status.st_ino != 0 && list_status.st_ino == file_status.st_ino
+                 && list_status.st_dev == file_status.st_dev);
+    }
+  } while (!same && mb_datalist_read(verbose, datalist, path, listpath, &format, &weight, &error) == MB_SUCCESS);
+  mb_datalist_close(verbose, &datalist, &error);
+  return same;
+}
+
 /* gridding algorithms */
 typedef enum {
     MBMOSAIC_SINGLE_BEST = 1,
@@ -2829,6 +2856,12 @@ int main(int argc, char **argv) {
 	/* open datalist file for list of all files that contribute to the grid */
 	mb_path dfile = "";
 	snprintf(dfile, sizeof(dfile), "%s.mb-1", fileroot);
+	if (is_input_datalist(verbose, filelist, dfile)) {
+		fprintf(outfp, "\nThe list of the files used would replace the input datalist %s: choose another output file root\n", dfile);
+		fprintf(outfp, "\nProgram <%s> Terminated\n", program_name);
+		mb_memory_clear(verbose, &error);
+		exit(MB_ERROR_BAD_USAGE);
+	}
 	FILE *dfp = fopen(dfile, "w");
 	if (dfp == nullptr) {
 		error = MB_ERROR_OPEN_FAIL;
