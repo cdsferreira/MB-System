@@ -149,6 +149,12 @@ struct outside_records {
       return time_d - next[-1];
     return next[0] - next[-1] > limit ? std::min(next[0] - time_d, time_d - next[-1]) : 0.0;
   }
+  /* Return true if time_d is a time of the values or between two of them that are not farther apart than limit */
+  static bool covered(const double *values_time_d, int num_values, double limit, double time_d) {
+    const double *next = std::lower_bound(values_time_d, values_time_d + num_values, time_d);
+    return next < values_time_d + num_values
+           && (next[0] == time_d || (next > values_time_d && next[0] - next[-1] <= limit));
+  }
   void add(const double *values_time_d, int num_values, double limit, double time_d) {
     const double outside = std::max(values_time_d[0] - time_d, time_d - values_time_d[num_values - 1]);
     if (outside > time_tolerance) {
@@ -337,7 +343,8 @@ constexpr char usage_message[] =
     "\t--attitude-file-format=format_id\n"
     "\t--attitude-async=record_kind\n"
     "\t--attitude-sensor=sensor_id\n\n"
-    "\t--attitude-zero-heave\n\n"
+    "\t--attitude-zero-heave\n"
+    "\t--attitude-delayed-heave\n\n"
     "\t--soundspeed-file=file\n"
     "\t--soundspeed-file-format=format_id\n"
     "\t--soundspeed-async=record_kind\n"
@@ -518,6 +525,7 @@ int main(int argc, char **argv) {
       those of the sensor in use are taken. */
   bool attitude_async_simrad_auto = false;
   bool zero_heave = false;
+  bool delayed_heave = false;
   merge_t soundspeed_mode = MBPREPROCESS_MERGE_OFF;
   int soundspeed_file_format = 0;
   int soundspeed_async = MB_DATA_DATA;
@@ -560,6 +568,7 @@ int main(int argc, char **argv) {
                                       {"attitude-async", required_argument, nullptr, 0},
                                       {"attitude-sensor", required_argument, nullptr, 0},
                                       {"attitude-zero-heave", no_argument, nullptr, 0},
+                                      {"attitude-delayed-heave", no_argument, nullptr, 0},
                                       {"soundspeed-file", required_argument, nullptr, 0},
                                       {"soundspeed-file-format", required_argument, nullptr, 0},
                                       {"soundspeed-async", required_argument, nullptr, 0},
@@ -766,6 +775,9 @@ int main(int argc, char **argv) {
         }
         else if (strcmp("attitude-zero-heave", options[option_index].name) == 0) {
           zero_heave = true;
+        }
+        else if (strcmp("attitude-delayed-heave", options[option_index].name) == 0) {
+          delayed_heave = true;
         }
         /*-------------------------------------------------------
          * Define source of soundspeed - could be an external file
@@ -1234,6 +1246,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "dbg2       attitude_async:               %d\n", attitude_async);
     fprintf(stderr, "dbg2       attitude_sensor:              %d\n", attitude_sensor);
     fprintf(stderr, "dbg2       attitude_zero_heave:          %d\n", zero_heave);
+    fprintf(stderr, "dbg2       attitude_delayed_heave:       %d\n", delayed_heave);
     fprintf(stderr, "dbg2  Source of soundspeed data:\n");
     fprintf(stderr, "dbg2       soundspeed_mode:              %d\n", soundspeed_mode);
     fprintf(stderr, "dbg2       soundspeed_file:              %s\n", soundspeed_file);
@@ -1359,6 +1372,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "     attitude_async:               %d\n", attitude_async);
     fprintf(stderr, "     attitude_sensor:              %d\n", attitude_sensor);
     fprintf(stderr, "     attitude_zero_heave:          %d\n", zero_heave);
+    fprintf(stderr, "     attitude_delayed_heave:       %d\n", delayed_heave);
     fprintf(stderr, "Source of soundspeed data:\n");
     fprintf(stderr, "     soundspeed_mode:              %d\n", soundspeed_mode);
     fprintf(stderr, "     soundspeed_file:              %s\n", soundspeed_file);
@@ -1538,6 +1552,8 @@ int main(int argc, char **argv) {
   double *attitude_roll = nullptr;
   double *attitude_pitch = nullptr;
   double *attitude_heave = nullptr;
+  std::vector<double> delayed_heave_time_d;
+  std::vector<double> delayed_heave_heave;
 
   int n_soundspeed = 0;
   int n_soundspeed_alloc = 0;
@@ -1853,6 +1869,7 @@ int main(int argc, char **argv) {
   std::vector<int> heading_starts;
   std::vector<int> altitude_starts;
   std::vector<int> attitude_starts;
+  std::vector<int> delayed_heave_starts;
 
   /* open file list */
   bool read_data = false;
@@ -1931,9 +1948,10 @@ int main(int argc, char **argv) {
 
     /* Figure out if the file should be preprocessed - don't if it looks like
       the file was previously preprocessed and looks up to date  AND the
-      appropriate request has been made */
+      appropriate request has been made. The delayed heave of one file is partly in
+      the next one, so then all files are read. */
     bool proceed = true;
-    if (skip_existing) {
+    if (skip_existing && !delayed_heave) {
       if (stat(ifile, &file_status) == 0 && (file_status.st_mode & S_IFMT) != S_IFDIR) {
         input_modtime = file_status.st_mtime;
         input_size = file_status.st_size;
@@ -2174,6 +2192,7 @@ int main(int argc, char **argv) {
 			heading_starts.push_back(n_heading);
 			altitude_starts.push_back(n_altitude);
 			attitude_starts.push_back(n_attitude);
+			delayed_heave_starts.push_back(static_cast<int>(delayed_heave_time_d.size()));
 			bool attitude_in_use = false;
 
 			/* zero file count records */
@@ -2467,6 +2486,17 @@ int main(int argc, char **argv) {
 							n_attitude++;
 						}
 					}
+
+					/* get the delayed heave of a kmall motion sensor, too */
+					if (delayed_heave && iformat == MBF_KEMKMALL) {
+						nanav = mbsys_kmbes_delayed_heave(istore_ptr, nanavmax, atime_d, aheave);
+						for (int i = 0; i < nanav; i++) {
+							if (delayed_heave_time_d.empty() || atime_d[i] != delayed_heave_time_d.back()) {
+								delayed_heave_time_d.push_back(atime_d[i]);
+								delayed_heave_heave.push_back(aheave[i]);
+							}
+						}
+					}
 				}
 			}
 	
@@ -2673,6 +2703,29 @@ int main(int argc, char **argv) {
       attitude_roll[i], attitude_pitch[i], attitude_heave[i]);
   }
 #endif
+
+  /* take the delayed heave of the motion sensors, if requested, where there is one */
+  const int n_delayed_heave = static_cast<int>(delayed_heave_time_d.size());
+  if (n_delayed_heave > 0) {
+    std::set<std::pair<int, int>> overlaps_delayed_heave; /* those of the attitude data are reported above */
+    mbpreprocess_sort_table(delayed_heave_starts, n_delayed_heave,
+                            {delayed_heave_time_d.data(), delayed_heave_heave.data()}, &overlaps_delayed_heave);
+    for (int i = 0; i < n_attitude; i++) {
+      if (outside_records::covered(delayed_heave_time_d.data(), n_delayed_heave, MBPREPROCESS_HEAVE_GAP_MAX,
+                                   attitude_time_d[i])) {
+        int jdelayed = 0;
+        int interp_error = MB_ERROR_NO_ERROR;
+        mb_linear_interp(verbose, delayed_heave_time_d.data() - 1, delayed_heave_heave.data() - 1, n_delayed_heave,
+                         attitude_time_d[i], &attitude_heave[i], &jdelayed, &interp_error);
+      }
+    }
+  }
+  else if (delayed_heave) {
+    fprintf(stderr, "\nWarning: %s, so --attitude-delayed-heave\nchanges nothing\n",
+            attitude_mode_option == MBPREPROCESS_MERGE_FILE
+                ? "the heave is taken from the attitude file"
+                : "no delayed heave was found in the attitude data of the input files");
+  }
 
 	/* zero heave values if requested */
 	if (zero_heave) {
@@ -3234,6 +3287,7 @@ int main(int argc, char **argv) {
   int n_rf_attitude_missing = 0;
   int n_rf_attitude_unknown = 0;
   int n_rf_attitude_coarse = 0;
+  int n_rf_delayed_heave_missing = 0;
   double attitude_missing_max = 0.0;
   int n_rf_data_uncovered = 0;
   double data_uncovered_max = 0.0;
@@ -3668,6 +3722,7 @@ int main(int argc, char **argv) {
       n_rf_attitude_missing = 0;
       n_rf_attitude_unknown = 0;
       n_rf_attitude_coarse = 0;
+      n_rf_delayed_heave_missing = 0;
       attitude_missing_max = 0.0;
       n_rf_data_uncovered = 0;
       data_uncovered_max = 0.0;
@@ -4004,6 +4059,10 @@ int main(int argc, char **argv) {
             altitude_changed = true;
           }
           bool attitude_changed = false;
+          /* the delayed heave replaces the real-time heave of the kmall pings that have one */
+          const bool use_delayed_heave = iformat == MBF_KEMKMALL && !preprocess_pars.no_change_survey
+                                         && outside_records::covered(delayed_heave_time_d.data(), n_delayed_heave,
+                                                                     MBPREPROCESS_HEAVE_GAP_MAX, time_d);
           if (n_attitude > 0) {
             /* interp_status = */ mb_linear_interp(verbose, attitude_time_d - 1, attitude_roll - 1, n_attitude, time_d,
                              &roll_org, &jattitude, &interp_error);
@@ -4016,6 +4075,7 @@ int main(int argc, char **argv) {
             /* count kmall pings that the attitude samples do not cover (those of a file given by the
                 user are used even if they are farther apart) */
             if (iformat == MBF_KEMKMALL && kind == MB_DATA_DATA) {
+              const bool heave_used = !zero_heave && n_sensordepth < 1;
               const double gap_max =
                   attitude_mode_option == MBPREPROCESS_MERGE_FILE ? MBPREPROCESS_GAP_MAX : MBPREPROCESS_ATTITUDE_GAP_MAX;
               const double time_before = time_d - attitude_time_d[jattitude - 1];
@@ -4024,10 +4084,12 @@ int main(int argc, char **argv) {
                 n_rf_attitude_missing++;
                 attitude_missing_max = std::max(attitude_missing_max, std::min(fabs(time_before), fabs(time_after)));
               }
-              else if (replace_heave && !zero_heave && n_sensordepth < 1
+              else if (heave_used && (replace_heave || use_delayed_heave)
                        && time_before + time_after > MBPREPROCESS_HEAVE_GAP_MAX) {
                 n_rf_attitude_coarse++;
               }
+              if (heave_used && n_delayed_heave > 0 && !use_delayed_heave && !preprocess_pars.no_change_survey)
+                n_rf_delayed_heave_missing++;
             }
             else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
               attitude_outside.add(attitude_time_d, n_attitude, attitude_gap_limit, time_d);
@@ -4110,8 +4172,8 @@ int main(int argc, char **argv) {
               sensordepth_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_GAP_MAX;
           preprocess_pars.attitude_gap_max =
               attitude_mode_option == MBPREPROCESS_MERGE_FILE ? 0.0 : MBPREPROCESS_ATTITUDE_GAP_MAX;
-          preprocess_pars.move_soundings = move_soundings;
-          preprocess_pars.heave_gap_max = replace_heave ? MBPREPROCESS_HEAVE_GAP_MAX : 0.0;
+          preprocess_pars.move_soundings = move_soundings || use_delayed_heave;
+          preprocess_pars.heave_gap_max = replace_heave || use_delayed_heave ? MBPREPROCESS_HEAVE_GAP_MAX : 0.0;
           if (zero_heave)
             preprocess_pars.heave_gap_max *= -1.0;
           preprocess_pars.heave_missing = heave_missing;
@@ -4452,6 +4514,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, "\nWarning: the attitude samples around %d of %d survey records of %s are more\n"
                 "than %.2f s apart, too far for the heave: the depth of the sonar is kept as logged there\n",
                 n_rf_attitude_coarse, n_rf_data, ifile, MBPREPROCESS_HEAVE_GAP_MAX);
+      }
+      if (n_rf_delayed_heave_missing > 0) {
+        fprintf(stderr, "\nWarning: there is no delayed heave for %d of %d survey records of %s: they keep the\n"
+                "real-time heave. The delayed heave comes about two minutes later, so that of the last survey records is in\n"
+                "the next file of the survey: preprocess all files together in a datalist\n",
+                n_rf_delayed_heave_missing, n_rf_data, ifile);
       }
 
       /* warn about survey records of other formats that the records of the input files do not cover */

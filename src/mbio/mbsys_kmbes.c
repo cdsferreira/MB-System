@@ -346,6 +346,32 @@ bool mbsys_kmbes_active_position(void *store_ptr, double *time_d) {
   }
   return sensor_status & 0x0001;
 }
+
+/*--------------------------------------------------------------------*/
+/* Gives the delayed heave (m) in the samples of the current #SKM datagram (MB_DATA_NAV1
+    or MB_DATA_NAV2), with the sign of the heave from mb_extract_nnav(), and the times it
+    is valid for: motion sensors calculate it from the motion before and after a time, and
+    send it about two minutes later. Returns the number of values. This is 0 for sensors
+    without a delayed heave, and less than the number of samples if values are repeated or,
+    in damaged data, not possible. */
+int mbsys_kmbes_delayed_heave(void *store_ptr, int nmax, double *time_d, double *heave) {
+  const struct mbsys_kmbes_skm *skm = &((struct mbsys_kmbes_struct *)store_ptr)->skm;
+  int n = 0;
+  if (skm->infoPart.sensorDataContents & 0x0040) {
+    for (int i = 0; i < skm->infoPart.numSamplesArray && n < nmax; i++) {
+      const struct mbsys_kmbes_skm_sample *sample = &skm->sample[i];
+      const double sample_time_d = sample->delayedHeave.time_sec + 0.000000001 * sample->delayedHeave.time_nanosec;
+      if (sample->delayedHeave.time_sec > 0 && !(sample->KMdefault.status & 0x00000040)
+          && fabs(sample->delayedHeave.delayedHeave_m) < 100.0
+          && (n == 0 || sample_time_d != time_d[n - 1])) {
+        time_d[n] = sample_time_d;
+        heave[n] = sample->delayedHeave.delayedHeave_m;
+        n++;
+      }
+    }
+  }
+  return n;
+}
 /*--------------------------------------------------------------------*/
 /* Returns the speed of a #SPO or #CPO datagram (m/s), or 0.0 if it has none (-1 or 65535), so that the
     speed is calculated from the positions. */

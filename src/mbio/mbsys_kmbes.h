@@ -1883,6 +1883,7 @@ int mbsys_kmbes_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int *
 int mbsys_kmbes_active_attitude_system(void *store_ptr);
 int mbsys_kmbes_active_navigation_system(void *store_ptr);
 bool mbsys_kmbes_active_position(void *store_ptr, double *time_d);
+int mbsys_kmbes_delayed_heave(void *store_ptr, int nmax, double *time_d, double *heave);
 double mbsys_kmbes_logged_speed(double speed);
 int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
                             void *platform_ptr, void *preprocess_pars_ptr, int *error);

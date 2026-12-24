@@ -478,6 +478,66 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(swath.depth, logged.depth - (1.8 - logged.water_level), delta=0.001)
       self.assertAlmostEqual(swath.water_level, 1.8, delta=0.001)
 
+  def testDelayedHeave(self):
+    """The delayed heave of a motion sensor replaces the real-time heave in the depth of the sonar and in the soundings. It
+    comes with its own times 132 s later, so that of the last pings of a file is in the next file. Here this is the same
+    file with later times, and with a delayed heave that is 0.3 m greater than the heave and repeated in four samples, as
+    some sensors give it. Four samples have an impossible one, as in damaged data. Without the next file, or without a
+    delayed heave in the data, nothing changes."""
+    ping, = swaths(self.em712)
+    later = bytearray(self.em712)
+    for start, _, kind, _ in datagrams(self.em712):
+      seconds, = struct.unpack_from('<I', later, start + 12)
+      struct.pack_into('<I', later, start + 12, seconds + 132)
+      if kind == b'#SKM':
+        info_size, _, _, _, number, size = struct.unpack_from('<HBBHHH', later, start + 20)
+        places = [start + 20 + info_size + i * size for i in range(number)]
+        for i, place in enumerate(places):
+          seconds, nanoseconds = struct.unpack_from('<II', self.em712, places[i - i % 4] + 8)
+          heave, = struct.unpack_from('<f', self.em712, places[i - i % 4] + 52)
+          if abs(seconds + 1e-9 * nanoseconds - ping.time) < 0.02:
+            heave = (math.nan, math.inf, 1e30, -500.0)[i // 4 % 4]
+          struct.pack_into('<IIf', later, place + size - 12, seconds, nanoseconds, heave + 0.3)
+          struct.pack_into('<I', later, place + 8, struct.unpack_from('<I', later, place + 8)[0] + 132)
+    self.write('later.kmall', bytes(later))
+    self.write('list.mb-1', 'file.kmall 261\nlater.kmall 261\n')
+    output, _ = self.preprocess(self.em712)
+    depth = swaths(output)[0].depth
+    before = self.soundings()
+    for name, change, missing in ('file.kmall', 0.0, 'file.kmall'), ('list.mb-1', 0.3, 'later.kmall'):
+      with self.subTest(name=name):
+        _, messages = self.run_program('mbpreprocess', '--input=' + name, '--attitude-delayed-heave')
+        self.assertEqual(re.findall('no delayed heave for (.*?):', messages), ['1 of 1 survey records of ' + missing])
+        self.assertAlmostEqual(swaths(self.read('file.mb261'))[0].depth - depth, change, delta=0.001)
+        after = self.soundings()
+        self.assertGreater(len(after), 100)
+        self.assertEqual(len(before), len(after))
+        for old, new in zip(before, after):
+          self.assertAlmostEqual(new[1] - old[1], change, delta=0.002)
+
+    # the output of the first file is made again, that of the second one, which has its delayed heave, is up to date
+    expected = self.read('file.mb261')
+    os.remove(os.path.join(self.directory.name, 'file.mb261'))
+    for name in ('file.kmall', 'later.kmall'):
+      os.utime(os.path.join(self.directory.name, name), (1.0e9, 1.0e9))
+    self.run_program('mbpreprocess', '--input=list.mb-1', '--attitude-delayed-heave', '--skip-existing')
+    self.assertEqual(swaths(self.read('file.mb261')), swaths(expected))
+
+    # data without a delayed heave, alone and together with a file that has one, and with an attitude file
+    expected, _ = self.preprocess(self.em304)
+    output, messages = self.preprocess(self.em304, '--attitude-delayed-heave')
+    self.assertIn('no delayed heave was found', messages)
+    self.assertEqual(output, expected)
+    self.write('list.mb-1', 'file.kmall 261\nlater.kmall 261\n')
+    _, messages = self.run_program('mbpreprocess', '--input=list.mb-1', '--attitude-delayed-heave')
+    self.assertIn('no delayed heave for 2 of 2 survey records of file.kmall', messages)
+    self.assertEqual(self.read('file.mb261'), expected)
+    self.write('attitude.txt', ''.join('%.6f %.3f %.3f %.3f\n' % (sample.time, sample.roll, sample.pitch, sample.heave)
+                                       for sample in samples(self.em712, 1)))
+    _, messages = self.preprocess(self.em712, '--attitude-file=attitude.txt', '--attitude-file-format=1',
+                                  '--attitude-delayed-heave')
+    self.assertIn('the heave is taken from the attitude file', messages)
+
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
     sonar reference point is acrosstrack that of the receive array, 1.29 m from the transmit array."""
