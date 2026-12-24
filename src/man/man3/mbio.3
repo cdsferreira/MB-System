@@ -7053,7 +7053,8 @@ The function \fBmb_platform_orientation_offset\fP returns just the
 mounting angle offsets (\fI*target_hdg_offset\fP,
 \fI*target_roll_offset\fP, \fI*target_pitch_offset\fP) of offset
 number \fItargetsensoroffset\fP of sensor number \fItargetsensor\fP
-of the platform pointed to by \fIplatform_ptr\fP.
+of the platform pointed to by \fIplatform_ptr\fP. If the sensor has
+fewer offsets, the angles of its first offset are returned.
 
 \---------------------------------------------------------
 .br

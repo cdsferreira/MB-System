@@ -1041,8 +1041,9 @@ of a multibeam the first set of offsets is for the transmit array, and in the ca
 stereo camera rig the first offsets are for the left camera. Each \fB--sensor-offsets\fP,
 \fB--sensor-offset-positions\fP or \fB--sensor-offset-angles\fP starts a new set of offsets, so
 that the position and the angles of the same element have to be given together with
-\fB--sensor-offsets\fP. A sensor for which no offsets are given is at the origin of the platform,
-with angular offsets of zero.
+\fB--sensor-offsets\fP. A multibeam with a single set of offsets has the same angular offsets for
+both arrays. A sensor for which no offsets are given is at the origin of the platform, with angular
+offsets of zero.
 .TP
 \fB--sensor-offset-positions\fP=\fIx/y/z\fP
 Used to set the positional (x, y, and z) offsets

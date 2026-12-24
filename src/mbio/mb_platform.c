@@ -2412,6 +2412,9 @@ int mb_platform_orientation_offset(int verbose, void *platform_ptr, int targetse
     else {
       /* get sensor structures */
       struct mb_sensor_struct *sensor_target = &platform->sensors[targetsensor];
+      /* a sonar with one set of offsets has the same offsets for its transmit and receive arrays */
+      if (targetsensoroffset >= sensor_target->num_offsets)
+        targetsensoroffset = 0;
       struct mb_sensor_struct *sensor_heading = &platform->sensors[platform->source_heading];
       struct mb_sensor_struct *sensor_rollpitch = &platform->sensors[platform->source_rollpitch];
 

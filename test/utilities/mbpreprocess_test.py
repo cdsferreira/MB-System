@@ -570,6 +570,13 @@ class MbpreprocessPlatformTest(PreprocessTestCase):
       after = self.soundings(self.preprocess('a.mb58', 58, self.platform(offsets, missing=source)), 59)
       self.assertEqual(expected, after, source)
 
+  def testOneSetOfOffsets(self):
+    # The angular offsets of a sonar with one set of offsets are those of its transmit and its receive array.
+    self.write('a.mb58', self.raw[58])
+    one, two = [self.soundings(self.preprocess('a.mb58', 58, self.platform(('2/3/-10/0.5/1.0/0.3',) * number)), 59)
+                for number in (1, 2)]
+    self.assertEqual(two, one)
+
   def testSensorWithoutOffsets(self):
     # A sensor for which mbmakeplatform got no offsets is at the origin of the platform.
     for iformat, output_format in ((51, 57), (58, 59)):
