@@ -512,6 +512,11 @@ class KmallProgramsTest(unittest.TestCase):
     for line in 'BATHCUTSPEED 10', 'BATHCUTSPEED:10:20', 'TIDFILE sonardepth.txt':
       with self.subTest(line=line):
         self.assertEqual(processed(line), (before, True))
+    # a misspelled name is not taken for a shorter one, here DRAFT and SVP, and a value has to follow the name
+    self.assertNotEqual(processed('DRAFTMODE 1', 'DRAFTOFFSET 1.0')[0], before)
+    for line in 'DRAFTOFSET 1.0', 'DRAFTOFFSET:1.0', 'DRAFTOFFSET', 'SVPFIL sonardepth.txt':
+      with self.subTest(line=line):
+        self.assertEqual(processed('DRAFTMODE 1', line), (before, True))
 
   def testInputListStays(self):
     """mbgrid and mbmosaic write the list of the files used as root.mb-1. With an input list of this name, or with such a list

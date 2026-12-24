@@ -468,30 +468,33 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						buffer[len - 2] = '\0';
 				}
 
+				/* the whole name at the start of the line has to match, and its value has to be there */
+				char name[MBP_FILENAMESIZE];
+				snprintf(name, sizeof(name), "%.*s", (int)strcspn(buffer, " \t\r\n"), buffer);
 				bool used = true;
 
 				/* general parameters */
-				if (strncmp(buffer, "EXPLICIT", 8) == 0) {
+				if (strcmp(name, "EXPLICIT") == 0) {
 					explicit = true;
 				}
-				else if (strncmp(buffer, "INFILE", 6) == 0 && !process->mbp_ifile_specified) {
+				else if (strcmp(name, "INFILE") == 0 && !process->mbp_ifile_specified) {
 					mb_pr_read_path(buffer, process->mbp_ifile, sizeof(process->mbp_ifile));
 					process->mbp_ifile_specified = true;
 				}
-				else if (strncmp(buffer, "OUTFILE", 7) == 0 && !process->mbp_ofile_specified) {
+				else if (strcmp(name, "OUTFILE") == 0 && !process->mbp_ofile_specified) {
 					mb_pr_read_path(buffer, process->mbp_ofile, sizeof(process->mbp_ofile));
 					process->mbp_ofile_specified = true;
 				}
-				else if (strncmp(buffer, "FORMAT", 6) == 0 && !process->mbp_format_specified) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_format);
-					process->mbp_format_specified = true;
+				else if (strcmp(name, "FORMAT") == 0 && !process->mbp_format_specified) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_format) == 1;
+					process->mbp_format_specified = used;
 				}
 
 				/* navigation merging */
-				else if (strncmp(buffer, "NAVMODE", 7) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_mode);
+				else if (strcmp(name, "NAVMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_mode) == 1;
 				}
-				else if (strncmp(buffer, "NAVFILE", 7) == 0) {
+				else if (strcmp(name, "NAVFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_navfile, sizeof(process->mbp_navfile));
 					if (!explicit) {
 						process->mbp_nav_mode = MBP_NAV_ON;
@@ -501,105 +504,105 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						process->mbp_nav_attitude = MBP_NAV_ON;
 					}
 				}
-				else if (strncmp(buffer, "NAVFORMAT", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_format);
+				else if (strcmp(name, "NAVFORMAT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_format) == 1;
 				}
-				else if (strncmp(buffer, "NAVHEADING", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_heading);
+				else if (strcmp(name, "NAVHEADING") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_heading) == 1;
 				}
-				else if (strncmp(buffer, "NAVSPEED", 8) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_speed);
+				else if (strcmp(name, "NAVSPEED") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_speed) == 1;
 				}
-				else if (strncmp(buffer, "NAVDRAFT", 8) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_draft);
+				else if (strcmp(name, "NAVDRAFT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_draft) == 1;
 				}
-				else if (strncmp(buffer, "NAVATTITUDE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_attitude);
+				else if (strcmp(name, "NAVATTITUDE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_attitude) == 1;
 				}
-				else if (strncmp(buffer, "NAVINTERP", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_algorithm);
+				else if (strcmp(name, "NAVINTERP") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_algorithm) == 1;
 				}
-				else if (strncmp(buffer, "NAVTIMESHIFT", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_timeshift);
+				else if (strcmp(name, "NAVTIMESHIFT") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_timeshift) == 1;
 				}
 
 				/* navigation offsets and shifts */
-				else if (strncmp(buffer, "NAVOFFSETX", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_offsetx);
+				else if (strcmp(name, "NAVOFFSETX") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_offsetx) == 1;
 				}
-				else if (strncmp(buffer, "NAVOFFSETY", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_offsety);
+				else if (strcmp(name, "NAVOFFSETY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_offsety) == 1;
 				}
-				else if (strncmp(buffer, "NAVOFFSETZ", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_offsetz);
+				else if (strcmp(name, "NAVOFFSETZ") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_offsetz) == 1;
 				}
-				else if (strncmp(buffer, "NAVSHIFTLON", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_shiftlon);
+				else if (strcmp(name, "NAVSHIFTLON") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_shiftlon) == 1;
 				}
-				else if (strncmp(buffer, "NAVSHIFTLAT", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_shiftlat);
+				else if (strcmp(name, "NAVSHIFTLAT") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_shiftlat) == 1;
 				}
-				else if (strncmp(buffer, "NAVSHIFTX", 9) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_shiftx);
+				else if (strcmp(name, "NAVSHIFTX") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_shiftx) == 1;
 				}
-				else if (strncmp(buffer, "NAVSHIFTY", 9) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_nav_shifty);
+				else if (strcmp(name, "NAVSHIFTY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_nav_shifty) == 1;
 				}
-				else if (strncmp(buffer, "NAVSHIFT", 8) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_nav_shift);
+				else if (strcmp(name, "NAVSHIFT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_nav_shift) == 1;
 				}
 
 				/* adjusted navigation merging */
-				else if (strncmp(buffer, "NAVADJMODE", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_navadj_mode);
+				else if (strcmp(name, "NAVADJMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_navadj_mode) == 1;
 				}
-				else if (strncmp(buffer, "NAVADJFILE", 10) == 0) {
+				else if (strcmp(name, "NAVADJFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_navadjfile, sizeof(process->mbp_navadjfile));
 					if (!explicit && process->mbp_navadj_mode == MBP_NAVADJ_OFF) {
 						process->mbp_navadj_mode = MBP_NAVADJ_LLZ;
 					}
 				}
-				else if (strncmp(buffer, "NAVADJINTERP", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_navadj_algorithm);
+				else if (strcmp(name, "NAVADJINTERP") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_navadj_algorithm) == 1;
 				}
 
 				/* attitude merging */
-				else if (strncmp(buffer, "ATTITUDEMODE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_attitude_mode);
+				else if (strcmp(name, "ATTITUDEMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_attitude_mode) == 1;
 				}
-				else if (strncmp(buffer, "ATTITUDEFILE", 12) == 0) {
+				else if (strcmp(name, "ATTITUDEFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_attitudefile, sizeof(process->mbp_attitudefile));
 					if (!explicit) {
 						process->mbp_attitude_mode = MBP_ATTITUDE_ON;
 					}
 				}
-				else if (strncmp(buffer, "ATTITUDEFORMAT", 14) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_attitude_format);
+				else if (strcmp(name, "ATTITUDEFORMAT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_attitude_format) == 1;
 				}
 
 				/* sensordepth merging - mb_pr_writepar() writes the names in small letters, the man pages
 				    and older parameter files use capital letters */
-				else if (strncmp(buffer, "sensordepthMODE", 15) == 0 || strncmp(buffer, "SENSORDEPTHMODE", 15) == 0 ||
-				         strncmp(buffer, "SONARDEPTHMODE", 14) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sensordepth_mode);
+				else if (strcmp(name, "sensordepthMODE") == 0 || strcmp(name, "SENSORDEPTHMODE") == 0 ||
+				         strcmp(name, "SONARDEPTHMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sensordepth_mode) == 1;
 				}
-				else if (strncmp(buffer, "sensordepthFILE", 15) == 0 || strncmp(buffer, "SENSORDEPTHFILE", 15) == 0 ||
-				         strncmp(buffer, "SONARDEPTHFILE", 14) == 0) {
+				else if (strcmp(name, "sensordepthFILE") == 0 || strcmp(name, "SENSORDEPTHFILE") == 0 ||
+				         strcmp(name, "SONARDEPTHFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_sensordepthfile, sizeof(process->mbp_sensordepthfile));
 					if (!explicit) {
 						process->mbp_sensordepth_mode = MBP_SENSORDEPTH_ON;
 					}
 				}
-				else if (strncmp(buffer, "sensordepthFORMAT", 17) == 0 || strncmp(buffer, "SENSORDEPTHFORMAT", 17) == 0 ||
-				         strncmp(buffer, "SONARDEPTHFORMAT", 16) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sensordepth_format);
+				else if (strcmp(name, "sensordepthFORMAT") == 0 || strcmp(name, "SENSORDEPTHFORMAT") == 0 ||
+				         strcmp(name, "SONARDEPTHFORMAT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sensordepth_format) == 1;
 				}
 
 				/* data cutting */
-				else if (strncmp(buffer, "DATACUTCLEAR", 12) == 0) {
+				else if (strcmp(name, "DATACUTCLEAR") == 0) {
 					process->mbp_cut_num = 0;
 				}
-				else if (strncmp(buffer, "DATACUT", 7) == 0) {
+				else if (strcmp(name, "DATACUT") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %d %d %lf %lf", dummy, &process->mbp_cut_kind[process->mbp_cut_num],
 					           &process->mbp_cut_mode[process->mbp_cut_num], &process->mbp_cut_min[process->mbp_cut_num],
@@ -610,7 +613,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "BATHCUTNUMBER", 13) == 0) {
+				else if (strcmp(name, "BATHCUTNUMBER") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -622,7 +625,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "BATHCUTDISTANCE", 15) == 0) {
+				else if (strcmp(name, "BATHCUTDISTANCE") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -634,7 +637,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "BATHCUTSPEED", 12) == 0) {
+				else if (strcmp(name, "BATHCUTSPEED") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -646,7 +649,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "AMPCUTNUMBER", 12) == 0) {
+				else if (strcmp(name, "AMPCUTNUMBER") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -658,7 +661,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "AMPCUTDISTANCE", 14) == 0) {
+				else if (strcmp(name, "AMPCUTDISTANCE") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -670,7 +673,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "AMPCUTSPEED", 11) == 0) {
+				else if (strcmp(name, "AMPCUTSPEED") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -682,7 +685,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "SSCUTNUMBER", 11) == 0) {
+				else if (strcmp(name, "SSCUTNUMBER") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -694,7 +697,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "SSCUTDISTANCE", 13) == 0) {
+				else if (strcmp(name, "SSCUTDISTANCE") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -706,7 +709,7 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 						used = false;
 					}
 				}
-				else if (strncmp(buffer, "SSCUTSPEED", 10) == 0) {
+				else if (strcmp(name, "SSCUTSPEED") == 0) {
 					if (process->mbp_cut_num < MBP_CUT_NUM_MAX &&
 					    sscanf(buffer, "%s %lf %lf", dummy, &process->mbp_cut_min[process->mbp_cut_num],
 					           &process->mbp_cut_max[process->mbp_cut_num]) == 3) {
@@ -720,10 +723,10 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 
 				/* bathymetry editing */
-				else if (strncmp(buffer, "EDITSAVEMODE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_edit_mode);
+				else if (strcmp(name, "EDITSAVEMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_edit_mode) == 1;
 				}
-				else if (strncmp(buffer, "EDITSAVEFILE", 12) == 0) {
+				else if (strcmp(name, "EDITSAVEFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_editfile, sizeof(process->mbp_editfile));
 					if (!explicit) {
 						process->mbp_edit_mode = MBP_EDIT_ON;
@@ -731,51 +734,51 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 
 				/* bathymetry recalculation */
-				else if (strncmp(buffer, "RAYTRACE", 8) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_svp_mode);
+				else if (strcmp(name, "RAYTRACE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_svp_mode) == 1;
 				}
-				else if (strncmp(buffer, "SVPMODE", 7) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_svp_mode);
+				else if (strcmp(name, "SVPMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_svp_mode) == 1;
 				}
-				else if (strncmp(buffer, "SVPFILE", 7) == 0) {
+				else if (strcmp(name, "SVPFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_svpfile, sizeof(process->mbp_svpfile));
 					if (!explicit && process->mbp_svp_mode == MBP_SVP_OFF) {
 						process->mbp_svp_mode = MBP_SVP_ON;
 					}
 				}
-				else if (strncmp(buffer, "SVP", 3) == 0) {
+				else if (strcmp(name, "SVP") == 0) {
 					mb_pr_read_path(buffer, process->mbp_svpfile, sizeof(process->mbp_svpfile));
 					if (!explicit && process->mbp_svp_mode == MBP_SVP_OFF) {
 						process->mbp_svp_mode = MBP_SVP_ON;
 					}
 				}
-				else if (strncmp(buffer, "SSVMODE", 7) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ssv_mode);
+				else if (strcmp(name, "SSVMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ssv_mode) == 1;
 				}
-				else if (strncmp(buffer, "SSV", 3) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_ssv);
+				else if (strcmp(name, "SSV") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_ssv) == 1;
 				}
-				else if (strncmp(buffer, "TTMODE", 6) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_tt_mode);
+				else if (strcmp(name, "TTMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_tt_mode) == 1;
 				}
-				else if (strncmp(buffer, "TTMULTIPLY", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_tt_mult);
+				else if (strcmp(name, "TTMULTIPLY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_tt_mult) == 1;
 				}
-				else if (strncmp(buffer, "ANGLEMODE", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_angle_mode);
+				else if (strcmp(name, "ANGLEMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_angle_mode) == 1;
 				}
-				else if (strncmp(buffer, "CORRECTED", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_corrected);
+				else if (strcmp(name, "CORRECTED") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_corrected) == 1;
 				}
-				else if (strncmp(buffer, "SOUNDSPEEDREF", 13) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_corrected);
+				else if (strcmp(name, "SOUNDSPEEDREF") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_corrected) == 1;
 				}
 
 				/* static beam bathymetry correction */
-				else if (strncmp(buffer, "STATICMODE", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_static_mode);
+				else if (strcmp(name, "STATICMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_static_mode) == 1;
 				}
-				else if (strncmp(buffer, "STATICFILE", 10) == 0) {
+				else if (strcmp(name, "STATICFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_staticfile, sizeof(process->mbp_staticfile));
 					if (!explicit && process->mbp_static_mode == MBP_STATIC_OFF) {
 						process->mbp_static_mode = MBP_STATIC_BEAM_ON;
@@ -783,287 +786,287 @@ int mb_pr_readpar(int verbose, char *file, int lookforfiles, struct mb_process_s
 				}
 
 				/* draft correction */
-				else if (strncmp(buffer, "DRAFTMODE", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_draft_mode);
+				else if (strcmp(name, "DRAFTMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_draft_mode) == 1;
 				}
-				else if (strncmp(buffer, "DRAFTOFFSET", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_draft_offset);
+				else if (strcmp(name, "DRAFTOFFSET") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_draft_offset) == 1;
 				}
-				else if (strncmp(buffer, "DRAFTMULTIPLY", 13) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_draft_mult);
+				else if (strcmp(name, "DRAFTMULTIPLY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_draft_mult) == 1;
 				}
-				else if (strncmp(buffer, "DRAFT", 5) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_draft);
+				else if (strcmp(name, "DRAFT") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_draft) == 1;
 				}
 
 				/* heave correction */
-				else if (strncmp(buffer, "HEAVEMODE", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_heave_mode);
+				else if (strcmp(name, "HEAVEMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_heave_mode) == 1;
 				}
-				else if (strncmp(buffer, "HEAVEOFFSET", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_heave);
+				else if (strcmp(name, "HEAVEOFFSET") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_heave) == 1;
 				}
-				else if (strncmp(buffer, "HEAVEMULTIPLY", 13) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_heave_mult);
+				else if (strcmp(name, "HEAVEMULTIPLY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_heave_mult) == 1;
 				}
 
 				/* lever correction */
-				else if (strncmp(buffer, "LEVERMODE", 9) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_lever_mode);
+				else if (strcmp(name, "LEVERMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_lever_mode) == 1;
 				}
-				else if (strncmp(buffer, "VRUOFFSETX", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_vru_offsetx);
+				else if (strcmp(name, "VRUOFFSETX") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_vru_offsetx) == 1;
 				}
-				else if (strncmp(buffer, "VRUOFFSETY", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_vru_offsety);
+				else if (strcmp(name, "VRUOFFSETY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_vru_offsety) == 1;
 				}
-				else if (strncmp(buffer, "VRUOFFSETZ", 10) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_vru_offsetz);
+				else if (strcmp(name, "VRUOFFSETZ") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_vru_offsetz) == 1;
 				}
-				else if (strncmp(buffer, "SONAROFFSETX", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_sonar_offsetx);
+				else if (strcmp(name, "SONAROFFSETX") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_sonar_offsetx) == 1;
 				}
-				else if (strncmp(buffer, "SONAROFFSETY", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_sonar_offsety);
+				else if (strcmp(name, "SONAROFFSETY") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_sonar_offsety) == 1;
 				}
-				else if (strncmp(buffer, "SONAROFFSETZ", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_sonar_offsetz);
+				else if (strcmp(name, "SONAROFFSETZ") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_sonar_offsetz) == 1;
 				}
 
 				/* roll correction */
-				else if (strncmp(buffer, "ROLLBIASMODE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_rollbias_mode);
+				else if (strcmp(name, "ROLLBIASMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_rollbias_mode) == 1;
 				}
-				else if (strncmp(buffer, "ROLLBIASPORT", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_rollbias_port);
+				else if (strcmp(name, "ROLLBIASPORT") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_rollbias_port) == 1;
 				}
-				else if (strncmp(buffer, "ROLLBIASSTBD", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_rollbias_stbd);
+				else if (strcmp(name, "ROLLBIASSTBD") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_rollbias_stbd) == 1;
 				}
-				else if (strncmp(buffer, "ROLLBIAS", 8) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_rollbias);
+				else if (strcmp(name, "ROLLBIAS") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_rollbias) == 1;
 				}
 
 				/* pitch correction */
-				else if (strncmp(buffer, "PITCHBIASMODE", 13) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_pitchbias_mode);
+				else if (strcmp(name, "PITCHBIASMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_pitchbias_mode) == 1;
 				}
-				else if (strncmp(buffer, "PITCHBIAS", 9) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_pitchbias);
+				else if (strcmp(name, "PITCHBIAS") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_pitchbias) == 1;
 				}
 
 				/* heading correction */
-				else if (strncmp(buffer, "HEADINGMODE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_heading_mode);
+				else if (strcmp(name, "HEADINGMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_heading_mode) == 1;
 				}
-				else if (strncmp(buffer, "HEADINGOFFSET", 13) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_headingbias);
+				else if (strcmp(name, "HEADINGOFFSET") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_headingbias) == 1;
 				}
 
 				/* tide correction */
-				else if (strncmp(buffer, "TIDEMODE", 8) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_tide_mode);
+				else if (strcmp(name, "TIDEMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_tide_mode) == 1;
 				}
-				else if (strncmp(buffer, "TIDEFILE", 8) == 0) {
+				else if (strcmp(name, "TIDEFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_tidefile, sizeof(process->mbp_tidefile));
 					if (!explicit) {
 						process->mbp_tide_mode = MBP_TIDE_ON;
 					}
 				}
-				else if (strncmp(buffer, "TIDEFORMAT", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_tide_format);
+				else if (strcmp(name, "TIDEFORMAT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_tide_format) == 1;
 				}
 
 				/* amplitude correction */
-				else if (strncmp(buffer, "AMPCORRMODE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ampcorr_mode);
+				else if (strcmp(name, "AMPCORRMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ampcorr_mode) == 1;
 				}
-				else if (strncmp(buffer, "AMPCORRFILE", 11) == 0) {
+				else if (strcmp(name, "AMPCORRFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_ampcorrfile, sizeof(process->mbp_ampcorrfile));
 					if (!explicit) {
 						process->mbp_ampcorr_mode = MBP_AMPCORR_ON;
 					}
 				}
-				else if (strncmp(buffer, "AMPCORRTYPE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ampcorr_type);
+				else if (strcmp(name, "AMPCORRTYPE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ampcorr_type) == 1;
 				}
-				else if (strncmp(buffer, "AMPCORRSYMMETRY", 15) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ampcorr_symmetry);
+				else if (strcmp(name, "AMPCORRSYMMETRY") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ampcorr_symmetry) == 1;
 				}
-				else if (strncmp(buffer, "AMPCORRANGLE", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_ampcorr_angle);
+				else if (strcmp(name, "AMPCORRANGLE") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_ampcorr_angle) == 1;
 				}
-				else if (strncmp(buffer, "AMPCORRSLOPE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ampcorr_slope);
+				else if (strcmp(name, "AMPCORRSLOPE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ampcorr_slope) == 1;
 				}
-				else if (strncmp(buffer, "AMPCORRREFERENCE", 16) == 0) {
-					sscanf(buffer, "%s %lf/%lf", dummy, &process->mbp_ampcorr_refmin, &process->mbp_ampcorr_refmax);
+				else if (strcmp(name, "AMPCORRREFERENCE") == 0) {
+					used = sscanf(buffer, "%*s %lf/%lf", &process->mbp_ampcorr_refmin, &process->mbp_ampcorr_refmax) == 2;
 				}
-				else if (strncmp(buffer, "AMPCORRTHEMEFILE", 16) == 0) {
+				else if (strcmp(name, "AMPCORRTHEMEFILE") == 0) {
 					sscanf(buffer, "%1023s %1023s", dummy, process->mbp_ampcorr_themefile);
 				}
 
 				/* sidescan correction */
-				else if (strncmp(buffer, "SSCORRMODE", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sscorr_mode);
+				else if (strcmp(name, "SSCORRMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sscorr_mode) == 1;
 				}
-				else if (strncmp(buffer, "SSCORRFILE", 10) == 0) {
+				else if (strcmp(name, "SSCORRFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_sscorrfile, sizeof(process->mbp_sscorrfile));
 					if (!explicit) {
 						process->mbp_sscorr_mode = MBP_SSCORR_ON;
 					}
 				}
-				else if (strncmp(buffer, "SSCORRTYPE", 10) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sscorr_type);
+				else if (strcmp(name, "SSCORRTYPE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sscorr_type) == 1;
 				}
-				else if (strncmp(buffer, "SSCORRSYMMETRY", 14) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sscorr_symmetry);
+				else if (strcmp(name, "SSCORRSYMMETRY") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sscorr_symmetry) == 1;
 				}
-				else if (strncmp(buffer, "SSCORRANGLE", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_sscorr_angle);
+				else if (strcmp(name, "SSCORRANGLE") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_sscorr_angle) == 1;
 				}
-				else if (strncmp(buffer, "SSCORRSLOPE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_sscorr_slope);
+				else if (strcmp(name, "SSCORRSLOPE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_sscorr_slope) == 1;
 				}
-				else if (strncmp(buffer, "SSCORRREFERENCE", 15) == 0) {
-					sscanf(buffer, "%s %lf/%lf", dummy, &process->mbp_sscorr_refmin, &process->mbp_sscorr_refmax);
+				else if (strcmp(name, "SSCORRREFERENCE") == 0) {
+					used = sscanf(buffer, "%*s %lf/%lf", &process->mbp_sscorr_refmin, &process->mbp_sscorr_refmax) == 2;
 				}
-				else if (strncmp(buffer, "SSCORRTHEMEFILE", 15) == 0) {
+				else if (strcmp(name, "SSCORRTHEMEFILE") == 0) {
 					sscanf(buffer, "%1023s %1023s", dummy, process->mbp_sscorr_themefile);
 				}
 
 				/* amplitude/sidescan topography correction */
-				else if (strncmp(buffer, "AMPSSCORRTOPOFILE", 17) == 0) {
+				else if (strcmp(name, "AMPSSCORRTOPOFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_ampsscorr_topofile, sizeof(process->mbp_ampsscorr_topofile));
 				}
 
 				/* backscatter level reduction */
-				else if (strncmp(buffer, "BSLEVELMODE", 11) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_mode);
+				else if (strcmp(name, "BSLEVELMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_bslevel_mode) == 1;
 				}
-				else if (strncmp(buffer, "BSLEVELSLOPE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_slope);
+				else if (strcmp(name, "BSLEVELSLOPE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_bslevel_slope) == 1;
 				}
-				else if (strncmp(buffer, "BSLEVELLAMBERT", 14) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_lambert);
+				else if (strcmp(name, "BSLEVELLAMBERT") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_bslevel_lambert) == 1;
 				}
 				/* BSLEVELABSORPTIONFILE before BSLEVELABSORPTION, which is its prefix */
-				else if (strncmp(buffer, "BSLEVELABSORPTIONFILE", 21) == 0) {
+				else if (strcmp(name, "BSLEVELABSORPTIONFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_bslevel_absorptionfile, sizeof(process->mbp_bslevel_absorptionfile));
 				}
-				else if (strncmp(buffer, "BSLEVELABSORPTION", 17) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_bslevel_absorption);
+				else if (strcmp(name, "BSLEVELABSORPTION") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_bslevel_absorption) == 1;
 				}
-				else if (strncmp(buffer, "BSPATTERNMODE", 13) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_bspattern_mode);
+				else if (strcmp(name, "BSPATTERNMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_bspattern_mode) == 1;
 				}
-				else if (strncmp(buffer, "BSPATTERNFILE", 13) == 0) {
+				else if (strcmp(name, "BSPATTERNFILE") == 0) {
 					mb_pr_read_path(buffer, process->mbp_bspattern_file, sizeof(process->mbp_bspattern_file));
 				}
-				else if (strncmp(buffer, "BSLEVELBEAMWIDTH", 16) == 0) {
-					sscanf(buffer, "%s %lf/%lf", dummy, &process->mbp_bslevel_beamwidth_along,
-					       &process->mbp_bslevel_beamwidth_across);
+				else if (strcmp(name, "BSLEVELBEAMWIDTH") == 0) {
+					used = sscanf(buffer, "%*s %lf/%lf", &process->mbp_bslevel_beamwidth_along,
+					       &process->mbp_bslevel_beamwidth_across) == 2;
 				}
 
 				/* sidescan recalculation */
-				else if (strncmp(buffer, "SSRECALCMODE", 12) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ssrecalc_mode);
+				else if (strcmp(name, "SSRECALCMODE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ssrecalc_mode) == 1;
 				}
-				else if (strncmp(buffer, "SSPIXELSIZE", 11) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_ssrecalc_pixelsize);
+				else if (strcmp(name, "SSPIXELSIZE") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_ssrecalc_pixelsize) == 1;
 				}
-				else if (strncmp(buffer, "SSSWATHWIDTH", 12) == 0) {
-					sscanf(buffer, "%s %lf", dummy, &process->mbp_ssrecalc_swathwidth);
+				else if (strcmp(name, "SSSWATHWIDTH") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_ssrecalc_swathwidth) == 1;
 				}
-				else if (strncmp(buffer, "SSINTERPOLATE", 13) == 0) {
-					sscanf(buffer, "%s %d", dummy, &process->mbp_ssrecalc_interpolate);
+				else if (strcmp(name, "SSINTERPOLATE") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_ssrecalc_interpolate) == 1;
 				}
 
 				/* metadata strings */
-				else if (strncmp(buffer, "METAVESSEL", 10) == 0) {
+				else if (strcmp(name, "METAVESSEL") == 0) {
 					strncpy(process->mbp_meta_vessel, &buffer[11], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METAINSTITUTION", 15) == 0) {
+				else if (strcmp(name, "METAINSTITUTION") == 0) {
 					strncpy(process->mbp_meta_institution, &buffer[16], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METAPLATFORM", 12) == 0) {
+				else if (strcmp(name, "METAPLATFORM") == 0) {
 					strncpy(process->mbp_meta_platform, &buffer[13], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METASONARVERSION", 16) == 0) {
+				else if (strcmp(name, "METASONARVERSION") == 0) {
 					strncpy(process->mbp_meta_sonarversion, &buffer[17], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METASONAR", 9) == 0) {
+				else if (strcmp(name, "METASONAR") == 0) {
 					strncpy(process->mbp_meta_sonar, &buffer[10], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METACRUISEID", 12) == 0) {
+				else if (strcmp(name, "METACRUISEID") == 0) {
 					strncpy(process->mbp_meta_cruiseid, &buffer[13], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METACRUISENAME", 14) == 0) {
+				else if (strcmp(name, "METACRUISENAME") == 0) {
 					strncpy(process->mbp_meta_cruisename, &buffer[15], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METAPIINSTITUTION", 17) == 0) {
+				else if (strcmp(name, "METAPIINSTITUTION") == 0) {
 					strncpy(process->mbp_meta_piinstitution, &buffer[18], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METACLIENT", 10) == 0) {
+				else if (strcmp(name, "METACLIENT") == 0) {
 					strncpy(process->mbp_meta_client, &buffer[11], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METASVCORRECTED", 15) == 0) {
-					sscanf(buffer, "METASVCORRECTED %d", &process->mbp_meta_svcorrected);
+				else if (strcmp(name, "METASVCORRECTED") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_meta_svcorrected) == 1;
 				}
-				else if (strncmp(buffer, "METATIDECORRECTED", 17) == 0) {
-					sscanf(buffer, "METATIDECORRECTED %d", &process->mbp_meta_tidecorrected);
+				else if (strcmp(name, "METATIDECORRECTED") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_meta_tidecorrected) == 1;
 				}
-				else if (strncmp(buffer, "METABATHEDITMANUAL", 18) == 0) {
-					sscanf(buffer, "METABATHEDITMANUAL %d", &process->mbp_meta_batheditmanual);
+				else if (strcmp(name, "METABATHEDITMANUAL") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_meta_batheditmanual) == 1;
 				}
-				else if (strncmp(buffer, "METABATHEDITAUTO", 16) == 0) {
-					sscanf(buffer, "METABATHEDITAUTO %d", &process->mbp_meta_batheditauto);
+				else if (strcmp(name, "METABATHEDITAUTO") == 0) {
+					used = sscanf(buffer, "%*s %d", &process->mbp_meta_batheditauto) == 1;
 				}
-				else if (strncmp(buffer, "METAROLLBIAS", 12) == 0) {
-					sscanf(buffer, "METAROLLBIAS %lf", &process->mbp_meta_rollbias);
+				else if (strcmp(name, "METAROLLBIAS") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_meta_rollbias) == 1;
 				}
-				else if (strncmp(buffer, "METAPITCHBIAS", 13) == 0) {
-					sscanf(buffer, "METAPITCHBIAS %lf", &process->mbp_meta_pitchbias);
+				else if (strcmp(name, "METAPITCHBIAS") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_meta_pitchbias) == 1;
 				}
-				else if (strncmp(buffer, "METAPI", 6) == 0) {
+				else if (strcmp(name, "METAPI") == 0) {
 					strncpy(process->mbp_meta_pi, &buffer[7], MBP_FILENAMESIZE);
 				}
-				else if (strncmp(buffer, "METAHEADINGBIAS", 15) == 0) {
-					sscanf(buffer, "METAHEADINGBIAS %lf", &process->mbp_meta_headingbias);
+				else if (strcmp(name, "METAHEADINGBIAS") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_meta_headingbias) == 1;
 				}
-				else if (strncmp(buffer, "METADRAFT", 9) == 0) {
-					sscanf(buffer, "METADRAFT %lf", &process->mbp_meta_draft);
+				else if (strcmp(name, "METADRAFT") == 0) {
+					used = sscanf(buffer, "%*s %lf", &process->mbp_meta_draft) == 1;
 				}
 
 				/* processing kluges */
-				else if (strncmp(buffer, "KLUGE001", 8) == 0) {
+				else if (strcmp(name, "KLUGE001") == 0) {
 					process->mbp_kluge001 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE002", 8) == 0) {
+				else if (strcmp(name, "KLUGE002") == 0) {
 					process->mbp_kluge002 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE003", 8) == 0) {
+				else if (strcmp(name, "KLUGE003") == 0) {
 					process->mbp_kluge003 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE004", 8) == 0) {
+				else if (strcmp(name, "KLUGE004") == 0) {
 					process->mbp_kluge004 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE005", 8) == 0) {
+				else if (strcmp(name, "KLUGE005") == 0) {
 					process->mbp_kluge005 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE006", 8) == 0) {
+				else if (strcmp(name, "KLUGE006") == 0) {
 					process->mbp_kluge006 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE007", 8) == 0) {
+				else if (strcmp(name, "KLUGE007") == 0) {
 					process->mbp_kluge007 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE008", 8) == 0) {
+				else if (strcmp(name, "KLUGE008") == 0) {
 					process->mbp_kluge008 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE009", 8) == 0) {
+				else if (strcmp(name, "KLUGE009") == 0) {
 					process->mbp_kluge009 = mb_pr_read_boolean(buffer);
 				}
-				else if (strncmp(buffer, "KLUGE010", 8) == 0) {
+				else if (strcmp(name, "KLUGE010") == 0) {
 					process->mbp_kluge010 = mb_pr_read_boolean(buffer);
 				}
 
