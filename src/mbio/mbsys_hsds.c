@@ -397,11 +397,9 @@ int mbsys_hsds_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, in
 
 		/* put distance and depth values
 		    into data structure */
-		double scalefactor;
-		if (store->depth_scale > 0.0)
-			scalefactor = 1.0 / store->depth_scale;
-		else
-			scalefactor = 1.0;
+		if (store->depth_scale <= 0.0)
+			store->depth_scale = 1.0;
+		const double scalefactor = 1.0 / store->depth_scale;
 		for (int i = 0; i < nbath; i++) {
 			if (mb_beam_check_flag_null(beamflag[i])) {
 				store->depth[i] = 0.0;

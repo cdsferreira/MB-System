@@ -139,24 +139,29 @@ class MbcopyTest(unittest.TestCase):
                 self.assertAlmostEqual(before[i], after[i], delta=tolerance)
 
   def testCopyToFewerBeams(self):
-    # Formats 43 and 57 hold at most 151 and 255 beams: only the ones around the nadir are copied, and mbcopy says so.
+    # The output formats hold at most 59, 151 and 255 beams: only the ones around the nadir are copied, and mbcopy says so.
+    # The Hydrosweep formats (22 to 25) hold whole meters, no alongtrack distances, and 0 as distance of the middle beam.
     with tempfile.TemporaryDirectory() as folder:
       for name, beams_source in zip(self.kmall(folder), (800, 1600)):
-        source = self.pings(folder, 261, name)
-        for target_format, beams, tolerance in (43, 151, 0.01), (57, 255, 0.3):
+        source = self.pings(folder, 261, name, 'zDEB')
+        for target_format, beams, tolerance in ((22, 59, 1.0), (23, 59, 1.0), (24, 59, 1.0), (25, 59, 1.0), (43, 151, 0.01),
+                                                (57, 255, 0.3)):
           with self.subTest(name=name, target=target_format):
             code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format)
             self.assertEqual(0, code, messages)
             self.assertIn('format %d holds at most %d beams of a ping, so of the %d beams only those around the nadir are copied'
                           % (target_format, beams, beams_source), messages)
-            target = self.pings(folder, target_format, 'other')
+            target = self.pings(folder, target_format, 'other', 'zD' if beams == 59 else 'zDEB')
             self.assertEqual(len(source), len(target))
             for before, after in zip(source, target):
               first = self.nadir(before) - beams // 2
               self.assertEqual({beam - first for beam in before if first <= beam < first + beams}, set(after))
               for beam, values in after.items():
-                for value_before, value in zip(before[beam + first], values):
-                  self.assertAlmostEqual(value_before, value, delta=tolerance)
+                expected = before[beam + first]
+                if beams == 59:
+                  expected = [expected[0], 0.0 if beam == 29 else expected[1]]
+                for value_before, value, delta in zip(expected, values, (tolerance, min(tolerance, 1.0), tolerance, 0.26)):
+                  self.assertAlmostEqual(value_before, value, delta=delta)
 
   def testPingAveraging(self):
     with tempfile.TemporaryDirectory() as folder:
