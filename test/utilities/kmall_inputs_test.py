@@ -940,6 +940,17 @@ class KmallInputsTest(unittest.TestCase):
         self.assertIn(message, self.preprocess(data, '--%s-async=29' % option)[1])
         self.assertNotIn(message, self.preprocess(self.em304, '--%s-async=29' % option)[1])
 
+  def testPlatformWithOneArray(self):
+    """A message says that the offsets of a sonar with a transmit and a receive array are missing for one of them."""
+    self.write('file.kmall', self.em304)
+    self.run_program('mbmakeplatform', '--swath=file.kmall', '--swath-format=261', '--output=file.plf')
+    platform = self.read('file.plf').decode()
+    self.assertNotIn('only one set of offsets', self.preprocess(self.em304, '--platform-file=file.plf')[1])
+    platform, number = re.subn(r'(SENSOR_NUM_OFFSETS +0 +)2', r'\g<1>1', platform)
+    self.assertEqual(number, 1)
+    self.write('file.plf', re.sub(r'OFFSET_\w+ +0 +1 .*\n', '', platform))
+    self.assertIn('only one set of offsets for the sonar', self.preprocess(self.em304, '--platform-file=file.plf')[1])
+
 
 if __name__ == '__main__':
   unittest.main()

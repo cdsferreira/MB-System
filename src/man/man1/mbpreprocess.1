@@ -295,7 +295,11 @@ that is used, also if that is chosen with \fB--heading-async\fP or \fB--attitude
 \fB--attitude-sensor\fP). Fourth, the horizontal displacement of the
 sonar reference point from the vessel reference point (the lever arm), together with the array
 mounting angles, is used to construct the #XMT datagrams that \fBmbprocess\fP uses to recalculate
-bathymetry by raytracing. The lever arm is stored in the #XMT datagram, whose navigation is the
+bathymetry by raytracing. The sonar has two sets of offsets in this model, the first for the transmit
+array and the second for the receive array. A platform file needs both, too: if it has only one, this is
+used for both arrays, and \fBmbpreprocess\fP prints a warning if the installation datagram has
+them at different places. \fBmbmakeplatform\fP takes both from the data with
+\fB--swath\fP. The lever arm is stored in the #XMT datagram, whose navigation is the
 position of the sonar reference point, while the MRZ datagrams keep the position of the vessel
 reference point. Without a platform model the lever arm is zero, and the navigation reported
 is that of the vessel reference point. The datagrams written by \fBmbpreprocess\fP

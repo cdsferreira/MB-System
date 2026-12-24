@@ -3224,6 +3224,7 @@ int main(int argc, char **argv) {
   /* without a platform file the platform model of each kmall file is taken from the file itself */
   const int target_sensor_option = target_sensor;
   std::vector<double> platform_values_prior;
+  bool platform_arrays_checked = false;
 
   /* open file list */
   if (read_datalist) {
@@ -3639,6 +3640,33 @@ int main(int argc, char **argv) {
             mb_platform_deall(verbose, (void **)&platform, &platform_error);
             platform = nullptr;
           }
+        }
+
+        /* The offsets of the sonar in a platform file are those of its transmit and receive arrays. Say so
+           if there is only one set, but the arrays of this sonar are not at the same place. */
+        if (status == MB_SUCCESS && kind == MB_DATA_INSTALLATION && use_platform_file && !platform_arrays_checked
+            && iformat == MBF_KEMKMALL && target_sensor >= 0 && platform->sensors[target_sensor].num_offsets == 1) {
+          struct mb_platform_struct *file_platform = nullptr;
+          int platform_kind = kind;
+          int platform_error = MB_ERROR_NO_ERROR;
+          if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&file_platform,
+                                  &platform_error) == MB_SUCCESS && file_platform != nullptr
+              && file_platform->source_bathymetry >= 0
+              && file_platform->sensors[file_platform->source_bathymetry].num_offsets > 1) {
+            platform_arrays_checked = true;
+            const struct mb_sensor_offset_struct *array = file_platform->sensors[file_platform->source_bathymetry].offsets;
+            const double dx = array[1].position_offset_x - array[0].position_offset_x;
+            const double dy = array[1].position_offset_y - array[0].position_offset_y;
+            const double dz = array[1].position_offset_z - array[0].position_offset_z;
+            if (dx != 0.0 || dy != 0.0 || dz != 0.0)
+              fprintf(stderr, "\nWarning: the platform file has only one set of offsets for the sonar, which is used for the\n"
+                      "transmit and the receive array, but the installation datagram of %s has the\n"
+                      "receive array %.3f m from the transmit array. Give the sonar two sets of offsets, the first\n"
+                      "for the transmit array, or let mbmakeplatform take them from this file (--swath)\n", ifile,
+                      sqrt(dx * dx + dy * dy + dz * dz));
+          }
+          if (file_platform != nullptr)
+            mb_platform_deall(verbose, (void **)&file_platform, &platform_error);
         }
 
         /* obtain sensorhead and sensortype */
