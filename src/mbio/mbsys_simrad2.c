@@ -1454,6 +1454,14 @@ static struct mbsys_simrad2_ping_struct *mbsys_simrad2_second_head(struct mbsys_
 	return NULL;
 }
 /*--------------------------------------------------------------------*/
+/* Move the transducer of a ping down by a distance in 0.01 m. The beam depths are relative to the
+    transducer, whose depth is stored in 0.01 m with a multiplier for the steps of 65536. */
+static void mbsys_simrad2_move_xducer(struct mbsys_simrad2_ping_struct *ping, int change) {
+	const int xducer_depth = ping->png_xducer_depth + 65536 * ping->png_offset_multiplier + change;
+	ping->png_offset_multiplier = (int)floor(xducer_depth / 65536.0);
+	ping->png_xducer_depth = xducer_depth - 65536 * ping->png_offset_multiplier;
+}
+/*--------------------------------------------------------------------*/
 /* Initialize the sidescan of one ping structure, that is of one head */
 void mbsys_simrad2_zero_ping_ss(struct mbsys_simrad2_ping_struct *ping) {
 	ping->png_ss_date = 0;
@@ -1865,9 +1873,6 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 	double time_d;
 	double navlon = 0.0, navlat = 0.0, sensordepth, speed, altitude;
 
-	/* depth sensor offsets - used in place of heave for underwater platforms */
-	// int depthsensor_mode = MBSYS_SIMRAD2_ZMODE_UNKNOWN;
-
 	int interp_error = MB_ERROR_NO_ERROR;
 	int jnav, jsensordepth, jheading, jaltitude, jattitude;
 
@@ -1882,17 +1887,13 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 	else if (store->kind == MB_DATA_DATA) {
   	struct mbsys_simrad2_ping_struct *ping = (struct mbsys_simrad2_ping_struct *)store->ping;
 
-		/*--------------------------------------------------------------*/
-		/* get depth sensor mode from the start record
-		    NI => Use heave
-		    IN => Depth sensor */
-		/*--------------------------------------------------------------*/
-		// if (store->par_dsh[0] == 'I')
-		// 	depthsensor_mode = MBSYS_SIMRAD2_ZMODE_USE_SENSORDEPTH_ONLY;
-		// else if (store->par_dsh[0] == 'N')
-		// 	depthsensor_mode = MBSYS_SIMRAD2_ZMODE_USE_SENSORDEPTH_AND_HEAVE;
-		// else
-		// 	depthsensor_mode = MBSYS_SIMRAD2_ZMODE_USE_HEAVE_ONLY;
+		/* the transducer depth logged with the ping is kept unless mbpreprocess has sensordepth data
+		    and is to use them for it */
+		bool use_sensordepth = false;
+		for (int i = 0; i < pars->n_kluge; i++) {
+			if (pars->kluge_id[i] == MB_PR_KLUGE_XDUCER_DEPTH_FROM_SENSORDEPTH && pars->n_sensordepth > 0)
+				use_sensordepth = true;
+		}
 
 		/*--------------------------------------------------------------*/
 		/* change timestamp if indicated */
@@ -1985,6 +1986,16 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 		ping->png_roll = (int)rint(roll / 0.01);
 		ping->png_pitch = (int)rint(pitch / 0.01);
 		ping->png_heave = (int)rint(heave / 0.01);
+
+		/* insert sensordepth - the second head of a dual head EM3002 moves by the same distance */
+		if (use_sensordepth) {
+			const int change = (int)rint(100.0 * sensordepth)
+			                   - (ping->png_xducer_depth + 65536 * ping->png_offset_multiplier);
+			struct mbsys_simrad2_ping_struct *ping2 = mbsys_simrad2_second_head(store);
+			mbsys_simrad2_move_xducer(ping, change);
+			if (ping2 != NULL)
+				mbsys_simrad2_move_xducer(ping2, change);
+		}
 
 		/* generate processed sidescan */
 		double *pixel_size = (double *)&mb_io_ptr->saved1;

@@ -1109,6 +1109,15 @@ int main(int argc, char **argv) {
     }
   }
 
+  /* a sensor depth file gives the transducer depth of Kongsberg .all data (formats 56 to 59), unless
+      an option gives another source */
+  if (sensordepth_mode == MBPREPROCESS_MERGE_FILE && !kluge_sensordepth_from_heave && !kluge_xducer_depth_from_heave
+      && !kluge_xducer_depth_from_sensordepth && !kluge_xducer_depth_from_heaveandsensordepth
+      && preprocess_pars.n_kluge < MB_PR_KLUGE_NUM_MAX) {
+    preprocess_pars.kluge_id[preprocess_pars.n_kluge] = MB_PR_KLUGE_XDUCER_DEPTH_FROM_SENSORDEPTH;
+    preprocess_pars.n_kluge++;
+  }
+
   /* if no affected data have been specified apply time_latency to all */
   if (time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE && time_latency_apply == MBPREPROCESS_TIME_LATENCY_APPLY_NONE)
     time_latency_apply = MBPREPROCESS_TIME_LATENCY_APPLY_ALL_ANCILLIARY;

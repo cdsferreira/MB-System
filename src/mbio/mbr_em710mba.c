@@ -751,6 +751,12 @@ int mbr_em710mba_rd_start(int verbose, void *mbio_ptr, int swap, struct mbsys_si
 		fprintf(stderr, "dbg2       sonar:      %d\n", sonar);
 	}
 
+	/* get pointer to mbio descriptor */
+	struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+
+	/* get xducer_depth_mode flag */
+	const int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
+
 	/* set goodend false until a good end is found */
 	*goodend = false;
 
@@ -1169,6 +1175,21 @@ int mbr_em710mba_rd_start(int verbose, void *mbio_ptr, int swap, struct mbsys_si
 		}
 	}
 
+	/* if specified from mbpreprocess then reset xducer depth mode */
+	if (*xducer_depth_mode == MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY) {
+		store->par_dsh[0] = 'N';
+		store->par_dsh[1] = 'I';
+	}
+	else if (*xducer_depth_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY) {
+		store->par_dsh[0] = 'I';
+		store->par_dsh[1] = 'N';
+	}
+	/* this is an MB-System only value set using mbpreprocess */
+	else if (*xducer_depth_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_AND_HEAVE) {
+		store->par_dsh[0] = 'N';
+		store->par_dsh[1] = 'N';
+	}
+
 	/* now set the data kind */
 	if (status == MB_SUCCESS) {
 		if (store->type == EM3_START && store->par_date == 0)
@@ -1218,7 +1239,6 @@ file will return error */
 	}
 	
 	/* print debug info if set in mbinfo */
-	struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *) mbio_ptr;
   if (status == MB_SUCCESS  
     		&& (mb_io_ptr->enable_debug_record_type_listing 
     				|| mb_io_ptr->num_debug_record_identifiers > 0)) {

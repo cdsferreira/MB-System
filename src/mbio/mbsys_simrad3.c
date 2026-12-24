@@ -1185,6 +1185,15 @@ int mbsys_simrad3_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Return true if the sensordepth samples before and after time_d are not more than 0.25 s apart, so
+    that they show how the depth of the sonar changes with the heave. Those of an fnv file, with one
+    for each ping, do not. jsensordepth is the number, from 1, of the sample before time_d found by
+    mb_linear_interp(). */
+static bool mbsys_simrad3_sensordepth_fine(const struct mb_preprocess_struct *pars, double time_d, int jsensordepth) {
+	return jsensordepth > 0 && jsensordepth < pars->n_sensordepth && time_d >= pars->sensordepth_time_d[0]
+	       && pars->sensordepth_time_d[jsensordepth] - pars->sensordepth_time_d[jsensordepth - 1] <= 0.25;
+}
+/*--------------------------------------------------------------------*/
 int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on command line 0..N */
                              void *mbio_ptr,  /* in: see mb_io.h:/^struct mb_io_struct/ */
                              void *store_ptr, /* in: see mbsys_reson7k.h:/^struct mbsys_reson7k_struct/ */
@@ -1256,23 +1265,23 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 	    		*ignore_snippets = true;
 	  	}
 			if (pars->kluge_id[i] == MB_PR_KLUGE_AUVSENTRYSENSORDEPTH) {
-	    		bool *xducer_depth_mode = (bool *)&mb_io_ptr->save5;
+	    		int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
 	    		*xducer_depth_mode = MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY;
 	  	}
 			if (pars->kluge_id[i] == MB_PR_KLUGE_SENSORDEPTHFROMHEAVE) {
-	    		bool *xducer_depth_mode = (bool *)&mb_io_ptr->save5;
+	    		int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
 	    		*xducer_depth_mode = MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY;
 	  	}
 			if (pars->kluge_id[i] == MB_PR_KLUGE_XDUCER_DEPTH_FROM_HEAVE) {
-	    		bool *xducer_depth_mode = (bool *)&mb_io_ptr->save5;
+	    		int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
 	    		*xducer_depth_mode = MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY;
 	  	}
 			if (pars->kluge_id[i] == MB_PR_KLUGE_XDUCER_DEPTH_FROM_SENSORDEPTH) {
-	    		bool *xducer_depth_mode = (bool *)&mb_io_ptr->save5;
+	    		int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
 	    		*xducer_depth_mode = MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY;
 	  	}
 			if (pars->kluge_id[i] == MB_PR_KLUGE_XDUCER_DEPTH_FROM_HEAVEANDSENSORDEPTH) {
-	    		bool *xducer_depth_mode = (bool *)&mb_io_ptr->save5;
+	    		int *xducer_depth_mode = (int *)&mb_io_ptr->save5;
 	    		*xducer_depth_mode = MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_AND_HEAVE;
 	  	}
 	  }
@@ -1402,7 +1411,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 
 		/* interpolate attitude */
 		double roll = 0.01 * ping->png_roll;
-		int jattitude;
+		int jattitude = 0;
 		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude, time_d,
 		                                 &roll, &jattitude, &interp_error);
 		double pitch = 0.01 * ping->png_pitch;
@@ -1712,6 +1721,14 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		double beamDepression;
 		double *pixel_size, *swath_width;
 
+		/* the motion records of an underwater vehicle have no heave - without motion records it is not known */
+		bool heave_measured = pars->n_attitude < 1 || heave != 0.0;
+		for (int i = MAX(jattitude - 1, 0); i < pars->n_attitude && !heave_measured; i++) {
+			heave_measured = pars->attitude_heave[i] != 0.0;
+			if (pars->attitude_time_d[i] > time_d + 30.0)
+				break;
+		}
+
 		/*--------------------------------------------------------------*/
 		/* calculate corrected ranges, angles, and bathymetry for each beam */
 		/*--------------------------------------------------------------*/
@@ -1760,23 +1777,30 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 				receive_heave = 0.0;
 			}
 
-			/* use sensordepth instead of heave for submerged platforms */
+			/* use the change of the sensordepth since the ping instead of that of the heave - but not at times
+			    at which the sensordepth samples are too far apart to show the heave */
+			bool replace_bheave = !keep_angles;
 			if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY
 			    || depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_AND_HEAVE) {
 				double transmit_sensordepth = 0.0, receive_sensordepth = 0.0;
+				int jtransmit = 0, jreceive = 0;
 				mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
-				                                 pars->n_sensordepth, transmit_time_d, &transmit_sensordepth, &jsensordepth, &interp_error);
+				                                 pars->n_sensordepth, transmit_time_d, &transmit_sensordepth, &jtransmit, &interp_error);
 				mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
-				                                 pars->n_sensordepth, receive_time_d, &receive_sensordepth, &jsensordepth, &interp_error);
+				                                 pars->n_sensordepth, receive_time_d, &receive_sensordepth, &jreceive, &interp_error);
 				if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY) {
-					transmit_heave = transmit_sensordepth;
-					receive_heave = receive_sensordepth;
-					heave = transmit_heave;
+					const bool transmit_fine = !heave_measured || mbsys_simrad3_sensordepth_fine(pars, transmit_time_d, jtransmit);
+					const bool receive_fine = !heave_measured || mbsys_simrad3_sensordepth_fine(pars, receive_time_d, jreceive);
+					if (transmit_fine)
+						transmit_heave = heave + transmit_sensordepth - sensordepth;
+					if (receive_fine)
+						receive_heave = heave + receive_sensordepth - sensordepth;
+					if (transmit_fine && receive_fine)
+						replace_bheave = true;
 				}
 				else {
-					transmit_heave += transmit_sensordepth;
-					receive_heave += receive_sensordepth;
-					heave = transmit_heave;
+					transmit_heave += transmit_sensordepth - sensordepth;
+					receive_heave += receive_sensordepth - sensordepth;
 				}
 			}
 
@@ -1791,7 +1815,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			/* ping->png_bheave[i] is the difference between the heave at the ping timestamp time that is factored
 			 * into the ping->png_xducer_depth value and the average heave at the sector transmit time and the beam receive time
 			 */
-			if (!hisas && !keep_angles)
+			if (!hisas && replace_bheave)
 				ping->png_bheave[i] = 0.5 * (receive_heave + transmit_heave) - heave;
 
 			/* calculate beam angles for raytracing using Jon Beaudoin's code based on:

@@ -310,6 +310,77 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
       self.assertNotEqual(unchanged, expected)
       self.assertEqual(expected, self.recalculated(self.preprocess(first, 59, *options)))
 
+  def depths(self, name, iformat):
+    # time, sonar depth and depth of the good soundings
+    return [[float(value) for value in line.split()] for line in self.soundings(name, iformat, 'Mcz')]
+
+  def testSensordepthFile(self):
+    # The sonar and its soundings move to the depths of a file, and stay there if the output is preprocessed again.
+    for iformat, name in ((56, 'a.mb56'), (58, 'a.mb58')):
+      self.write(name, self.raw[iformat])
+      first = self.preprocess(name, iformat)
+      before = self.depths(first, iformat + 1)
+      self.write('depth.txt', ''.join('%.6f %.3f\n' % (time, depth + 5.0)
+                                      for time, depth in sorted({(row[0], row[1]) for row in before})).encode())
+      for source, source_format in ((name, iformat), (first, iformat + 1)):
+        moved = self.preprocess(source, source_format, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1')
+        after = self.depths(moved, iformat + 1)
+        self.assertEqual(len(before), len(after))
+        for (time, sonar_depth, depth), row in zip(before, after):
+          self.assertEqual(time, row[0])
+          self.assertAlmostEqual(sonar_depth + 5.0, row[1], delta=0.011)
+          self.assertAlmostEqual(depth + 5.0, row[2], delta=0.06)
+        self.assertEqual(self.soundings(moved, iformat + 1),
+                         self.soundings(self.preprocess(moved, iformat + 1), iformat + 1))
+
+  def testSensordepthFileOfThePings(self):
+    # With the depths that the sonar has the soundings are also calculated as before: how the depth changes until
+    # the echo returns is taken from the heave, because the file has one value for each ping. If the sonar is 5 m
+    # deeper the outer beams change by up to 0.29 m more or less than that, because their whole way through the water
+    # is 5 m deeper.
+    self.write('a.mb58', self.raw[58])
+    first = self.preprocess('a.mb58', 58)
+    pings = sorted({(row[0], row[1]) for row in self.depths(first, 59)})
+    for shift, change in ((0.0, 0.0), (5.0, 5.0)):
+      self.write('depth.txt', ''.join('%.6f %.4f\n' % (time, depth + shift) for time, depth in pings).encode())
+      output = self.preprocess('a.mb58', 58, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1')
+      for old, new in zip(self.recalculated(first), self.recalculated(output)):
+        # fields time, ping, beam, longitude, latitude, heading, speed, roll, pitch, heave, sonar depth, depth
+        self.assertEqual(old.split()[:3], new.split()[:3])
+        self.assertAlmostEqual(float(old.split()[11]) + change, float(new.split()[11]), delta=0.02 + 0.06 * shift)
+
+  def testSensordepthFileAndNoHeave(self):
+    # The same if the output is preprocessed again, also for a ping of a ship whose heave is 0.00 m by chance.
+    self.write('a.mb58', self.raw[58])
+    content = bytearray(self.read(self.preprocess('a.mb58', 58)))
+    start = 0
+    while start < len(content):
+      if content[start + 5] == 0xE5:
+        struct.pack_into('<h', content, start + 30, 0)
+      start += 4 + struct.unpack_from('<I', content, start)[0]
+    self.write('first.mb59', content)
+    depths = sorted({(row[0], row[1]) for row in self.depths('first.mb59', 59)})
+    self.assertEqual(2, len(depths))
+    self.write('depth.txt', ''.join('%.6f %.3f\n' % depth for depth in depths).encode())
+    expected = self.recalculated(self.preprocess('first.mb59', 59))
+    self.assertEqual(expected, self.recalculated(self.preprocess('first.mb59', 59, '--sensordepth-file=depth.txt',
+                                                                 '--sensordepth-file-format=1')))
+
+  def testTransducerDepthOptions(self):
+    # The transducer depth of formats 58 and 59 is the sensor depth, that of the heave, or both together.
+    self.write('a.mb58', self.raw[58])
+    first = self.preprocess('a.mb58', 58)
+    before = self.depths(first, 59)
+    self.write('depth.txt', b'1300000000.0 100.0\n1400000000.0 100.0\n')
+    for source, iformat in (('a.mb58', 58), (first, 59)):
+      for option, factor, depth in (('', 0.0, 100.0), ('--kluge-xducer-depth-from-sensordepth', 0.0, 100.0),
+                                    ('--kluge-xducer-depth-from-heave', 1.0, 0.0),
+                                    ('--kluge-xducer-depth-from-heave-and-sensordepth', 1.0, 100.0)):
+        output = self.preprocess(source, iformat, '--sensordepth-file=depth.txt', '--sensordepth-file-format=1',
+                                 *filter(None, [option]))
+        for old, new in zip(before, self.depths(output, 59)):
+          self.assertAlmostEqual(factor * old[1] + depth, new[1], delta=0.011, msg='%s %d' % (option, iformat))
+
   def sensors(self, active, *changes):
     # the EM122 file with the active position sensor (1 to 3) 5 m forward, and other changes of its installation text
     content = self.raw[58]
