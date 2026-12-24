@@ -951,6 +951,34 @@ class KmallInputsTest(unittest.TestCase):
     self.write('file.plf', re.sub(r'OFFSET_\w+ +0 +1 .*\n', '', platform))
     self.assertIn('only one set of offsets for the sonar', self.preprocess(self.em304, '--platform-file=file.plf')[1])
 
+  def testSoundSpeedFactor(self):
+    """--kluge-soundspeed-tweak changes the data like a file with the sound speed of each swath times the factor, also in the
+    second swath of a ping, and mbprocess puts the soundings at the same places."""
+    place = HEADING + 4  # of the sound speed in a #MRZ datagram
+    for name, data in (('EM 304', self.em304), ('EM 712', self.em712)):
+      with self.subTest(name=name):
+        speeds = [(time, *struct.unpack_from('<f', data, start + place))
+                  for start, _, kind, time in datagrams(data) if kind == b'#MRZ']
+        self.write('values.txt', ''.join('%.6f %.6f\n' % (time, 1.01 * speed) for time, speed in sorted(speeds)))
+        results = []
+        for options in ((), ('--soundspeed-file=values.txt', '--soundspeed-file-format=1'), ('--kluge-soundspeed-tweak=1.01',)):
+          output, _ = self.preprocess(data, *options)
+          self.run_program('mbsvplist', '--input=file.mb261', '--format=261', '-P')
+          self.run_program('mbprocess', '--force', '--input=file.mb261')
+          listing, _ = self.run_program('mblist', '--input=filep.mb261', '--format=261', '--output-format=DEz', '--beam-range=A')
+          results.append(([speed for start, _, kind, _ in datagrams(output) if kind == b'#MRZ'
+                           for speed in struct.unpack_from('<f', output, start + place)],
+                          [[float(value) for value in line.split()] for line in listing.splitlines()]))
+        unchanged, with_file, with_factor = results
+        self.assertEqual(len(with_factor[1]), len(unchanged[1]))
+        for speed, expected in zip(with_factor[0], with_file[0]):
+          self.assertAlmostEqual(speed, expected, delta=0.01)
+        for sounding, expected in zip(with_factor[1], with_file[1]):
+          for value, value_expected in zip(sounding, expected):
+            self.assertAlmostEqual(value, value_expected, delta=0.02)
+        self.assertGreater(max(abs(value - before) for sounding, sounding_before in zip(with_file[1], unchanged[1])
+                               for value, before in zip(sounding, sounding_before)), 0.5)  # not without effect
+
 
 if __name__ == '__main__':
   unittest.main()

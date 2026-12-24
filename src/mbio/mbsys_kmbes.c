@@ -1773,7 +1773,6 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
     int jsensordepth = 0;
     int jattitude = 0;
     int jsoundspeed = 0;
-    double soundspeedsnellfactor = 1.0;
     double sensordepth_change = 0.0;
 
     for(int imrz = 0; imrz < store->n_mrz_read; imrz++) {
@@ -2086,6 +2085,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
       }
 
       /* interpolate soundspeed */
+      double soundspeedsnellfactor = 1.0;
       soundspeed = mrz->pingInfo.soundSpeedAtTxDepth_mPerSec;
       if (pars->modify_soundspeed) {
         /* interp_status = */ mb_linear_interp(verbose, pars->soundspeed_time_d - 1, pars->soundspeed_soundspeed - 1, pars->n_soundspeed,
@@ -2144,6 +2144,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
          */
         soundspeedsnellfactor *= kluge_soundspeedsnellfactor;
         soundspeed *= kluge_soundspeedsnellfactor;
+        mrz->pingInfo.soundSpeedAtTxDepth_mPerSec = soundspeed;
       }
 
       /* State of the vessel at the ping time, and the position of the sonar reference point

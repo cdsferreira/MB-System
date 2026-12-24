@@ -263,7 +263,7 @@ class KmallRaytraceTest(unittest.TestCase):
     for error in self.recalculate(name, without_motion, motion=0.0).values():
       self.assertLess(max(abs(value) for value in error), 0.02)
     for what, change, options, platform in (('offsets', bytes, (), other_offsets),
-                                            ('sound speed', bytes, ('--kluge-soundspeed-tweak=1.005',), None),
+                                            ('sound speed', bytes, ('--kluge-soundspeed-tweak=1.02',), None),
                                             ('vehicle', dive, (), None)):
       with self.subTest(what=what):
         expected = self.recalculate(name, change, options, platform)
