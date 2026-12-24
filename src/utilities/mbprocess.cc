@@ -800,6 +800,33 @@ double mbprocess_correct_angle(int verbose, const struct mbprocess_theme_struct 
   return (value / (w * tvalue / tref + (1.0 - w) * correction / reference));
 }
 /*--------------------------------------------------------------------*/
+/* Vertical travel time from the first point of the SVP to the depth zz. The sound speed changes
+   linearly between two points, svp_time[i] is the travel time to the point i. */
+static double svp_depth_to_time(int nsvp, const double *depth, const double *velocity, const double *svp_time, double zz) {
+  if (zz <= depth[0])
+    return ((zz - depth[0]) / velocity[0]);
+  int k = 0;
+  while (k < nsvp - 2 && depth[k + 1] < zz)
+    k++;
+  const double gradient = (velocity[k + 1] - velocity[k]) / (depth[k + 1] - depth[k]);
+  if (fabs(gradient) < 1.0e-9)
+    return (svp_time[k] + (zz - depth[k]) / velocity[k]);
+  return (svp_time[k] + log1p(gradient * (zz - depth[k]) / velocity[k]) / gradient);
+}
+/*--------------------------------------------------------------------*/
+/* The reverse: depth that belongs to a vertical travel time from the first point of the SVP */
+static double svp_time_to_depth(int nsvp, const double *depth, const double *velocity, const double *svp_time, double tt) {
+  if (tt <= 0.0)
+    return (depth[0] + tt * velocity[0]);
+  int k = 0;
+  while (k < nsvp - 2 && svp_time[k + 1] < tt)
+    k++;
+  const double gradient = (velocity[k + 1] - velocity[k]) / (depth[k + 1] - depth[k]);
+  if (fabs(gradient) < 1.0e-9)
+    return (depth[k] + (tt - svp_time[k]) * velocity[k]);
+  return (depth[k] + velocity[k] * expm1(gradient * (tt - svp_time[k])) / gradient);
+}
+/*--------------------------------------------------------------------*/
 void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                   struct mbprocess_grid_struct *grid, const struct mbprocess_theme_struct *amptheme,
                   const struct mbprocess_theme_struct *sstheme, int *status, int *error)
@@ -929,7 +956,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double heading_old = 0.0;
   double *depth = nullptr;
   double *velocity = nullptr;
-  double *velocity_sum = nullptr;
+  double *svp_time = nullptr;
   void *rt_svp = nullptr;
   double ssv;
   int sensorhead = 0;
@@ -959,7 +986,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double draft_org, depth_offset_use, depth_offset_change, depth_offset_org, static_shift;
   double roll_org, pitch_org, heave_org, heading_org;
   double ttime, range;
-  double xx, zz, rr, vsum, vavg;
+  double xx, zz, rr;
   double alpha, beta;
   double alphar, betar;
   int ray_stat;
@@ -1522,7 +1549,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       if (*error == MB_ERROR_NO_ERROR)
         /* status = */ mb_mallocd(verbose, __FILE__, __LINE__, size, (void **)&velocity, error);
       if (*error == MB_ERROR_NO_ERROR)
-        /* status = */ mb_mallocd(verbose, __FILE__, __LINE__, size, (void **)&velocity_sum, error);
+        /* status = */ mb_mallocd(verbose, __FILE__, __LINE__, size, (void **)&svp_time, error);
 
       /* if error initializing memory then quit */
       if (*error != MB_ERROR_NO_ERROR) {
@@ -1622,10 +1649,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       nsvp++;
     }
 
-    /* get velocity sums */
-    velocity_sum[0] = 0.5 * (velocity[1] + velocity[0]) * (depth[1] - depth[0]);
-    for (int i = 1; i < nsvp - 1; i++) {
-      velocity_sum[i] = velocity_sum[i - 1] + 0.5 * (velocity[i + 1] + velocity[i]) * (depth[i + 1] - depth[i]);
+    /* get vertical travel times */
+    svp_time[0] = 0.0;
+    for (int i = 1; i < nsvp; i++) {
+      svp_time[i] = svp_depth_to_time(i + 1, depth, velocity, svp_time, depth[i]);
     }
   }
 
@@ -5430,34 +5457,16 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           (process->mbp_svp_mode == MBP_SVP_ON && !process->mbp_corrected)) {
         for (int i = 0; i < nbath; i++) {
           if (beamflag[i] != MB_FLAG_NULL) {
-            /* calculate average water sound speed
-            for current depth value */
+            /* the travel time between the sonar and the seafloor stays the same */
             depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
             zz = bath[i] - depth_offset_use;
-            int k = -1;
-            for (int j = 0; j < nsvp - 1; j++) {
-              if ((depth[j] < zz) && (depth[j + 1] >= zz))
-                k = j;
-            }
-            if (k > 0)
-              vsum = velocity_sum[k - 1];
-            else
-              vsum = 0.0;
-            if (k >= 0) {
-              vsum += 0.5 *
-                      (2 * velocity[k] +
-                       (zz - depth[k]) * (velocity[k + 1] - velocity[k]) / (depth[k + 1] - depth[k])) *
-                      (zz - depth[k]);
-              vavg = vsum / zz;
-            }
-            if (vavg <= 0.0)
-              vavg = 1500.0;
+            const double sonar_time = svp_depth_to_time(nsvp, depth, velocity, svp_time, depth_offset_use);
 
             /* if uncorrected value desired */
             if (!process->mbp_corrected)
-              bath[i] = zz * 1500.0 / vavg + depth_offset_use;
+              bath[i] = 1500.0 * (svp_depth_to_time(nsvp, depth, velocity, svp_time, bath[i]) - sonar_time) + depth_offset_use;
             else
-              bath[i] = zz * vavg / 1500.0 + depth_offset_use;
+              bath[i] = svp_time_to_depth(nsvp, depth, velocity, svp_time, sonar_time + zz / 1500.0);
           }
         }
       }
@@ -6471,7 +6480,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   if (process->mbp_svp_mode != MBP_SVP_OFF) {
     mb_freed(verbose, __FILE__, __LINE__, (void **)&depth, error);
     mb_freed(verbose, __FILE__, __LINE__, (void **)&velocity, error);
-    mb_freed(verbose, __FILE__, __LINE__, (void **)&velocity_sum, error);
+    mb_freed(verbose, __FILE__, __LINE__, (void **)&svp_time, error);
     if (rt_svp != nullptr)
       *status = mb_rt_deall(verbose, &rt_svp, error);
   }

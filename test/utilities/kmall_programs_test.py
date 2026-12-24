@@ -535,6 +535,37 @@ class KmallProgramsTest(unittest.TestCase):
               self.assertEqual(f.read(), content)
           self.assertEqual(os.path.exists(grid), root == 'map')
 
+  def testUniformSoundSpeed(self):
+    """Depths for a sound speed of 1500 m/s keep the travel time between sonar and seafloor and can be changed back."""
+    run('mbsvplist', '-F261', '-Iraw.mb261', '-O', cwd=self.dir)
+    profile, = [name for name in os.listdir(self.dir) if name.startswith('raw') and name.endswith('.svp')]
+    with open(os.path.join(self.dir, profile)) as f:
+      points = [[float(value) for value in line.split()] for line in f if not line.startswith('#')]
+
+    def travel_time(top, bottom):
+      seconds = 0.0
+      for (depth, speed), (next_depth, next_speed) in zip(points, points[1:]):
+        upper, lower = max(top, depth), min(bottom, next_depth)
+        if upper < lower:
+          first, middle, last = [speed + (next_speed - speed) * (z - depth) / (next_depth - depth)
+                                 for z in (upper, 0.5 * (upper + lower), lower)]
+          seconds += (lower - upper) * (1.0 / first + 4.0 / middle + 1.0 / last) / 6.0
+      return seconds
+
+    before = self.processed('SVPFILE:' + profile, fields='M#zc')
+    uniform = self.processed('SVPFILE:' + profile, 'SOUNDSPEEDREF:0', fields='M#zc')
+    self.assertEqual([row[:2] for row in uniform], [row[:2] for row in before])
+    self.assertGreater(len(before), 3000)
+    for (_, _, depth_before, sonar_depth), (_, _, depth, _) in list(zip(before, uniform))[::20]:
+      self.assertAlmostEqual(depth, sonar_depth + 1500.0 * travel_time(sonar_depth, depth_before), delta=0.003)
+    shutil.move(os.path.join(self.dir, 'casep.mb261'), os.path.join(self.dir, 'uniform.mb261'))
+    run('mbset', '-F261', '-Iuniform.mb261', '-PSVPFILE:' + profile, '-PSVPMODE:2', '-PSOUNDSPEEDREF:1', cwd=self.dir)
+    run('mbprocess', '-F261', '-Iuniform.mb261', '-P', cwd=self.dir)
+    after = self.rows('mblist', '-F261', '-Iuniformp.mb261', '-MA', '-OM#zc')
+    self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+    for row, row_before in zip(after, before):
+      self.assertAlmostEqual(row[2], row_before[2], delta=0.003)
+
 
 if __name__ == '__main__':
   unittest.main()
