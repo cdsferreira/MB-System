@@ -910,6 +910,25 @@ class KmallInputsTest(unittest.TestCase):
             self.assertNotIn('value of the %s file' % name, messages)
             self.assertNotIn('in a gap', messages)
 
+  def testSameOutputFile(self):
+    """Two input files of the same name in different directories have the same output file if it goes to another directory. The
+    program stops before it writes the first one, which the second one would replace."""
+    for name in ('one', 'two', 'out'):
+      os.mkdir(os.path.join(self.directory.name, name))
+    self.write('one/line.kmall', self.em304)
+    self.write('two/line.kmall', self.em712)
+    self.write('list.mb-1', 'one/line.kmall 261\ntwo/line.kmall 261\n')
+    with self.assertRaisesRegex(AssertionError, r'<one/line\.kmall> and <two/line\.kmall> have the same output file'):
+      self.run_program('mbpreprocess', '--input=list.mb-1', '--format=-1', '--output-directory=out')
+    self.assertEqual(os.listdir(os.path.join(self.directory.name, 'out')), [])
+    # one file that is listed twice, with two ways to write its path, is not two files
+    self.write('twice.mb-1', 'one/line.kmall 261\n%s/one/../one/line.kmall 261\n' % self.directory.name)
+    self.run_program('mbpreprocess', '--input=twice.mb-1', '--format=-1', '--output-directory=out')
+    self.assertEqual(len(swaths(self.read('out/line.mb261'))), 4)
+    self.run_program('mbpreprocess', '--input=list.mb-1', '--format=-1')
+    self.assertEqual(len(swaths(self.read('one/line.mb261'))), 4)
+    self.assertEqual(len(swaths(self.read('two/line.mb261'))), 1)
+
 
 if __name__ == '__main__':
   unittest.main()

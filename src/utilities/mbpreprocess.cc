@@ -1804,6 +1804,9 @@ int main(int argc, char **argv) {
   };
   std::map<std::string, file_sources> sources;
 
+  /* output files and the input file of each */
+  std::map<std::string, std::string> output_files;
+
   /* files read, and where the samples of each start in the ancillary data tables */
   std::vector<std::string> input_files;
   std::vector<int> nav_starts;
@@ -1870,6 +1873,21 @@ int main(int argc, char **argv) {
         snprintf(ofile, sizeof(ofile), "%s%s", output_directory, filenameptr_buf);
       else
         snprintf(ofile, sizeof(ofile), "%s/%s", output_directory, filenameptr_buf);
+    }
+
+    /* the output of an input file must not replace that of another one - but the same file can be
+       listed twice, also with its path written in two ways */
+    const std::string &first_file = output_files.emplace(ofile, ifile).first->second;
+    struct stat first_status;
+    const bool same_file = first_file == ifile
+                           || (stat(first_file.c_str(), &first_status) == 0 && stat(ifile, &file_status) == 0
+                               && first_status.st_ino != 0 && first_status.st_ino == file_status.st_ino
+                               && first_status.st_dev == file_status.st_dev);
+    if (!same_file) {
+      fprintf(stderr, "\nThe input files <%s> and <%s> have the same output file <%s>\n"
+              "Preprocess them in separate runs with different output directories\n", first_file.c_str(), ifile, ofile);
+      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+      exit(MB_ERROR_BAD_USAGE);
     }
 
     /* Figure out if the file should be preprocessed - don't if it looks like

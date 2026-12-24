@@ -246,7 +246,9 @@ convention.
 .B --output-directory\fP=\fIDIRECTORY\fP
 By default the output files written by \fBmbpreprocess\fP are located in the same
 directory as the input swath files. This options allows the user to specify a
-different directory into which the output files are written.
+different directory into which the output files are written. If two input files would get
+the same output file there, because files in different directories have the same name,
+\fBmbpreprocess\fP stops before it writes anything.
 .TP
 .B --platform-file=\fIFILE\fP
 Causes \fBmbpreprocess\fP to input and utilize an \fBMB-System\fP platform file,
