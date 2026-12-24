@@ -368,8 +368,8 @@
  *
  * TIDE CORRECTION:
  *   TIDEMODE mode                  # sets tide correction [0]
- *                                  # - note: tide added to bathymetry after
- *                                  #   all other calculations and corrections
+ *                                  # - note: tide subtracted from bathymetry and sonar depth,
+ *                                  #   before the static, amplitude and sidescan corrections
  *                                  #   0: tide correction off
  *                                  #   1: tide correction on
  *   TIDEFILE filename              # sets tide file path

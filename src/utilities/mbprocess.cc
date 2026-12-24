@@ -976,7 +976,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double *fsensordepth = nullptr;
   double *tidetime = nullptr;
   double *tide = nullptr;
-  double tideval;
+  double tideval = 0.0;
   int *staticbeam = nullptr;
   double *staticangle;
   double *staticoffset = nullptr;
@@ -5311,8 +5311,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
               mb_rollpitch_to_takeoff(verbose, alpha, beta, &angles[i], &angles_forward[i], error);
             }
 
-            /* add heave and draft */
-            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
+            /* add heave and draft - without the tide, which lifts the sonar
+                and the sea surface together and so does not change the depth of
+                the sonar in the water sound velocity profile */
+            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + tideval + lever_heave;
 
             /* check depth_offset - use static shift if depth_offset negative */
             if (depth_offset_use >= depth[0]) {
@@ -5326,7 +5328,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                 fprintf(stderr, "of the SVP - transducers above water?!\n");
                 fprintf(stderr, "Raytracing performed from top of SVP followed by static shift.\n");
                 fprintf(stderr, "Sonar depth is sum of heave + draft (or transducer depth).\n");
-                fprintf(stderr, "Draft from data:       %f\n", draft);
+                fprintf(stderr, "Draft from data:       %f\n", draft + tideval);
                 fprintf(stderr, "Heave from data:       %f\n", bheave[i]);
                 fprintf(stderr, "Heave from lever calc: %f\n", lever_heave);
                 fprintf(stderr, "User specified draft:  %f\n", process->mbp_draft);
@@ -5344,6 +5346,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
 
             /* apply static shift if any */
             zz += static_shift;
+
+            /* apply tide */
+            zz -= tideval;
 
             /* get alongtrack and acrosstrack distances and depth */
             bathacrosstrack[i] = xx * cos(DTR * angles_forward[i]);
@@ -5477,8 +5482,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           (process->mbp_svp_mode == MBP_SVP_ON && !process->mbp_corrected)) {
         for (int i = 0; i < nbath; i++) {
           if (beamflag[i] != MB_FLAG_NULL) {
-            /* the travel time between the sonar and the seafloor stays the same */
-            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + lever_heave;
+            /* the travel time between the sonar and the seafloor stays the same,
+                with both at their depths in the water, without the tide */
+            depth_offset_use = bheave[i] * heave_mult + heave_offset + draft + tideval + lever_heave;
+            bath[i] += tideval;
             zz = bath[i] - depth_offset_use;
             const double sonar_time = svp_depth_to_time(nsvp, depth, velocity, svp_time, depth_offset_use);
 
@@ -5487,6 +5494,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
               bath[i] = 1500.0 * (svp_depth_to_time(nsvp, depth, velocity, svp_time, bath[i]) - sonar_time) + depth_offset_use;
             else
               bath[i] = svp_time_to_depth(nsvp, depth, velocity, svp_time, sonar_time + zz / 1500.0);
+
+            /* apply tide */
+            bath[i] -= tideval;
           }
         }
       }

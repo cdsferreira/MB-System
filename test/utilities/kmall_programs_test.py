@@ -665,6 +665,24 @@ class KmallProgramsTest(unittest.TestCase):
     for row, row_before in zip(after, before):
       self.assertAlmostEqual(row[2], row_before[2], delta=0.003)
 
+  def testTideAndSoundSpeedProfile(self):
+    """The tide lifts the sonar and the sea surface together, so the sonar stays at its depth in the sound speed profile."""
+    run('mbsvplist', '-F261', '-Iraw.mb261', '-O', cwd=self.dir)
+    profile, = [name for name in os.listdir(self.dir) if name.startswith('raw') and name.endswith('.svp')]
+    with open(os.path.join(self.dir, 'tide.txt'), 'w') as f:
+      f.writelines('%d 3.0\n' % seconds for seconds in range(1619910000, 1619920000, 600))
+    for parameters in (('ANGLEMODE:0',), ('ANGLEMODE:1',), ('SOUNDSPEEDREF:0',),
+                       ('SVPMODE:2', 'SOUNDSPEEDREF:0'), ('SVPMODE:2', 'SOUNDSPEEDREF:1')):
+      with self.subTest(parameters=parameters):
+        before = self.processed('SVPFILE:' + profile, *parameters, fields='M#zcD')
+        after = self.processed('SVPFILE:' + profile, *parameters, 'TIDEFILE:tide.txt', 'TIDEFORMAT:1', fields='M#zcD')
+        self.assertGreater(len(before), 3000)
+        self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
+        for row, row_before in zip(after, before):
+          self.assertAlmostEqual(row[2], row_before[2] - 3.0, delta=0.003)
+          self.assertAlmostEqual(row[3], row_before[3] - 3.0, delta=0.003)
+          self.assertAlmostEqual(row[4], row_before[4], delta=0.003)
+
   def testSpeedOfRawPings(self):
     """The speed of a ping in a raw file is that of the motion sensor, also if its position is corrected in a step."""
     ping = 1619914420.8908
