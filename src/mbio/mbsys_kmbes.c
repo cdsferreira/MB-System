@@ -1992,7 +1992,16 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             j1 = jnav - 1;
             j2 = jnav;
           }
-          dx = (pars->nav_lon[j2] - pars->nav_lon[j1]) / mtodeglon;
+
+          /* the samples of a motion sensor can be only 0.01 s apart, which is too short for a speed:
+              use positions at least 1 s apart */
+          while (pars->nav_time_d[j2] - pars->nav_time_d[j1] < 1.0 && (j1 > 0 || j2 < pars->n_nav - 1)) {
+            if (j1 > 0)
+              j1--;
+            if (j2 < pars->n_nav - 1)
+              j2++;
+          }
+          dx = remainder(pars->nav_lon[j2] - pars->nav_lon[j1], 360.0) / mtodeglon;
           dy = (pars->nav_lat[j2] - pars->nav_lat[j1]) / mtodeglat;
           dt = (pars->nav_time_d[j2] - pars->nav_time_d[j1]);
           if (dt > 0.0)
@@ -2001,12 +2010,14 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         if (speed > 0.0)
           xmt->xmtPingInfo.speed = speed;
       }
-      if (pars->nav_speed != NULL) {
+      if (pars->nav_speed != NULL && pars->n_nav > 0) {
         /* interp_status = */ mb_linear_interp(verbose, pars->nav_time_d - 1,
                                                   pars->nav_speed - 1, pars->n_nav,
                                                   time_d, &speed, &jnav, &interp_error);
-        /* the speed of the navigation arrays is in km/hr, that of the #XMT datagram in m/s */
-        xmt->xmtPingInfo.speed = speed / 3.6;
+        /* the speed of the navigation arrays is in km/hr, that of the #XMT datagram in m/s,
+            mbr_rt_kemkmall() passes 0.0 where no speed is logged */
+        if (!pars_is_mbio_internal || speed > 0.0)
+          xmt->xmtPingInfo.speed = speed / 3.6;
       }
 
       /* Interpolate sensordepth. The sensordepth array takes precedence over the

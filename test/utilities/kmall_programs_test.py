@@ -566,6 +566,39 @@ class KmallProgramsTest(unittest.TestCase):
     for row, row_before in zip(after, before):
       self.assertAlmostEqual(row[2], row_before[2], delta=0.003)
 
+  def testSpeedOfRawPings(self):
+    """The speed of a ping in a raw file is that of the motion sensor, also if its position is corrected in a step."""
+    ping = 1619914420.8908
+    for case in 'step', 'no velocities':
+      with self.subTest(case=case):
+        data = bytearray(self.data)
+        speeds = []
+        start = 0
+        while start < len(data):
+          size, kind = struct.unpack_from('<I4s', data, start)
+          if kind == b'#SKM' and data[start + 22] == 1:  # the motion sensor that gives the position
+            info, = struct.unpack_from('<H', data, start + 20)
+            samples, length = struct.unpack_from('<2H', data, start + 26)
+            for sample in range(start + 20 + info, start + 20 + info + samples * length, length):
+              seconds, nanoseconds = struct.unpack_from('<2I', data, sample + 8)
+              latitude, = struct.unpack_from('<d', data, sample + 20)
+              time_d = seconds + 1.0e-9 * nanoseconds
+              speeds.append((time_d, 3.6 * math.hypot(*struct.unpack_from('<2f', data, sample + 68))))
+              if case == 'no velocities':
+                struct.pack_into('<3f', data, sample + 68, 0.0, 0.0, 0.0)
+              elif time_d > ping - 0.01:  # a step of 0.55 m before the last of the 100 samples per second before the ping
+                struct.pack_into('<d', data, sample + 20, latitude + 5.0e-6)
+          start += size
+        with open(os.path.join(self.dir, 'speed.kmall'), 'wb') as f:
+          f.write(data)
+        time1, speed1 = max(row for row in speeds if row[0] <= ping)
+        time2, speed2 = min(row for row in speeds if row[0] > ping)
+        right = speed1 + (speed2 - speed1) * (ping - time1) / (time2 - time1)
+        time_d, speed = self.rows('mblist', '-F261', '-Ispeed.kmall', '-OMS')[1]
+        self.assertAlmostEqual(time_d, ping, delta=0.001)
+        self.assertAlmostEqual(right, 14.9, delta=0.1)
+        self.assertAlmostEqual(speed, right, delta=0.005 if case == 'step' else 0.1)
+
 
 if __name__ == '__main__':
   unittest.main()

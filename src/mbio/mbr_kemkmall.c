@@ -158,6 +158,11 @@ int mbr_alm_kemkmall(int verbose, void *mbio_ptr, int *error) {
   mb_io_ptr->saveptr1 = NULL;
   mb_io_ptr->save1 = 0;
 
+  /* allocate memory for the speeds logged with the positions, see mbr_kemkmall_navint_add() */
+  mb_io_ptr->saveptr2 = NULL;
+  if (status == MB_SUCCESS)
+    status = mb_mallocd(verbose, __FILE__, __LINE__, MB_ASYNCH_SAVE_MAX * sizeof(double), (void **)&mb_io_ptr->saveptr2, error);
+
   /* set store variables for asynchronous data sources */
   int *nav_saved = (int *)&mb_io_ptr->save3;
   int *heading_saved = (int *)&mb_io_ptr->save4;
@@ -219,6 +224,10 @@ int mbr_dem_kemkmall(int verbose, void *mbio_ptr, int *error) {
     dgm_index_table = NULL;
     *dgm_count = 0;
   }
+
+  /* deallocate the speeds logged with the positions */
+  if (mb_io_ptr->saveptr2 != NULL)
+    status = mb_freed(verbose, __FILE__, __LINE__, (void **)&mb_io_ptr->saveptr2, error);
 
   /* deallocate memory for data descriptor */
   status = mbsys_kmbes_deall(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
@@ -5296,6 +5305,25 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Add a position to the list in the mbio descriptor, as mb_navint_add() does, and the speed that is
+    logged with it (m/s, zero or negative if there is none) at the same place of the array in saveptr2 (km/hr) */
+static void mbr_kemkmall_navint_add(int verbose, void *mbio_ptr, double time_d, double lon, double lat, double speed,
+                                    int *error) {
+  struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+  double *nav_speed = (double *)mb_io_ptr->saveptr2;
+  const int nfix = mb_io_ptr->nfix;
+  mb_navint_add(verbose, mbio_ptr, time_d, lon, lat, error);
+
+  /* mb_navint_add() ignores a position that is not later than the last one, and drops the
+      oldest positions if the list is full */
+  if (mb_io_ptr->nfix != nfix) {
+    const int dropped = nfix + 1 - mb_io_ptr->nfix;
+    if (dropped > 0)
+      memmove(nav_speed, &nav_speed[dropped], (mb_io_ptr->nfix - 1) * sizeof(double));
+    nav_speed[mb_io_ptr->nfix - 1] = speed > 0.0 ? 3.6 * speed : 0.0;
+  }
+}
+/*--------------------------------------------------------------------*/
 int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
@@ -5364,8 +5392,8 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
           mb_io_ptr->nfix = 0;
           *nav_saved = MB_DATA_NAV;
         }
-        mb_navint_add(verbose, mbio_ptr, spo_time_d, spo->sensorData.correctedLong_deg,
-                      spo->sensorData.correctedLat_deg, error);
+        mbr_kemkmall_navint_add(verbose, mbio_ptr, spo_time_d, spo->sensorData.correctedLong_deg,
+                      spo->sensorData.correctedLat_deg, spo->sensorData.speedOverGround_mPerSec, error);
       }
     }
     else if (store->kind == MB_DATA_NAV1) {
@@ -5379,8 +5407,9 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
               mb_io_ptr->nfix = 0;
               *nav_saved = MB_DATA_NAV1;
             }
-            mb_navint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.longitude_deg,
-                        skm->sample[i].KMdefault.latitude_deg, error);
+            mbr_kemkmall_navint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.longitude_deg,
+                        skm->sample[i].KMdefault.latitude_deg,
+                        hypot(skm->sample[i].KMdefault.velNorth, skm->sample[i].KMdefault.velEast), error);
           }
         }
       }
@@ -5433,8 +5462,9 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 				mb_io_ptr->nfix = 0;
 				*nav_saved = MB_DATA_NAV2;
 			  }
-			  mb_navint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.longitude_deg,
-						  skm->sample[i].KMdefault.latitude_deg, error);
+			  mbr_kemkmall_navint_add(verbose, mbio_ptr, skm_time_d, skm->sample[i].KMdefault.longitude_deg,
+						  skm->sample[i].KMdefault.latitude_deg,
+						  hypot(skm->sample[i].KMdefault.velNorth, skm->sample[i].KMdefault.velEast), error);
 			}
 		  }
 		}
@@ -5482,8 +5512,8 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
       }
       if (*nav_saved == MB_DATA_NAV3) {
         double cpo_time_d = cpo->sensorData.timeFromSensor_sec + 0.000000001 * cpo->sensorData.timeFromSensor_nanosec;
-        mb_navint_add(verbose, mbio_ptr, cpo_time_d, cpo->sensorData.correctedLong_deg,
-                      cpo->sensorData.correctedLat_deg, error);
+        mbr_kemkmall_navint_add(verbose, mbio_ptr, cpo_time_d, cpo->sensorData.correctedLong_deg,
+                      cpo->sensorData.correctedLat_deg, cpo->sensorData.speedOverGround_mPerSec, error);
       }
     }
     else if (store->kind == MB_DATA_SENSORDEPTH) {
@@ -5559,7 +5589,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     preprocess_pars_ptr->nav_time_d = mb_io_ptr->fix_time_d;
     preprocess_pars_ptr->nav_lon = mb_io_ptr->fix_lon;
     preprocess_pars_ptr->nav_lat = mb_io_ptr->fix_lat;
-    preprocess_pars_ptr->nav_speed = NULL;
+    preprocess_pars_ptr->nav_speed = (double *)mb_io_ptr->saveptr2;
     preprocess_pars_ptr->n_sensordepth = 0;
     preprocess_pars_ptr->sensordepth_time_d = NULL;
     preprocess_pars_ptr->sensordepth_sensordepth = NULL;
