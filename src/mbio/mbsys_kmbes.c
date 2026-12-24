@@ -1126,88 +1126,6 @@ static double mbsys_kmbes_dot(mb_3D_vector a, mb_3D_vector b) {
   return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-static mb_3D_vector mbsys_kmbes_cross(mb_3D_vector a, mb_3D_vector b) {
-  mb_3D_vector c;
-  c.x = a.y * b.z - a.z * b.y;
-  c.y = a.z * b.x - a.x * b.z;
-  c.z = a.x * b.y - a.y * b.x;
-  return c;
-}
-
-/*--------------------------------------------------------------------*/
-/* The angles from mb_beaudoin() and the travel time describe a beam that starts and ends
-    at one point. In fact a sounding is measured from the transmit (TX) array where it was
-    when its sector fired to the receive (RX) array where it was when the echo came back.
-    Given the positions tx and rx of the two arrays at these times relative to that one
-    point, the directions of their long axes at these times, and the unit vector and the
-    length (one way) of the beam, get the offset by which the sounding of the one point
-    beam has to be moved. The moved sounding has the same sum of the two path lengths, the
-    same angle to the TX axis seen from tx and the same angle to the RX axis seen from rx.
-    All vectors have the same axes, e.g. x north, y east, z down. */
-static mb_3D_vector mbsys_kmbes_bistatic_offset(mb_3D_vector tx, mb_3D_vector rx, mb_3D_vector tx_axis,
-                                                mb_3D_vector rx_axis, mb_3D_vector beam, double range) {
-  const double tx_sine = mbsys_kmbes_dot(tx_axis, beam);
-  const double rx_sine = mbsys_kmbes_dot(rx_axis, beam);
-  const mb_3D_vector across_rx = mbsys_kmbes_cross(rx_axis, beam);
-  const mb_3D_vector across_tx = mbsys_kmbes_cross(beam, tx_axis);
-  const double volume = mbsys_kmbes_dot(beam, mbsys_kmbes_cross(tx_axis, rx_axis));
-  mb_3D_vector offset = {0.0, 0.0, 0.0};
-  double last_change = HUGE_VAL;
-
-  /* Each step solves the three conditions as if they were linear. What is left of the error
-      gets smaller with each step by about the ratio of the positions to the length of the
-      beam, so a few steps are enough. A beam not much longer than the positions are may
-      have no solution: stop when the changes do not get smaller. */
-  for (int step = 0; step < 5 && range > 0.0; step++) {
-    mb_3D_vector from_tx;
-    mb_3D_vector from_rx;
-    from_tx.x = range * beam.x + offset.x - tx.x;
-    from_tx.y = range * beam.y + offset.y - tx.y;
-    from_tx.z = range * beam.z + offset.z - tx.z;
-    from_rx.x = range * beam.x + offset.x - rx.x;
-    from_rx.y = range * beam.y + offset.y - rx.y;
-    from_rx.z = range * beam.z + offset.z - rx.z;
-    const double tx_range = sqrt(mbsys_kmbes_dot(from_tx, from_tx));
-    const double rx_range = sqrt(mbsys_kmbes_dot(from_rx, from_rx));
-    const double along_beam = range - 0.5 * (tx_range + rx_range);
-    double tx_part = 0.0;
-    double rx_part = 0.0;
-    /* the angles define no point if the cones around the two axes hardly cross */
-    if (volume > 0.1) {
-      tx_part = (tx_range * tx_sine - mbsys_kmbes_dot(tx_axis, from_tx)) / volume;
-      rx_part = (rx_range * rx_sine - mbsys_kmbes_dot(rx_axis, from_rx)) / volume;
-    }
-    const double change = along_beam * along_beam + tx_part * tx_part + rx_part * rx_part;
-    if (change > 0.5 * last_change)
-      break;
-    last_change = change;
-    offset.x += along_beam * beam.x + tx_part * across_rx.x + rx_part * across_tx.x;
-    offset.y += along_beam * beam.y + tx_part * across_rx.y + rx_part * across_tx.y;
-    offset.z += along_beam * beam.z + tx_part * across_rx.z + rx_part * across_tx.z;
-  }
-  return offset;
-}
-
-/*--------------------------------------------------------------------*/
-/* Change the travel time and angles of a beam such that it ends farther to starboard
-    and farther down by the given distances (m). These are small compared to the length of
-    the beam, so it is taken as straight. The angles (degrees) are those returned by
-    mbsys_kmbes_ttimes(): vertical, and azimuthal from starboard to forward. */
-static void mbsys_kmbes_shift_beam(double soundspeed, double starboard, double down, double *ttime,
-                                   double *angle_vertical, double *angle_azimuthal) {
-  const double range = 0.5 * soundspeed * *ttime;
-  if (range > 0.0) {
-    const double x = range * sin(DTR * *angle_vertical) * cos(DTR * *angle_azimuthal) + starboard;
-    const double y = range * sin(DTR * *angle_vertical) * sin(DTR * *angle_azimuthal);
-    const double z = range * cos(DTR * *angle_vertical) + down;
-    *ttime *= sqrt(x * x + y * y + z * z) / range;
-    *angle_vertical = RTD * atan2(sqrt(x * x + y * y), z);
-    *angle_azimuthal = RTD * atan2(y, x);
-    if (*angle_azimuthal < 0.0)
-      *angle_azimuthal += 360.0;
-  }
-}
-
 /*--------------------------------------------------------------------*/
 /* Most files start with a ping that is older than their first motion sample, and samples can also
     be missing later. But the sonar had the motion when it calculated the soundings that are stored
@@ -2339,14 +2257,15 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         beam.z = cos(DTR * theta);
         mb_3D_vector offset = {0.0, 0.0, 0.0};
         if (!from_stored)
-          offset = mbsys_kmbes_bistatic_offset(tx_position, rx_position, tx_axis, rx_axis, beam, 0.5 * soundspeed * ttime);
+          mb_beam_bistatic_offset(verbose, tx_position, rx_position, tx_axis, rx_axis, beam, 0.5 * soundspeed * ttime,
+                                  &offset, error);
         const double alongtrack_offset = offset.x * headingy + offset.y * headingx;
         const double acrosstrack_offset = offset.y * headingy - offset.x * headingx;
 
         /* There is no value for an acrosstrack offset, and a vertical one (beam_heave) would also
             move the start of the ray, which Kongsberg has at the transducer depth of the ping. So
             change the beam to end that much farther to starboard and down. */
-        mbsys_kmbes_shift_beam(soundspeed, acrosstrack_offset, offset.z, &ttime, &theta, &phi);
+        mb_beam_shift(verbose, soundspeed, acrosstrack_offset, 0.0, offset.z, &ttime, &theta, &phi, error);
 
         xmt->xmtSounding[i].soundingIndex = mrz->sounding[i].soundingIndex;
         xmt->xmtSounding[i].padding0 = 0;
@@ -3407,8 +3326,8 @@ int mbsys_kmbes_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
           angles_forward[numSoundings] += swath_azimuthal;
           heave[numSoundings] += swath_heave;
           alongtrack_offset[numSoundings] += swath_alongtrack;
-          mbsys_kmbes_shift_beam(*ssv, swath_acrosstrack, 0.0, &ttimes[numSoundings], &angles[numSoundings],
-                                 &angles_forward[numSoundings]);
+          mb_beam_shift(verbose, *ssv, swath_acrosstrack, 0.0, 0.0, &ttimes[numSoundings], &angles[numSoundings],
+                        &angles_forward[numSoundings], error);
         }
         numSoundings++;
       }

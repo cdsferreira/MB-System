@@ -866,6 +866,10 @@ int mb_beaudoin(int verbose, mb_3D_orientation tx_align, mb_3D_orientation tx_or
                 mb_3D_orientation rx_align, mb_3D_orientation rx_orientation, double rx_steer, double reference_heading,
                 double *beamAzimuth, double *beamDepression, int *error);
 int mb_beaudoin_unrotate(int verbose, mb_3D_vector orig, mb_3D_orientation rotate, mb_3D_vector *final, int *error);
+int mb_beam_bistatic_offset(int verbose, mb_3D_vector tx, mb_3D_vector rx, mb_3D_vector tx_axis, mb_3D_vector rx_axis,
+                            mb_3D_vector beam, double range, mb_3D_vector *offset, int *error);
+int mb_beam_shift(int verbose, double soundspeed, double starboard, double forward, double down, double *ttime,
+                  double *angle_vertical, double *angle_azimuthal, int *error);
 
 /* Function prototypes from mb_compare.c */
 int mb_double_compare(const void *a, const void *b);

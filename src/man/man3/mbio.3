@@ -6716,6 +6716,54 @@ This is a supporting calculation used by \fBmb_beaudoin\fP.
 
 \---------------------------------------------------------
 .br
+int \fBmb_beam_bistatic_offset\fP(
+ 		int \fIverbose\fP,
+ 		mb_3D_vector \fItx\fP,
+ 		mb_3D_vector \fIrx\fP,
+ 		mb_3D_vector \fItx_axis\fP,
+ 		mb_3D_vector \fIrx_axis\fP,
+ 		mb_3D_vector \fIbeam\fP,
+ 		double \fIrange\fP,
+ 		mb_3D_vector \fI*offset\fP,
+ 		int \fI*error\fP);
+
+The beam angles from \fBmb_beaudoin\fP and the travel time describe
+a beam that starts and ends at one point. The function
+\fBmb_beam_bistatic_offset\fP returns in \fI*offset\fP the vector by
+which the sounding at the end of such a beam has to be moved because
+the transmit array was at the position \fItx\fP at the time of the
+pulse and the receive array at the position \fIrx\fP at the time of
+the echo. Both positions are relative to the one point and include
+the way of the vessel. The directions of the long axes of the two
+arrays at these times are \fItx_axis\fP and \fIrx_axis\fP,
+\fIbeam\fP is the unit vector of the beam and \fIrange\fP its length
+(one way). The moved sounding has the same sum of the two path
+lengths and, seen from \fItx\fP and \fIrx\fP, the same angles to the
+two axes. All vectors use the same axes, e.g. north, east, and down.
+
+\---------------------------------------------------------
+.br
+int \fBmb_beam_shift\fP(
+ 		int \fIverbose\fP,
+ 		double \fIsoundspeed\fP,
+ 		double \fIstarboard\fP,
+ 		double \fIforward\fP,
+ 		double \fIdown\fP,
+ 		double \fI*ttime\fP,
+ 		double \fI*angle_vertical\fP,
+ 		double \fI*angle_azimuthal\fP,
+ 		int \fI*error\fP);
+
+The function \fBmb_beam_shift\fP changes the two-way travel time
+\fI*ttime\fP (seconds) and the angles \fI*angle_vertical\fP and
+\fI*angle_azimuthal\fP (degrees, as returned by \fBmb_ttimes\fP) of
+a beam such that the sounding at its end moves by the distances
+\fIstarboard\fP, \fIforward\fP, and \fIdown\fP (meters). The beam is
+taken as straight, with the sound speed \fIsoundspeed\fP (m/s), so the
+distances should be small compared to its length.
+
+\---------------------------------------------------------
+.br
 int \fBmb_platform_init\fP(
  		int \fIverbose\fP,
  		void \fI**platform_ptr\fP,
