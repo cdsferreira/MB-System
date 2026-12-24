@@ -192,10 +192,38 @@ class MbcopyTest(unittest.TestCase):
           self.assertAlmostEqual(19.646028, float(output[2]), delta=0.00002)
           with open(os.path.join(folder, 'other'), 'rb') as copy:
             line[target_format] = copy.read().decode(errors='replace')
-      # types and qualities of the position and depth are not specified: 9, and 99 for the depth correction
+      # types and qualities of the position and depth are not specified: 9, and 99 for the depth correction, in format 161,
+      # and an empty field in format 174
       self.assertEqual('9000000046923999', line[161][-76:-60])
       fields = line[174].splitlines()[-1].split('\t')
-      self.assertEqual(['9', '9', '', '4692.358887', '99', '9', '1'], fields[6:13])
+      self.assertEqual(['', '', '', '4692.358887', '', '', '1'], fields[6:])
+
+  def testEmptyFields(self):
+    # In format 174 a field without a value is empty: a line without a depth does not have the one of the line before. In
+    # format 161 the codes for types and qualities that are not specified are 9 and 99.
+    with tempfile.TemporaryDirectory() as folder:
+      with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             'testdata/mb174/TN136HS.309.snipped.mb174'), newline='') as source:
+        first, last = source.read().split('\r\n')[-3:-1]
+      lines = [first, '\t'.join(first.split('\t')[:6]).replace('1.012222', '1.013000'), last]
+      self.assertEqual([13, 6, 13], [len(line.split('\t')) for line in lines])
+      with open(os.path.join(folder, 'line.mb174'), 'w', newline='') as source:
+        source.write('\r\n'.join(lines + ['']))
+      depths = self.values(folder, 174, 'line.mb174', '-MA', '-Oz')
+      self.assertEqual([462.6, 462.4], [round(depth, 2) for depth, in depths])
+      for target_format in 174, 161:
+        with self.subTest(target=target_format):
+          code, messages = self.copy(folder, 'line.mb174', 'copy', '-N', '-F174/%d' % target_format)
+          self.assertEqual(0, code, messages)
+          with open(os.path.join(folder, 'copy'), 'rb') as copy:
+            data = copy.read()
+          if target_format == 174:
+            fields = [line.split('\t')[6:] for line in data.decode().split('\r\n')[:-1]]
+            self.assertEqual([line.split('\t')[6:] for line in lines], fields)
+          else:
+            # type of the position, travel time, depth in steps of 0.1 m, its correction and its type
+            codes = [data[i + 44:i + 60] for i in range(0, len(data), 120)]
+            self.assertEqual([b'9000000004626999', b'9999999999999999', b'9000000004623999'], codes)
 
   def testCopyOfSouthernPosition(self):
     # Format 164 holds positions and depths, formats 167 and 175 navigation. The position of the pings is changed to a

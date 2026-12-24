@@ -890,6 +890,8 @@ int mbr_mgd77tab_rd_data(int verbose, void *mbio_ptr, int *error) {
 
 		/* else parse data record */
 		else if (ntabs > 0) {
+			/* a field that is empty in this line has no value, and not that of the line before */
+			memset((void *)data, 0, sizeof(struct mbf_mgd77tab_struct));
 			data->kind = MB_DATA_DATA;
 
 			/* break line up into null-terminated fields
@@ -1310,11 +1312,11 @@ int mbr_rt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		store->time_d += 3600.0 * store->timezone;
 		mb_get_date(verbose, store->time_d, store->time_i);
 
-		/* position data */
+		/* position data - the data structure has a code for unspecified types and qualities, here the field is empty */
 		store->longitude = data->lon;
 		store->latitude = data->lat;
-		store->nav_type = data->pos_type;
-		store->nav_quality = data->nav_qualco;
+		store->nav_type = data->defined_pos_type ? data->pos_type : 9;
+		store->nav_quality = data->defined_nav_qualco ? data->nav_qualco : 9;
 
 		/* bathymetry data */
 		if (data->corr_depth == 0.0)
@@ -1325,14 +1327,14 @@ int mbr_rt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			store->flag = MB_FLAG_FLAG + MB_FLAG_MANUAL;
 		store->tt = data->bat_ttime;
 		store->bath = data->corr_depth;
-		store->bath_corr = data->bat_cpco;
-		store->bath_type = data->bat_typco;
+		store->bath_corr = data->defined_bat_cpco ? data->bat_cpco : 99;
+		store->bath_type = data->defined_bat_typco ? data->bat_typco : 9;
 
 		/* magnetic data */
 		store->mag_tot_1 = data->mag_tot;
 		store->mag_tot_2 = data->mag_tot2;
 		store->mag_res = data->mag_res;
-		store->mag_res_sensor = data->mag_ressen;
+		store->mag_res_sensor = data->defined_mag_ressen ? data->mag_ressen : 9;
 		store->mag_diurnal = data->mag_dicorr;
 		store->mag_altitude = data->mag_sdepth;
 		store->mag_qualco = data->mag_qualco;
@@ -1705,6 +1707,9 @@ int mbr_wt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 
 	/* first translate values from data storage structure */
 	if (store != NULL) {
+		/* start with empty fields, whatever the record before had */
+		memset((void *)data, 0, sizeof(struct mbf_mgd77tab_struct));
+
 		/* record kind */
 		data->kind = store->kind;
 
@@ -1717,11 +1722,11 @@ int mbr_wt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		data->time =
 		    store->time_i[3] * 100.0 + store->time_i[4] + store->time_i[5] / 60.0 + store->time_i[6] / 60.0 / 1000000.0;
 
-		/* position data */
+		/* position data - the field is empty if the data structure has the code for an unspecified type or quality */
 		data->lon = store->longitude;
 		data->lat = store->latitude;
-		data->pos_type = store->nav_type;
-		data->nav_qualco = store->nav_quality;
+		data->pos_type = store->nav_type == 9 ? 0 : store->nav_type;
+		data->nav_qualco = store->nav_quality == 9 ? 0 : store->nav_quality;
 
 		/* bathymetry data */
 		if (mb_beam_check_flag_null(store->flag)) {
@@ -1734,14 +1739,14 @@ int mbr_wt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			data->bat_qualco = 4;
 		store->tt = data->bat_ttime;
 		data->corr_depth = store->bath;
-		data->bat_cpco = store->bath_corr;
-		data->bat_typco = store->bath_type;
+		data->bat_cpco = store->bath_corr == 99 ? 0 : store->bath_corr;
+		data->bat_typco = store->bath_type == 9 ? 0 : store->bath_type;
 
 		/* magnetic data */
 		data->mag_tot = store->mag_tot_1;
 		data->mag_tot2 = store->mag_tot_2;
 		data->mag_res = store->mag_res;
-		data->mag_ressen = store->mag_res_sensor;
+		data->mag_ressen = store->mag_res_sensor == 9 ? 0 : store->mag_res_sensor;
 		data->mag_dicorr = store->mag_diurnal;
 		data->mag_sdepth = store->mag_altitude;
 		data->mag_qualco = store->mag_qualco;
