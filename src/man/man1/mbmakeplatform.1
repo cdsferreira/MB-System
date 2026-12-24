@@ -1075,8 +1075,10 @@ Specifies a file containing a time latency model time series for the sensor curr
 being added. The file is in the form of two white-space delimited 
 columns with the first column being times in epoch seconds (seconds since the start of
 1970) and the second being the time latency in seconds.
-Lines that begin with # are comments. The program stops with a message if a line that begins with a
-number does not hold these two values, for example if the time is given as date and time.
+Lines that begin with # are comments, and # behind the two values starts a comment. The program stops
+with a message if a line that begins with a number does not hold these two values, for example if the
+time is given as date and time, or if anything but a comment follows them, for example a unit or the
+decimals of a number with a decimal comma.
 .TP
 \fB--sensor-flipsign-heading\fP
 Records that the heading values of the sensor currently being added have the wrong sign.
@@ -1248,8 +1250,10 @@ Specifies a file containing a time latency model time series for the sensor curr
 being modified. The file is in the form of two white-space delimited 
 columns with the first column being times in epoch seconds (seconds since the start of
 1970) and the second being the time latency in seconds.
-Lines that begin with # are comments. The program stops with a message if a line that begins with a
-number does not hold these two values, for example if the time is given as date and time.
+Lines that begin with # are comments, and # behind the two values starts a comment. The program stops
+with a message if a line that begins with a number does not hold these two values, for example if the
+time is given as date and time, or if anything but a comment follows them, for example a unit or the
+decimals of a number with a decimal comma.
 .TP
 \fB--set-source-bathymetry\fP=\fIsensorid\fP
 Set the specified sensor to be a source for bathymetry.

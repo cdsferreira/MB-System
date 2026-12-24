@@ -296,13 +296,13 @@ static bool read_time(const char *text, int time_i[7]) {
   return true;
 }
 
-/* Stop if a line of a time latency file starts with a number but does not hold two values: the time in
-   seconds since 1970 and the latency */
+/* Stop if a line of a time latency file starts with a number but does not hold two values, the time in
+   seconds since 1970 and the latency, or if something other than a comment follows them */
 static void check_latency_line(const char *file, const char *line) {
   double value;
-  char rest[2];
+  char rest[2] = "#";
   const int nscan = sscanf(line, "%lf %lf %1s", &value, &value, rest);
-  if (nscan == 1 || nscan == 3) {
+  if (nscan == 1 || rest[0] != '#') {
     fprintf(stderr, "\nA line of the time latency model file <%s> is not a time in seconds since 1970 and a latency:\n%s\n",
             file, line);
     fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);

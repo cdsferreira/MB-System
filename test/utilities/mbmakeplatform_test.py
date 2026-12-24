@@ -116,10 +116,11 @@ class MbmakeplatformSensorsTest(unittest.TestCase):
   def testLatencyFile(self):
     """A file of time latencies holds times in seconds since 1970 and latencies."""
     options = ('--modify-sensor=1', '--modify-time-latency-model=table.txt')
-    self.write('table.txt', '# time latency\n1600000000.0 0.25\n\n1700000000.0 0.5\n')
+    self.write('table.txt', '# time latency\n1600000000.0 0.25\n\n1700000000.0 0.5  # after the repair\n')
     self.assertEqual(self.changed(*options), [['SENSOR_TIME_LATENCY_MODEL', '1', '2'], ['1600000000.000000', '0.250000'],
                                               ['1700000000.000000', '0.500000']])
-    for line in ('2021 05 02 10 20 30.0 0.25', '2021/05/02 10:20:30.0 0.25', '1650000000.0,0.25', '1650000000.0'):
+    for line in ('2021 05 02 10 20 30.0 0.25', '2021/05/02 10:20:30.0 0.25', '1650000000.0,0.25', '1650000000.0',
+                 '1650000000.0 0,25'):
       with self.subTest(line=line):
         self.write('table.txt', '1600000000.0 0.25\n' + line + '\n')
         self.assertIn(line, self.refused(*options))
