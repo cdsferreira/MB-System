@@ -1554,7 +1554,7 @@ int main(int argc, char **argv) {
 			}
 
 			/* look for nav if not externally defined */
-			if (status == MB_SUCCESS && nav_mode == MBSSLAYOUT_MERGE_ASYNC && kind == sensordepth_async) {
+			if (status == MB_SUCCESS && nav_mode == MBSSLAYOUT_MERGE_ASYNC && kind == nav_async) {
 				/* extract nav data */
 				status = mb_extract_nnav(verbose, imbio_ptr, istore_ptr, nanavmax, &kind, &nanav, antime_i, antime_d, anlon,
 				                         anlat, anspeed, anheading, ansensordraft, anroll, anpitch, anheave, &error);
@@ -1721,7 +1721,7 @@ int main(int argc, char **argv) {
 			}
 
 			/* look for soundspeed if not externally defined */
-			if (status == MB_SUCCESS && soundspeed_mode == MBSSLAYOUT_MERGE_ASYNC && kind == sensordepth_async) {
+			if (status == MB_SUCCESS && soundspeed_mode == MBSSLAYOUT_MERGE_ASYNC && kind == soundspeed_async) {
 				/* extract soundspeed data */
 				status = mb_ctd(verbose, imbio_ptr, istore_ptr, &kind, &nactd, actime_d, acconductivity, actemperature, acdepth,
 				                acsalinity, acsoundspeed, &error);
@@ -1925,7 +1925,11 @@ int main(int argc, char **argv) {
 	if ((filter_apply & MBSSLAYOUT_TIME_LATENCY_APPLY_NAV) && n_nav > 0 && n_nav_alloc >= n_nav) {
 		if (verbose > 0)
 			fprintf(stderr, "Applying %f second Gaussian filter to %d position data\n", filter_length, n_nav);
-		mb_apply_time_filter(verbose, n_nav, nav_time_d, nav_navlon, filter_length, &error);
+		/* longitudes on both sides of 180 degrees are filtered like headings on both sides of north */
+		mb_apply_time_filter_heading(verbose, n_nav, nav_time_d, nav_navlon, filter_length, &error);
+		for (int i = 0; i < n_nav; i++)
+			if (nav_navlon[i] > 180.0)
+				nav_navlon[i] -= 360.0;
 		mb_apply_time_filter(verbose, n_nav, nav_time_d, nav_navlat, filter_length, &error);
 	}
 
@@ -1941,7 +1945,7 @@ int main(int argc, char **argv) {
 	if ((filter_apply & MBSSLAYOUT_TIME_LATENCY_APPLY_HEADING) && n_heading > 0 && n_heading_alloc >= n_heading) {
 		if (verbose > 0)
 			fprintf(stderr, "Applying %f second Gaussian filter to %d heading data\n", filter_length, n_heading);
-		mb_apply_time_filter(verbose, n_heading, heading_time_d, heading_heading, filter_length, &error);
+		mb_apply_time_filter_heading(verbose, n_heading, heading_time_d, heading_heading, filter_length, &error);
 	}
 
 	/* filter altitude */
@@ -2726,7 +2730,7 @@ int main(int argc, char **argv) {
 
 		/* figure out whether and what to read next */
 		if (read_datalist) {
-			read_data = mb_datalist_read(verbose, datalist, ifile, dfile, &format, &file_weight, &error) == MB_SUCCESS;
+			read_data = mb_datalist_read(verbose, datalist, ifile, dfile, &iformat, &file_weight, &error) == MB_SUCCESS;
 		} else {
 			read_data = false;
 		}
