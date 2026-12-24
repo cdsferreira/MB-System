@@ -887,6 +887,29 @@ class KmallInputsTest(unittest.TestCase):
       self.assertTrue(output == expected, option + ' changes the survey file')
       self.assertIn('the sound speed in the survey data is kept', messages)
 
+  def testGapsInFiles(self):
+    """mbpreprocess says how many pings are in a gap of a file merged with the data, but nothing if the values are always as
+    far apart. A sound speed file that ends too early is reported like the other files."""
+    first, second = [ping.time for ping in pings(self.preprocess(self.em304)[0])[::2]]
+    for option, name in (('nav', 'navigation'), ('heading', 'heading'), ('sensordepth', 'sensor depth'),
+                         ('soundspeed', 'sound speed')):
+      for description, step, skipped, message in (
+          ('complete', 0.5, (0.0, 0.0), None),
+          ('gap', 0.5, (second - 2.0, second + 2.0), r'1 of 2 survey records of file\.kmall are in a gap of the %s file' % name),
+          ('coarse', 4.0, (0.0, 0.0), None),
+          ('short', 0.5, (second - 1.0, second + 9.0),
+           r'1 of 2 survey records of file\.kmall are before the first or after the last\s+value of the %s file' % name)):
+        with self.subTest(option=option, description=description):
+          times = [first - 4.0 + step * i for i in range(int((second - first + 12.0) / step))]
+          self.write('values.txt', ''.join('%.6f %s\n' % (time, '1500.0 0.0 0.0' if option == 'soundspeed' else '0.0 0.0 0.0')
+                                           for time in times if not skipped[0] < time < skipped[1]))
+          _, messages = self.preprocess(self.em304, '--%s-file=values.txt' % option, '--%s-file-format=1' % option)
+          if message:
+            self.assertRegex(messages, message)
+          else:
+            self.assertNotIn('value of the %s file' % name, messages)
+            self.assertNotIn('in a gap', messages)
+
 
 if __name__ == '__main__':
   unittest.main()

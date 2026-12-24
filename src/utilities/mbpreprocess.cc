@@ -116,12 +116,25 @@ constexpr int MBPREPROCESS_RESON7K3_HEADING_SOURCES[] = {MB_DATA_NAV, MB_DATA_AT
                                                          MB_DATA_ATTITUDE2};
 constexpr int MBPREPROCESS_RESON7K3_ATTITUDE_SOURCES[] = {MB_DATA_ATTITUDE, MB_DATA_ATTITUDE1, MB_DATA_ATTITUDE2};
 
-/* Survey records before the first or after the last value of a file merged with them, which get
-   that value: their number and the longest time to that value */
+/* Survey records that a file merged with them does not cover: those before its first or after its last
+   value, which get that value, and those in a gap of the file, which get values interpolated between
+   the two values around it. A gap is longer than MBPREPROCESS_GAP_MAX and more than three times as
+   long as the usual (median) time between two values of the file. */
 struct outside_records {
   int num = 0;
   double time_max = 0.0;
-  void add(const double *values_time_d, int num_values, double time_d) {
+  int num_gap = 0;
+  double gap_max = 0.0;
+  static double gap_limit(const double *values_time_d, int num_values) {
+    if (num_values < 2)
+      return MBPREPROCESS_GAP_MAX;
+    std::vector<double> steps(num_values - 1);
+    for (int i = 0; i < num_values - 1; i++)
+      steps[i] = values_time_d[i + 1] - values_time_d[i];
+    std::nth_element(steps.begin(), steps.begin() + steps.size() / 2, steps.end());
+    return std::max(MBPREPROCESS_GAP_MAX, 3.0 * steps[steps.size() / 2]);
+  }
+  void add(const double *values_time_d, int num_values, double limit, double time_d) {
     /* the times in text files are rounded */
     constexpr double time_tolerance = 0.01;
     const double outside = std::max(values_time_d[0] - time_d, time_d - values_time_d[num_values - 1]);
@@ -129,11 +142,20 @@ struct outside_records {
       num++;
       time_max = std::max(time_max, outside);
     }
+    const double *next = std::upper_bound(values_time_d, values_time_d + num_values, time_d);
+    if (next > values_time_d && next < values_time_d + num_values && next[0] - next[-1] > limit) {
+      num_gap++;
+      gap_max = std::max(gap_max, next[0] - next[-1]);
+    }
   }
   void warn(const char *values, int num_records, const char *file) const {
     if (num > 0)
       fprintf(stderr, "\nWarning: %d of %d survey records of %s are before the first or after the last\n"
               "value of the %s file (up to %.2f s) and have that value\n", num, num_records, file, values, time_max);
+    if (num_gap > 0)
+      fprintf(stderr, "\nWarning: %d of %d survey records of %s are in a gap of the %s file (up to\n"
+              "%.2f s long) and have values interpolated between the two around it\n", num_gap, num_records, file, values,
+              gap_max);
   }
 };
 
@@ -3092,6 +3114,12 @@ int main(int argc, char **argv) {
   outside_records sensordepth_outside;
   outside_records heading_outside;
   outside_records attitude_outside;
+  outside_records soundspeed_outside;
+  const double nav_gap_limit = outside_records::gap_limit(nav_time_d, n_nav);
+  const double sensordepth_gap_limit = outside_records::gap_limit(sensordepth_time_d, n_sensordepth);
+  const double heading_gap_limit = outside_records::gap_limit(heading_time_d, n_heading);
+  const double attitude_gap_limit = outside_records::gap_limit(attitude_time_d, n_attitude);
+  const double soundspeed_gap_limit = outside_records::gap_limit(soundspeed_time_d, n_soundspeed);
   n_rt_data = 0;
   n_rt_comment = 0;
   n_rt_nav = 0;
@@ -3504,6 +3532,7 @@ int main(int argc, char **argv) {
       sensordepth_outside = outside_records();
       heading_outside = outside_records();
       attitude_outside = outside_records();
+      soundspeed_outside = outside_records();
       n_wf_data = 0;
       n_wf_comment = 0;
       n_wf_nav = 0;
@@ -3747,7 +3776,7 @@ int main(int argc, char **argv) {
             mb_linear_interp(verbose, nav_time_d - 1, nav_speed - 1, n_nav, time_d, &speed_org, &jnav, &interp_error);
             nav_changed = true;
             if (nav_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
-              nav_outside.add(nav_time_d, n_nav, time_d);
+              nav_outside.add(nav_time_d, n_nav, nav_gap_limit, time_d);
           }
           bool sensordepth_changed = false;
           if (n_sensordepth > 0) {
@@ -3755,7 +3784,7 @@ int main(int argc, char **argv) {
                              time_d, &sensordepth_org, &jsensordepth, &interp_error);
             sensordepth_changed = true;
             if (sensordepth_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
-              sensordepth_outside.add(sensordepth_time_d, n_sensordepth, time_d);
+              sensordepth_outside.add(sensordepth_time_d, n_sensordepth, sensordepth_gap_limit, time_d);
           }
           bool heading_changed = false;
           if (n_heading > 0) {
@@ -3763,7 +3792,7 @@ int main(int argc, char **argv) {
                                  &heading_org, &jheading, &interp_error);
             heading_changed = true;
             if (heading_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA)
-              heading_outside.add(heading_time_d, n_heading, time_d);
+              heading_outside.add(heading_time_d, n_heading, heading_gap_limit, time_d);
           }
           bool altitude_changed = false;
           if (n_altitude > 0) {
@@ -3798,9 +3827,11 @@ int main(int argc, char **argv) {
               }
             }
             else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
-              attitude_outside.add(attitude_time_d, n_attitude, time_d);
+              attitude_outside.add(attitude_time_d, n_attitude, attitude_gap_limit, time_d);
             }
           }
+          if (preprocess_pars.modify_soundspeed && kind == MB_DATA_DATA)
+            soundspeed_outside.add(soundspeed_time_d, n_soundspeed, soundspeed_gap_limit, time_d);
           if (n_sensordepth > 0 || n_attitude > 0) {
             draft_org = sensordepth_org - heave_org;
           }
@@ -4189,6 +4220,7 @@ int main(int argc, char **argv) {
       sensordepth_outside.warn("sensor depth", n_rf_data, ifile);
       heading_outside.warn("heading", n_rf_data, ifile);
       attitude_outside.warn("attitude", n_rf_data, ifile);
+      soundspeed_outside.warn("sound speed", n_rf_data, ifile);
 
       /* output data counts */
       if (verbose > 0) {

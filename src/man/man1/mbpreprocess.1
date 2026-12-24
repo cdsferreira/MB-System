@@ -363,9 +363,12 @@ installation parameters, normally at the vessel reference point.
 By default \fBmbpreprocess\fP attempts to use navigation values included in the
 input data. The file has to cover the time of the survey data: a ping before its first or
 after its last value has that value, and \fBmbpreprocess\fP then prints a warning with the
-number of these pings and the longest time to that value. A line with a value that is not a
+number of these pings and the longest time to that value. Between two values in the file they are
+interpolated, also in a gap, where the result can be wrong: \fBmbpreprocess\fP prints a warning with
+the number of pings in gaps that are longer than 2 seconds and than three times the usual time
+between two values. A line with a value that is not a
 number (nan), as some programs write for a missing value, is skipped. The same holds for the files
-of sensor depth, heading and attitude.
+of sensor depth, heading, attitude and sound speed.
 .TP
 .B \-\-nav-file-format\fP=\fIformat_id\fP
 .br
@@ -523,7 +526,8 @@ given by an option. These are pings before the first sample,
 after the last one, or between two samples more than 2 seconds apart. The first ping of a file
 is often one of them, as it can be several seconds older than the first #SKM samples of the
 file. This does not apply to navigation or heading read from external files (\fB\-\-nav-file\fP,
-\fB\-\-heading-file\fP), whose first or last value is used.
+\fB\-\-heading-file\fP), whose first or last value is used, or a value interpolated between the two
+around the ping.
 .br
 The MRZ datagrams do not hold roll and pitch, but the sonar had them when it calculated the
 soundings stored there. So for pings that the attitude data do not cover (sent before the first
@@ -941,7 +945,8 @@ replacing sound speed data included in the data stream.
 By default \fBmbpreprocess\fP attempts to use sound speed values included in the
 input data. The sound speed values represent the speed of sound at the survey
 sensor (i.e. the sonar arrays); typically these are input only when the
-preprocessing includes recalculation of multibeam bathymetry.
+preprocessing includes recalculation of multibeam bathymetry. The file has to cover the
+time of the survey data, see \fB--nav-file\fP.
 .TP
 .B --soundspeed-file-format=\fIFORMATID\fP
 Specifies the format of an external soundspeed time series file from which soundspeed values
