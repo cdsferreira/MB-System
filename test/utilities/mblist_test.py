@@ -193,6 +193,21 @@ class MblistTest(unittest.TestCase):
     for line in output.splitlines():
       self.assertEqual([0.0, 0.0, 0.0], [float(value) for value in line.split()])
 
+  def testPingsWithoutBeams(self):
+    # Each record of a file without soundings and sidescan is listed once. A list of soundings is not possible.
+    for file_format in 92, 167, 191, 192:
+      with self.subTest(format=file_format):
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           'testdata/mb%d/TN136HS.309.snipped.mb%d' % (file_format, file_format))
+        cmd = [self.cmd, '-F%d' % file_format, '-I' + src]
+        output = subprocess.check_output(cmd + ['-OtXYHSc'], stderr=subprocess.DEVNULL).decode()
+        self.assertEqual(2, len(output.splitlines()))
+        for options in ['-OXYz'], ['-OXYz', '-M3/5']:
+          result = subprocess.run(cmd + options, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+          self.assertEqual(9, result.returncode)
+          self.assertEqual(b'', result.stdout)
+          self.assertIn(b'Bathymetry data not available', result.stderr)
+
   # TODO(schwehr): Add tests of actual usage.
 
 

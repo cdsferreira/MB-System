@@ -144,7 +144,7 @@ constexpr char usage_message[] =
 /*--------------------------------------------------------------------*/
 int set_output(int verbose, int beams_bath, int beams_amp, int pixels_ss, bool use_bath, bool use_amp, bool use_ss, dump_mode_t dump_mode,
                beam_set_t beam_set, int pixel_set, int beam_vertical, int pixel_vertical, int *beam_start, int *beam_end,
-               int *beam_exclude_percent, int *pixel_start, int *pixel_end, int *n_list, char *list, int *error) {
+               int *beam_exclude_percent, int *pixel_start, int *pixel_end, int *n_list, char *list, bool *no_bath, int *error) {
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  MBLIST function <%s> called\n", __func__);
     fprintf(stderr, "dbg2  Input arguments:\n");
@@ -176,7 +176,7 @@ int set_output(int verbose, int beams_bath, int beams_amp, int pixels_ss, bool u
 
   if (beam_set == MBLIST_SET_OFF && pixel_set == MBLIST_SET_OFF && beams_bath <= 0 && pixels_ss <= 0) {
     *beam_start = 0;
-    *beam_end = 1;
+    *beam_end = 0;
     *pixel_start = 0;
     *pixel_end = -1;
   }
@@ -254,13 +254,13 @@ int set_output(int verbose, int beams_bath, int beams_amp, int pixels_ss, bool u
     *n_list = 3;
   }
 
+  /* a ping without beams has nothing for a list of soundings - this is an error only if the whole file has no beams */
+  *no_bath = use_bath && *beam_end >= *beam_start && beams_bath <= 0;
+  if (*no_bath)
+    return (status);
+
   /* check if beam and pixel range is ok */
-  if ((use_bath && *beam_end >= *beam_start) && beams_bath <= 0) {
-    fprintf(stderr, "\nBathymetry data not available\n");
-    status = MB_FAILURE;
-    *error = MB_ERROR_BAD_USAGE;
-  }
-  else if (use_bath && *beam_end >= *beam_start && (*beam_start < 0 || *beam_end >= beams_bath)) {
+  if (use_bath && *beam_end >= *beam_start && (*beam_start < 0 || *beam_end >= beams_bath)) {
     fprintf(stderr, "\nBeam range %d to %d exceeds available beams 0 to %d\n", *beam_start, *beam_end, beams_bath - 1);
     status = MB_FAILURE;
     *error = MB_ERROR_BAD_USAGE;
@@ -3590,6 +3590,8 @@ int main(int argc, char **argv) {
 
     /* read and print data */
     int nread = 0;
+    int nlist = 0;
+    int nlist_no_bath = 0;
     bool first = true;
     while (error <= MB_ERROR_NO_ERROR) {
       /* reset error */
@@ -3802,6 +3804,7 @@ int main(int argc, char **argv) {
       }
 
       /* set output beams and pixels */
+      bool no_bath = false;
       if (error == MB_ERROR_NO_ERROR) {
         /* find vertical-most non-null beam (the nadir beam)
             and port and starboard-most good beams */
@@ -3814,12 +3817,15 @@ int main(int argc, char **argv) {
         /* set and/or check beams and pixels to be output */
         status &= set_output(verbose, beams_bath, beams_amp, pixels_ss, use_bath, use_amp, use_ss, dump_mode, beam_set,
                             pixel_set, beam_vertical, pixel_vertical, &beam_start, &beam_end, &beam_exclude_percent,
-                            &pixel_start, &pixel_end, &n_list, list, &error);
+                            &pixel_start, &pixel_end, &n_list, list, &no_bath, &error);
 
         if (status == MB_FAILURE) {
           fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
           exit(error);
         }
+        nlist++;
+        if (no_bath)
+          nlist_no_bath++;
 
         if (verbose >= 2) {
           fprintf(stderr, "\ndbg2  Beams set for output in <%s>\n", program_name);
@@ -3930,7 +3936,7 @@ int main(int argc, char **argv) {
 
 if (error == MB_ERROR_NO_ERROR)
       /* now loop over beams */
-      if (error == MB_ERROR_NO_ERROR && (nread - 1) % decimate == 0)
+      if (error == MB_ERROR_NO_ERROR && !no_bath && (nread - 1) % decimate == 0)
         for (int j = beam_start; j <= beam_end; j++) {
           /* check beam status */
           beam_status = MB_SUCCESS;
@@ -5111,7 +5117,7 @@ if (error == MB_ERROR_NO_ERROR)
         }
 
       /* now loop over pixels */
-      if (error == MB_ERROR_NO_ERROR && (nread - 1) % decimate == 0)
+      if (error == MB_ERROR_NO_ERROR && !no_bath && (nread - 1) % decimate == 0)
         for (int j = pixel_start; j <= pixel_end; j++) {
           /* check pixel status */
           pixel_status = MB_SUCCESS;
@@ -6052,6 +6058,13 @@ if (error == MB_ERROR_NO_ERROR)
       if (error == MB_ERROR_NO_ERROR && first) {
         first = false;
       }
+    }
+
+    /* the soundings of a file without beams cannot be listed */
+    if (nlist > 0 && nlist_no_bath == nlist) {
+      fprintf(stderr, "\nBathymetry data not available\n");
+      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+      exit(MB_ERROR_BAD_USAGE);
     }
 
     /* close the swath file */

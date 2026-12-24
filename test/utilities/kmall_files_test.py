@@ -353,6 +353,25 @@ class KmallFilesTest(unittest.TestCase):
             for i, (value_before, value) in enumerate(zip(before, after)):
               self.assertAlmostEqual(value_before, value, delta=0.000001 if i in (1, 2) else 0.01)
 
+  def testPingWithoutSoundings(self):
+    """A ping without any good sounding has no beams in a file of format 72: mblist lists it once, and without a depth."""
+    second = select(self.kmall, '#MRZ')[2:]
+    data = b''.join(datagram if datagram not in second else
+                    datagram[:sounding(datagram, 0)] +
+                    b''.join(with_bytes(datagram[sounding(datagram, i):sounding(datagram, i + 1)], 3, b'\2')  # rejected
+                             for i in range(800)) + datagram[sounding(datagram, 800):] for datagram in datagrams(self.kmall))
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+        f.write(data)
+      good = self.run_program(directory, 'mblist', '-F261', '-Iline.kmall', '-MA', '-Oz')[0].split('\n')[:-1]
+      self.assertEqual(len(good), 1594)
+      self.run_program(directory, 'mbcopy', '-F261/72', '-Iline.kmall', '-Ocopy.mb72')
+      for options, number in (['-OMXY'], 2), (['-OXYz'], 1), (['-MA', '-OXYz'], len(good)):
+        with self.subTest(options=options):
+          lines = self.run_program(directory, 'mblist', '-F72', '-Icopy.mb72', *options)[0].split('\n')[:-1]
+          self.assertEqual(len(lines), number)
+          self.assertEqual(len(set(lines)), number)
+
   def testPingNumberZero(self):
     """The ping number is 0 again after 65535, and can be 0 in the first ping of a file."""
     first = select(self.kmall, '#MRZ')[0][26:28]

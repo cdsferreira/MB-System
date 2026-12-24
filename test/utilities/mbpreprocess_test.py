@@ -678,7 +678,7 @@ class MbpreprocessPlatformTest(PreprocessTestCase):
   def testMissingSource(self):
     # Without a depth sensor the sonar gets its position and keeps the depth of the data. Without a source of the
     # position, or of the heading, roll and pitch, the data do not change. No ping is lost.
-    for iformat, output_format, number in ((51, 57, 2), (71, 71, 2), (191, 192, 4)):
+    for iformat, output_format, number in ((51, 57, 2), (71, 71, 2), (191, 192, 2)):
       name = 'a.mb%d' % iformat
       self.write(name, self.raw[iformat])
       before, _ = self.pings(name, iformat, output_format)
