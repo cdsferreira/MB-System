@@ -2294,9 +2294,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
         mbsys_kmbes_stored_close(verbose, &stored);
     }
 
-    // generate pseudosidescan
+    // generate pseudosidescan unless this ping has one
     struct mbsys_kmbes_mrz *mrz = (struct mbsys_kmbes_mrz *)&store->mrz[0];
-    if (xms->pingCnt != mrz->cmnPart.pingCnt) {
+    if (xms->header.numBytesDgm == 0 || xms->pingCnt != mrz->cmnPart.pingCnt) {
       double *pixel_size = (double *)&mb_io_ptr->saved1;
       double *swath_width = (double *)&mb_io_ptr->saved2;
       status = mbsys_kmbes_makess(verbose, mbio_ptr, store_ptr, false,

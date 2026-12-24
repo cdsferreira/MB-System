@@ -1692,8 +1692,6 @@ struct mbsys_kmbes_index
 struct mbsys_kmbes_index_table {
     size_t dgm_count;                       // count of indexed datagrams (dgmID)
     size_t num_alloc;                       // allocated capacity
-    size_t num_mrz;                         // count of indexed #MRZ datagrams (0 for a water column
-                                            // only file, e.g. *.kmwcd)
     struct mbsys_kmbes_index *indextable;   // points to index table array head
 };
 

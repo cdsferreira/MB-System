@@ -272,7 +272,6 @@ int mbr_kemkmall_create_dgm_index_table(int verbose, void *mbio_ptr, void *store
 
   if (status == MB_SUCCESS) {
     dgm_index_table->dgm_count = 0;
-    dgm_index_table->num_mrz = 0;
 
     /* allocate the datagram index table array */
     size_bytes = MBSYS_KMBES_INDEX_TABLE_BLOCK_SIZE * sizeof(struct mbsys_kmbes_index);
@@ -363,6 +362,24 @@ int mbr_kemkmall_add_dgm_to_dgm_index_table(int verbose, void *index_table_ptr,
   return(status);
 };
 
+/*--------------------------------------------------------------------*/
+
+/* Place of a datagram in its survey ping: #MRZ, then the #XMT and #XMS of MB-System, then #MWC.
+    0 for datagrams that do not belong to a ping. */
+static int mbr_kemkmall_ping_rank(mbsys_kmbes_emdgm_type emdgm_type) {
+  switch (emdgm_type) {
+    case MRZ:
+      return 1;
+    case XMT:
+      return 2;
+    case XMS:
+      return 3;
+    case MWC:
+      return 4;
+    default:
+      return 0;
+  }
+}
 /*--------------------------------------------------------------------*/
 
 int mbr_kemkmall_indextable_compare(const void *a, const void *b) {
@@ -468,69 +485,29 @@ int mbr_kemkmall_indextable_compare(const void *a, const void *b) {
   result = 1;
   }
 
-  /* deal with both datagrams being ping datagrams (MRZ, XMT, XMS, MWC) */
-  else if ((aa->emdgm_type == MRZ || aa->emdgm_type == XMT || aa->emdgm_type == XMS || aa->emdgm_type == MWC)
-      && (bb->emdgm_type == MRZ || bb->emdgm_type == XMT|| bb->emdgm_type == XMS || bb->emdgm_type == MWC)) {
-
-    /* if ping numbers are different order by time stamp */
-    if (aa->ping_num != bb->ping_num) {
-      if (aa->time_d < bb->time_d) {
-        result = -1;
-      }
-      else if (aa->time_d > bb->time_d) {
-        result = 1;
-      }
-      else {
-        result = 0;
-      }
-    }
-
-    /* if ping numbers match */
-    else { /* if (aa->ping_num == bb->ping_num) */
-
-      /* if ping numbers match and datagram types are different order by MRZ < XMT < XMS < MWC */
-      if ((aa->emdgm_type == MRZ && bb->emdgm_type == XMT)
-          || (aa->emdgm_type == MRZ && bb->emdgm_type == XMS)
-          || (aa->emdgm_type == MRZ && bb->emdgm_type == MWC)
-          || (aa->emdgm_type == XMT && bb->emdgm_type == XMS)
-          || (aa->emdgm_type == XMT && bb->emdgm_type == MWC)
-          || (aa->emdgm_type == XMS && bb->emdgm_type == MWC)) {
-        result = -1;
-      }
-      else if ((bb->emdgm_type == MRZ && aa->emdgm_type == XMT)
-          || (bb->emdgm_type == MRZ && aa->emdgm_type == XMS)
-          || (bb->emdgm_type == MRZ && aa->emdgm_type == MWC)
-          || (bb->emdgm_type == XMT && aa->emdgm_type == XMS)
-          || (bb->emdgm_type == XMT && aa->emdgm_type == MWC)
-          || (bb->emdgm_type == XMS && aa->emdgm_type == MWC)) {
-        result = 1;
-      }
-
-      /* if ping numbers match and datagram types match order by receiver index
-          - set ping timestamp for later datagrams within the ping if possible */
-      else { //if (aa->emdgm_type == bb->emdgm_type)
-        if (aa->rx_index < bb->rx_index) {
-          result = -1;
-        }
-        else if (aa->rx_index > bb->rx_index) {
-          result = 1;
-        }
-        else { // if (aa->rx_index == bb->rx_index) ==> this shouldn't happen
-          result = 0;
-        }
-      }
-    }
-  }
-
-  /* deal with all other pairs of datagrams - order by timestamp */
+  /* deal with all other datagrams - order by timestamp, which is the same for all datagrams
+      of a ping once the time of its first datagram has been set for the others */
   else if (aa->time_d < bb->time_d) {
     result = -1;
   }
   else if (aa->time_d > bb->time_d) {
     result = 1;
   }
+
+  /* if the timestamps match the datagrams of a ping (MRZ, XMT, XMS, MWC) come behind the other
+      ones, ordered by ping number, then by MRZ < XMT < XMS < MWC, then by receiver index */
   else {
-    result = 0;
+    const int aa_rank = mbr_kemkmall_ping_rank(aa->emdgm_type);
+    const int bb_rank = mbr_kemkmall_ping_rank(bb->emdgm_type);
+    if (aa_rank > 0 && bb_rank > 0 && aa->ping_num != bb->ping_num) {
+      result = (aa->ping_num < bb->ping_num) ? -1 : 1;
+    }
+    else if (aa_rank != bb_rank) {
+      result = (aa_rank < bb_rank) ? -1 : 1;
+    }
+    else if (aa_rank > 0 && aa->rx_index != bb->rx_index) {
+      result = (aa->rx_index < bb->rx_index) ? -1 : 1;
+    }
   }
 
   /* qsort() is not stable and orders equal entries differently on different
@@ -2568,6 +2545,210 @@ static bool mbr_kemkmall_mwc_valid(char *buffer, unsigned int numBytesDgm) {
 }
 /*--------------------------------------------------------------------*/
 
+/* Check that the counts and size fields of an #MRZ datagram locate all of its data inside the
+   datagram, and that these data fit in struct mbsys_kmbes_mrz (the datagram may be larger, there
+   are real #MRZ datagrams with their content twice) */
+static bool mbr_kemkmall_mrz_valid(char *buffer, unsigned int numBytesDgm) {
+  unsigned short numBytesCmnPart, numBytesInfoData, numTxSectors, numBytesPerTxSector;
+  unsigned short numBytesRxInfo, numSoundingsMaxMain, numBytesPerSounding;
+  unsigned short numExtraDetections, numExtraDetectionClasses, numBytesPerClass, SInumSamples;
+  const mb_u_char dgmVersion = buffer[8];
+  const size_t index_end = (size_t)numBytesDgm - MBSYS_KMBES_END_SIZE;
+
+  /* EMdgmMbody follows the header and EMdgmMpartition */
+  size_t index = MBSYS_KMBES_HEADER_SIZE + MBSYS_KMBES_PARITION_SIZE;
+  if (index + 12 > index_end)
+    return false;
+  mb_get_binary_short(true, &buffer[index], &numBytesCmnPart);
+  const mb_u_char rxFansPerPing = buffer[index + 4];
+  const mb_u_char rxFanIndex = buffer[index + 5];
+  const mb_u_char swathsPerPing = buffer[index + 6];
+  const mb_u_char swathAlongPosition = buffer[index + 7];
+  if (numBytesCmnPart < 12
+      || rxFansPerPing > MBSYS_KMBES_MAX_NUM_MRZ_DGMS || rxFanIndex >= rxFansPerPing
+      || swathsPerPing > MBSYS_KMBES_MAX_NUM_MRZ_DGMS || swathAlongPosition >= swathsPerPing)
+    return false;
+
+  /* EMdgmMRZ_pingInfo and EMdgmMRZ_txSectorInfo, both longer since version 1 */
+  const unsigned short pinginfo_size = (dgmVersion >= 1) ? 152 : 144;
+  const unsigned short sector_size = (dgmVersion >= 1) ? 48 : 36;
+  index += numBytesCmnPart;
+  if (index + pinginfo_size > index_end)
+    return false;
+  mb_get_binary_short(true, &buffer[index], &numBytesInfoData);
+  mb_get_binary_short(true, &buffer[index + 92], &numTxSectors);
+  mb_get_binary_short(true, &buffer[index + 94], &numBytesPerTxSector);
+  if (numBytesInfoData < pinginfo_size || numTxSectors > MBSYS_KMBES_MAX_NUM_TX_PULSES
+      || (numTxSectors > 0 && numBytesPerTxSector < sector_size))
+    return false;
+  index += numBytesInfoData + (size_t)numTxSectors * numBytesPerTxSector;
+
+  /* EMdgmMRZ_rxInfo and EMdgmMRZ_extraDetClassInfo */
+  if (index + 32 > index_end)
+    return false;
+  mb_get_binary_short(true, &buffer[index], &numBytesRxInfo);
+  mb_get_binary_short(true, &buffer[index + 2], &numSoundingsMaxMain);
+  mb_get_binary_short(true, &buffer[index + 6], &numBytesPerSounding);
+  mb_get_binary_short(true, &buffer[index + 26], &numExtraDetections);
+  mb_get_binary_short(true, &buffer[index + 28], &numExtraDetectionClasses);
+  mb_get_binary_short(true, &buffer[index + 30], &numBytesPerClass);
+  const int numSoundings = (int)numSoundingsMaxMain + (int)numExtraDetections;
+  if (numBytesRxInfo < 32 || numSoundings > MBSYS_KMBES_MAX_NUM_BEAMS + MBSYS_KMBES_MAX_EXTRA_DET
+      || (numSoundings > 0 && numBytesPerSounding < 120)
+      || numExtraDetectionClasses > MBSYS_KMBES_MAX_EXTRA_DET_CLASSES
+      || (numExtraDetectionClasses > 0 && numBytesPerClass < 4))
+    return false;
+  index += numBytesRxInfo + (size_t)numExtraDetectionClasses * numBytesPerClass;
+
+  /* EMdgmMRZ_sounding, followed by the seabed image samples of all soundings */
+  if (index + (size_t)numSoundings * numBytesPerSounding > index_end)
+    return false;
+  size_t num_samples = 0;
+  for (int i = 0; i < numSoundings; i++) {
+    mb_get_binary_short(true, &buffer[index + 118], &SInumSamples);
+    num_samples += SInumSamples;
+    index += numBytesPerSounding;
+  }
+  return num_samples <= MBSYS_KMBES_MAX_SIDESCAN_SAMP && index + 2 * num_samples <= index_end;
+}
+/*--------------------------------------------------------------------*/
+
+/* The same check for an #XMT datagram, which MB-System writes for each #MRZ datagram */
+static bool mbr_kemkmall_xmt_valid(char *buffer, unsigned int numBytesDgm) {
+  unsigned short numBytesCmnPart, numBytesInfoData, numBytesPerSounding;
+  int numSoundings;
+  const size_t index_end = (size_t)numBytesDgm - MBSYS_KMBES_END_SIZE;
+
+  size_t index = MBSYS_KMBES_HEADER_SIZE + MBSYS_KMBES_PARITION_SIZE;
+  if (index + 12 > index_end)
+    return false;
+  mb_get_binary_short(true, &buffer[index], &numBytesCmnPart);
+  const mb_u_char rxFanIndex = buffer[index + 5];
+  if (numBytesCmnPart < 12 || rxFanIndex >= MBSYS_KMBES_MAX_NUM_MRZ_DGMS)
+    return false;
+
+  index += numBytesCmnPart;
+  if (index + MBSYS_KMBES_XMT_PINGINFO_DATALENGTH_V0 > index_end)
+    return false;
+  mb_get_binary_short(true, &buffer[index], &numBytesInfoData);
+  mb_get_binary_short(true, &buffer[index + 2], &numBytesPerSounding);
+  mb_get_binary_int(true, &buffer[index + 56], &numSoundings);
+  return numBytesInfoData >= MBSYS_KMBES_XMT_PINGINFO_DATALENGTH_V0
+         && numBytesPerSounding >= MBSYS_KMBES_XMT_SOUNDING_DATALENGTH
+         && numSoundings >= 0 && numSoundings <= MBSYS_KMBES_MAX_NUM_BEAMS + MBSYS_KMBES_MAX_EXTRA_DET
+         && index + numBytesInfoData + (size_t)numSoundings * numBytesPerSounding <= index_end;
+}
+/*--------------------------------------------------------------------*/
+
+/* Check that a datagram is large enough for what the functions below read from it, and that its
+   samples or text fit in struct mbsys_kmbes_struct. The #MWC and #XMS datagrams are checked by the
+   functions that read them. */
+static bool mbr_kemkmall_dgm_valid(char *buffer, unsigned int numBytesDgm, mbsys_kmbes_emdgm_type emdgm_type) {
+  unsigned short num_samples = 0, num_bytes = 0;
+  unsigned int num_bytes_file = 0;
+  size_t size_min = MBSYS_KMBES_HEADER_SIZE + MBSYS_KMBES_END_SIZE; /* datagram without samples or text */
+  size_t length = 0;                                                /* all samples, or largest text */
+
+  if (numBytesDgm < size_min)
+    return false;
+
+  switch (emdgm_type) {
+    case MRZ:
+      return mbr_kemkmall_mrz_valid(buffer, numBytesDgm);
+    case XMT:
+      return mbr_kemkmall_xmt_valid(buffer, numBytesDgm);
+
+    /* datagrams with samples */
+    case SKM:
+      size_min += 12;
+      if (numBytesDgm < size_min)
+        return false;
+      mb_get_binary_short(true, &buffer[26], &num_samples);
+      return num_samples <= MBSYS_KMBES_MAX_ATT_SAMPLES && size_min + (size_t)num_samples * 132 <= numBytesDgm;
+    case SVP:
+      size_min += 28;
+      if (numBytesDgm < size_min)
+        return false;
+      mb_get_binary_short(true, &buffer[22], &num_samples);
+      return num_samples <= MBSYS_KMBES_MAX_SVP_POINTS && size_min + (size_t)num_samples * 20 <= numBytesDgm;
+    case SVT:
+      size_min += 20;
+      if (numBytesDgm < size_min)
+        return false;
+      mb_get_binary_short(true, &buffer[26], &num_samples);
+      return num_samples <= MBSYS_KMBES_MAX_SVT_SAMPLES && size_min + (size_t)num_samples * 24 <= numBytesDgm;
+    case SHA:
+      size_min += 16;
+      if (numBytesDgm < size_min)
+        return false;
+      mb_get_binary_short(true, &buffer[30], &num_samples);
+      mb_get_binary_short(true, &buffer[34], &num_bytes);
+      return num_samples <= MBSYS_KMBES_MAX_HEADING_SAMPLES && num_bytes <= MBSYS_KMBES_MAX_SHA_DATALENGTH
+             && size_min + (size_t)num_samples * (8 + (size_t)num_bytes) <= numBytesDgm;
+    case FCF:
+      size_min += 12 + MBSYS_KMBES_MAX_F_FILENAME_LENGTH;
+      if (numBytesDgm < size_min)
+        return false;
+      mb_get_binary_int(true, &buffer[28], &num_bytes_file);
+      return num_bytes_file <= MBSYS_KMBES_MAX_F_FILE_SIZE && size_min + (size_t)num_bytes_file <= numBytesDgm;
+
+    /* datagrams with a text, which takes the rest of the datagram */
+    case SPO:
+      size_min = MBSYS_KMBES_SPO_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SPO_DATALENGTH;
+      break;
+    case SPE:
+      size_min = MBSYS_KMBES_SPE_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SPE_DATALENGTH;
+      break;
+    case SPD:
+      size_min = MBSYS_KMBES_SPD_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SPD_DATALENGTH;
+      break;
+    case SCL:
+      size_min = MBSYS_KMBES_SCL_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SCL_DATALENGTH;
+      break;
+    case SDE:
+      size_min = MBSYS_KMBES_SDE_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SDE_DATALENGTH;
+      break;
+    case SHI:
+      size_min = MBSYS_KMBES_SHI_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_SHI_DATALENGTH;
+      break;
+    case CPO:
+      size_min = MBSYS_KMBES_CPO_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_CPO_DATALENGTH;
+      break;
+    case IIP:
+      size_min = MBSYS_KMBES_IIP_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_IIP_DATALENGTH - 1;
+      break;
+    case IOP:
+      size_min = MBSYS_KMBES_IOP_VAR_OFFSET;
+      length = MBSYS_KMBES_MAX_IOP_DATALENGTH - 1;
+      break;
+    case XMB:
+    case XMC:
+      size_min += 32;
+      length = MB_COMMENT_MAXLINE;
+      break;
+
+    /* datagrams of one size */
+    case CHE:
+      return numBytesDgm >= size_min + 16;
+    case IBE:
+    case IBR:
+    case IBS:
+      return numBytesDgm >= size_min + 7;
+    default:
+      return true;
+  }
+  return numBytesDgm >= size_min && numBytesDgm - size_min <= length;
+}
+/*--------------------------------------------------------------------*/
+
 int mbr_kemkmall_rd_mwc(int verbose, char *buffer, void *store_ptr, void *header_ptr, int *imwc, int *error) {
   struct mbsys_kmbes_mwc *mwc = NULL;
   struct mbsys_kmbes_m_partition partition;
@@ -4173,11 +4354,15 @@ int mbr_kemkmall_rd_xms(int verbose, char *buffer, void *store_ptr, void *header
     }
   }
 
-  /* fix num_swaths for older data in which it was not defined, or if it is damaged */
-  if (xms->num_swaths <= 0 || xms->num_swaths > MBSYS_KMBES_MAX_NUM_MRZ_DGMS)
-		xms->num_swaths = (store->n_mrz_read > 0)
-													 ? store->mrz[0].cmnPart.swathsPerPing
-													 : 1;
+  /* fix num_swaths for older data in which it was not defined, or if it is damaged: use that of
+      the first #MRZ datagram that has been read for this ping */
+  if (xms->num_swaths <= 0 || xms->num_swaths > MBSYS_KMBES_MAX_NUM_MRZ_DGMS) {
+    xms->num_swaths = 1;
+    for (int imrz = MBSYS_KMBES_MAX_NUM_MRZ_DGMS - 1; imrz >= 0; imrz--) {
+      if (store->mrz[imrz].header.numBytesDgm > 0 && store->mrz[imrz].cmnPart.swathsPerPing > 0)
+        xms->num_swaths = store->mrz[imrz].cmnPart.swathsPerPing;
+    }
+  }
 
   if (verbose >= 5) {
     fprintf(stderr, "\ndbg5  Values read in MBIO function <%s>\n", __func__);
@@ -4314,12 +4499,6 @@ static void mbr_kemkmall_report_skipped(bool *reported) {
 }
 /*--------------------------------------------------------------------*/
 
-/* The datagrams that make up a survey ping: #MRZ, #MWC, and the #XMT and #XMS of MB-System */
-static bool mbr_kemkmall_ping_dgm(mbsys_kmbes_emdgm_type emdgm_type) {
-  return emdgm_type == MRZ || emdgm_type == MWC || emdgm_type == XMT || emdgm_type == XMS;
-}
-/*--------------------------------------------------------------------*/
-
 int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
   struct mbsys_kmbes_index_table *dgm_index_table = NULL;
   struct mbsys_kmbes_index dgm_index;
@@ -4361,7 +4540,6 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
   /* now get the index table from the mbio descriptor field saveptr1 */
   dgm_index_table = (struct mbsys_kmbes_index_table *)mb_io_ptr->saveptr1;
   dgm_index_table->dgm_count = 0;
-  dgm_index_table->num_mrz = 0;
   dgm_id = (int *)&mb_io_ptr->save1;
   *dgm_id = 0;
   file_indexed = (int *)&mb_io_ptr->save2;
@@ -4508,8 +4686,6 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
 #endif
 
               status = mbr_kemkmall_add_dgm_to_dgm_index_table(verbose, dgm_index_table, &dgm_index, error);
-              if (status == MB_SUCCESS && emdgm_type == MRZ)
-                dgm_index_table->num_mrz++;
             }
 
             if (status == MB_SUCCESS) {
@@ -4727,9 +4903,8 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
   if (status == MB_SUCCESS && dgm_index_table->dgm_count > 0) {
 
     /* each ping can have multiple MRZ and MWC datagrams - the ping timestamp is
-        the timestamp of the first MRZ datagram but other MRZ datagrams may have later
-        timestamps - add ping timestamp to index entries
-        for all MRZ and MWC datagrams */
+        the timestamp of its first datagram but the other ones may have later
+        timestamps - so set the ping timestamp for all datagrams of the ping */
     /* sort the datagram index table, leaving the datagrams up through the
        #IIP datagram in place at the start of the file - in practice this means
        any comment datagrams stay at the start of the file */
@@ -4741,27 +4916,21 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
     qsort((void *)dgm_index_table->indextable, dgm_index_table->dgm_count,
         sizeof(struct mbsys_kmbes_index), (void *)mbr_kemkmall_indextable_compare);
 
-  	/* set timestamps of secondary ping datagrams to the save value as the first MRZ,
-  	   or as the first MWC in a water column only file (e.g. *.kmwcd) */
-  	for (unsigned int i=0; i<dgm_index_table->dgm_count; i++) {
-  	  struct mbsys_kmbes_index *aa = &(dgm_index_table->indextable[i]);
-  	  if ((aa->emdgm_type == MRZ || (dgm_index_table->num_mrz == 0 && aa->emdgm_type == MWC))
-  	      && aa->rx_index == 0) {
-  	  	bool done = false;
-  		for (unsigned int j=i+1; j<dgm_index_table->dgm_count && !done; j++) {
-  	  	  struct mbsys_kmbes_index *bb = &(dgm_index_table->indextable[j]);
-  	  	  if (bb->emdgm_type == MRZ || bb->emdgm_type == XMT|| bb->emdgm_type == XMS || bb->emdgm_type == MWC) {
-  	  		if (bb->ping_num == aa->ping_num) {
-  	  		  bb->time_d = aa->time_d;
-  	  		} 
-  	  		else {
-  	  		  done = true;
-  	  		}
-  	  	  }
-  	  	}
-  	  }
-  	}
-  	
+    /* set the timestamp of all datagrams of a ping to that of the first one: those with the same
+        ping number follow each other in time, whichever swaths of the ping are in the file - the
+        same swath once more is another ping */
+    struct mbsys_kmbes_index *first = NULL;
+    for (unsigned int i=0; i<dgm_index_table->dgm_count; i++) {
+      struct mbsys_kmbes_index *next = &(dgm_index_table->indextable[i]);
+      if (mbr_kemkmall_ping_rank(next->emdgm_type) > 0) {
+        if (first != NULL && next->ping_num == first->ping_num
+            && (next->emdgm_type != first->emdgm_type || next->rx_index != first->rx_index))
+          next->time_d = first->time_d;
+        else
+          first = next;
+      }
+    }
+
     qsort((void *)dgm_index_table->indextable, dgm_index_table->dgm_count,
         sizeof(struct mbsys_kmbes_index), (void *)mbr_kemkmall_indextable_compare);
 
@@ -4799,6 +4968,227 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
   return (status);
 
 };
+/*--------------------------------------------------------------------*/
+
+/* Read the datagram of an index entry into the buffer of the mbio descriptor. Fails with
+   MB_ERROR_UNINTELLIGIBLE if it cannot be used because it is damaged or only a part of a datagram. */
+static int mbr_kemkmall_rd_dgm(int verbose, void *mbio_ptr, const struct mbsys_kmbes_index *dgm_index,
+                               struct mbsys_kmbes_header *header, mbsys_kmbes_emdgm_type *emdgm_type, int *error) {
+  struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+  char **bufferptr = (char **)&mb_io_ptr->raw_data;
+  size_t *bufferalloc = (size_t *)&mb_io_ptr->structure_size;
+  int status = MB_SUCCESS;
+
+  /* allocate memory to read the record if necessary */
+  size_t read_len = (size_t)dgm_index->header.numBytesDgm;
+  if (*bufferalloc <= read_len) {
+    *bufferalloc = ((read_len / MBSYS_KMBES_START_BUFFER_SIZE) + 1) * MBSYS_KMBES_START_BUFFER_SIZE;
+    status = mb_reallocd(verbose, __FILE__, __LINE__, *bufferalloc, (void **)bufferptr, error);
+    if (status != MB_SUCCESS)
+      *bufferalloc = 0;
+  }
+
+  /* read the datagram */
+  char *buffer = *bufferptr;
+  if (status == MB_SUCCESS) {
+    fseek(mb_io_ptr->mbfp, dgm_index->file_pos, SEEK_SET);
+    status = mb_fileio_get(verbose, mbio_ptr, buffer, &read_len, error);
+    mb_io_ptr->file_pos = ftell(mb_io_ptr->mbfp);
+  }
+  if (status == MB_SUCCESS)
+    status = mbr_kemkmall_rd_hdr(verbose, buffer, (void *)header, (void *)emdgm_type, error);
+
+  // check for partitioned datagrams (i.e. multiple UDP packets that have
+  // not been concatenated) and ignore these
+  if (status == MB_SUCCESS && (*emdgm_type == MRZ || *emdgm_type == MWC)
+      && header->numBytesDgm >= MBSYS_KMBES_HEADER_SIZE + MBSYS_KMBES_PARITION_SIZE + MBSYS_KMBES_END_SIZE) {
+    unsigned short numOfDgms = 0;
+    unsigned short dgmNum = 0;
+    mb_get_binary_short(true, &buffer[MBSYS_KMBES_HEADER_SIZE], &numOfDgms);
+    mb_get_binary_short(true, &buffer[MBSYS_KMBES_HEADER_SIZE+2], &dgmNum);
+    if (numOfDgms != 1) {
+      fprintf(stderr, "Partial %.4s datagram numOfDgms:%d dgmNum:%d\n", header->dgmType, numOfDgms, dgmNum);
+      *error = MB_ERROR_UNINTELLIGIBLE;
+      status = MB_FAILURE;
+    }
+  }
+
+  /* check the counts */
+  if (status == MB_SUCCESS && !mbr_kemkmall_dgm_valid(buffer, header->numBytesDgm, *emdgm_type)) {
+    *error = MB_ERROR_UNINTELLIGIBLE;
+    status = MB_FAILURE;
+  }
+
+  return (status);
+}
+/*--------------------------------------------------------------------*/
+
+/* Go on without a datagram that cannot be used. Any other failure is left as it is. */
+static void mbr_kemkmall_drop_dgm(const struct mbsys_kmbes_index *dgm_index, int *status, int *error) {
+  if (*status != MB_SUCCESS && *error == MB_ERROR_UNINTELLIGIBLE) {
+    fprintf(stderr, "Dropping unreadable %.3s datagram size:%12u cnt:%d ping:%10d time_d:%.9f\n",
+            &dgm_index->header.dgmType[1], dgm_index->header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num,
+            ((double)dgm_index->header.time_sec + MBSYS_KMBES_NANO * dgm_index->header.time_nanosec));
+    *status = MB_SUCCESS;
+    *error = MB_ERROR_NO_ERROR;
+  }
+}
+/*--------------------------------------------------------------------*/
+
+/* Give the ping in the store an empty sidescan */
+static void mbr_kemkmall_empty_xms(struct mbsys_kmbes_struct *store) {
+  const struct mbsys_kmbes_mrz *mrz = &store->mrz[0];
+  struct mbsys_kmbes_xms *xms = &store->xms;
+  xms->header = mrz->header;
+  memcpy(xms->header.dgmType, MBSYS_KMBES_X_PSEUDOSIDESCAN, sizeof(xms->header.dgmType));
+  xms->header.numBytesDgm = MBSYS_KMBES_HEADER_SIZE + 8 * MBSYS_KMBES_MAX_PIXELS + 48;
+  xms->pingCnt = mrz->cmnPart.pingCnt;
+  xms->spare = 0;
+  xms->pixels_ss = MBSYS_KMBES_MAX_PIXELS;
+  xms->num_swaths = mrz->cmnPart.swathsPerPing;
+  memset(xms->unused, 0, sizeof(xms->unused));
+  for (int i = 0; i < MBSYS_KMBES_MAX_PIXELS; i++) {
+    xms->ss[i] = MB_SIDESCAN_NULL;
+    xms->ss_alongtrack[i] = 0.0;
+  }
+}
+/*--------------------------------------------------------------------*/
+
+/* Read all datagrams of a survey ping from a file: #MRZ and #MWC for each swath, and #XMT for each
+   swath and #XMS in files written by MB-System. They follow each other in the index. If datagrams
+   are missing or unreadable the ping is returned with the swaths that are there: as survey data, as
+   water column data if it only has #MWC datagrams (always in a *.kmwcd file), or with the kind
+   MB_DATA_NONE if nothing is left. */
+static int mbr_kemkmall_rd_ping(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
+  if (verbose >= 2) {
+    fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+    fprintf(stderr, "dbg2  Input arguments:\n");
+    fprintf(stderr, "dbg2       verbose:    %d\n", verbose);
+    fprintf(stderr, "dbg2       mbio_ptr:   %p\n", (void *)mbio_ptr);
+    fprintf(stderr, "dbg2       store_ptr:  %p\n", (void *)store_ptr);
+  }
+
+  struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+  struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
+  const struct mbsys_kmbes_index_table *dgm_index_table = (struct mbsys_kmbes_index_table *)mb_io_ptr->saveptr1;
+  unsigned int *dgm_id = (unsigned int *)&mb_io_ptr->save1;
+  const struct mbsys_kmbes_index *first = &dgm_index_table->indextable[*dgm_id];
+  const struct mbsys_kmbes_index *dgm_index = first;
+  struct mbsys_kmbes_header header;
+  mbsys_kmbes_emdgm_type emdgm_type = UNKNOWN;
+  int idgm = 0;
+  int status = MB_SUCCESS;
+
+  /* nothing has been read of this ping yet */
+  for (int imrz = 0; imrz < MBSYS_KMBES_MAX_NUM_MRZ_DGMS; imrz++) {
+    store->mrz[imrz].header.numBytesDgm = 0;
+    store->xmt[imrz].header.numBytesDgm = 0;
+  }
+  for (int imwc = 0; imwc < MBSYS_KMBES_MAX_NUM_MWC_DGMS; imwc++)
+    store->mwc[imwc].cmnPart.rxFansPerPing = 0;
+  store->xms.header.numBytesDgm = 0;
+
+  /* read each datagram to its place in the store */
+  do {
+    status = mbr_kemkmall_rd_dgm(verbose, mbio_ptr, dgm_index, &header, &emdgm_type, error);
+    if (status == MB_SUCCESS) {
+      char *buffer = mb_io_ptr->raw_data;
+      switch (emdgm_type) {
+        case MRZ:
+          status = mbr_kemkmall_rd_mrz(verbose, buffer, store_ptr, (void *)&header, &idgm, error);
+          break;
+        case MWC:
+          status = mbr_kemkmall_rd_mwc(verbose, buffer, store_ptr, (void *)&header, &idgm, error);
+          break;
+        case XMT:
+          status = mbr_kemkmall_rd_xmt(verbose, buffer, store_ptr, (void *)&header, &idgm, error);
+          break;
+        default: /* XMS */
+          status = mbr_kemkmall_rd_xms(verbose, buffer, store_ptr, (void *)&header, error);
+          break;
+      }
+    }
+    mbr_kemkmall_drop_dgm(dgm_index, &status, error);
+    (*dgm_id)++;
+    dgm_index++;
+  } while (status == MB_SUCCESS && *dgm_id < dgm_index_table->dgm_count
+           && mbr_kemkmall_ping_rank(dgm_index->emdgm_type) > 0
+           && dgm_index->ping_num == first->ping_num && dgm_index->time_d == first->time_d);
+
+  /* count the swaths, and put them in the first places if one is missing before them */
+  store->n_mrz_read = 0;
+  store->num_soundings = 0;
+  store->num_backscatter_samples = 0;
+  store->num_pixels = 0;
+  for (int imrz = 0; imrz < MBSYS_KMBES_MAX_NUM_MRZ_DGMS; imrz++) {
+    struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
+    if (mrz->header.numBytesDgm == 0)
+      continue;
+
+    /* without its #XMT datagram a swath of a file written by MB-System has no navigation */
+    const int numSoundings = mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections;
+    if (store->xmb.mbsystem_extensions
+        && (store->xmt[imrz].header.numBytesDgm == 0 || store->xmt[imrz].xmtPingInfo.numSoundings != numSoundings)) {
+      fprintf(stderr, "Dropping MRZ datagram without its XMT datagram ping:%10d time_d:%.9f\n", mrz->cmnPart.pingCnt,
+              ((double)mrz->header.time_sec + MBSYS_KMBES_NANO * mrz->header.time_nanosec));
+      continue;
+    }
+
+    if (imrz > store->n_mrz_read) {
+      store->mrz[store->n_mrz_read] = store->mrz[imrz];
+      store->xmt[store->n_mrz_read] = store->xmt[imrz];
+    }
+    store->num_soundings += numSoundings;
+    for (int isounding = 0; isounding < numSoundings; isounding++)
+      store->num_backscatter_samples += mrz->sounding[isounding].SInumSamples;
+    store->n_mrz_read++;
+  }
+  store->n_mrz_needed = store->n_mrz_read;
+
+  /* count the water column datagrams, which stay in the places of their swaths */
+  store->n_mwc_read = 0;
+  store->n_mwc_needed = 0;
+  for (int imwc = 0; imwc < MBSYS_KMBES_MAX_NUM_MWC_DGMS; imwc++) {
+    if (store->mwc[imwc].cmnPart.rxFansPerPing > 0) {
+      store->mwc_pingCnt = store->mwc[imwc].cmnPart.pingCnt;
+      store->n_mwc_read++;
+      store->n_mwc_needed = imwc + 1;
+    }
+  }
+
+  /* the time of a ping is that of its first swath */
+  store->kind = MB_DATA_NONE;
+  if (status == MB_SUCCESS && store->n_mrz_read > 0) {
+    store->kind = MB_DATA_DATA;
+    header = store->mrz[0].header;
+
+    /* the soundings are good without the sidescan */
+    if (store->xmb.mbsystem_extensions && store->xms.header.numBytesDgm == 0)
+      mbr_kemkmall_empty_xms(store);
+  }
+  else if (status == MB_SUCCESS && store->n_mwc_read > 0) {
+    store->kind = MB_DATA_WATER_COLUMN;
+    for (int imwc = store->n_mwc_needed - 1; imwc >= 0; imwc--) {
+      if (store->mwc[imwc].cmnPart.rxFansPerPing > 0)
+        header = store->mwc[imwc].header;
+    }
+  }
+  if (store->kind != MB_DATA_NONE) {
+    store->time_d = ((double)header.time_sec) + MBSYS_KMBES_NANO * header.time_nanosec;
+    mb_get_date(verbose, store->time_d, store->time_i);
+  }
+
+  if (verbose >= 2) {
+    fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+    fprintf(stderr, "dbg2  Return values:\n");
+    fprintf(stderr, "dbg2       error:      %d\n", *error);
+    fprintf(stderr, "dbg2  Return status:\n");
+    fprintf(stderr, "dbg2       status:  %d\n", status);
+  }
+
+  /* return status */
+  return (status);
+}
 /*--------------------------------------------------------------------*/
 
 int mbr_kemkmall_rd_data(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
@@ -4841,19 +5231,6 @@ int mbr_kemkmall_rd_data(int verbose, void *mbio_ptr, void *store_ptr, int *erro
   int status = MB_SUCCESS;
   *error = MB_ERROR_NO_ERROR;
 
-  /* check index to see if more datagrams can be read */
-  bool done = false;
-  if (mb_io_ptr->mbfp != NULL) {
-    if (*dgm_id < dgm_index_table->dgm_count) {
-      done = false;
-    }
-    else {
-      done = true;
-      *error = MB_ERROR_EOF;
-      status = MB_FAILURE;
-    }
-  }
-  
   /* if the contents of the store structure indicate that a completed survey ping was
      previously returned, then initialize the relevant record keeping variables so
      that a new ping is started */
@@ -4864,55 +5241,41 @@ int mbr_kemkmall_rd_data(int verbose, void *mbio_ptr, void *store_ptr, int *erro
     store->msc_read = false;
   }
 
-  /* if not done loop over reading data until a record is ready for return */
+  /* loop over reading data until a record is ready for return */
+  bool done = false;
   while (!done) {
 
     // if reading a file then use the index of datagrams
     if (mb_io_ptr->mbfp != NULL) {
+
+      /* check index to see if more datagrams can be read */
+      if (*dgm_id >= dgm_index_table->dgm_count) {
+        *error = MB_ERROR_EOF;
+        status = MB_FAILURE;
+        break;
+      }
+
       // identify the next record in the index
       dgm_index = &(dgm_index_table->indextable[*dgm_id]);
+
+      /* the datagrams of a survey ping are read together */
+      if (mbr_kemkmall_ping_rank(dgm_index->emdgm_type) > 0) {
+        status = mbr_kemkmall_rd_ping(verbose, mbio_ptr, store_ptr, error);
+        done = status != MB_SUCCESS || store->kind != MB_DATA_NONE;
+        store->ping_returned = store->kind != MB_DATA_NONE;
+        continue;
+      }
+
       store->time_d = dgm_index->time_d;
       mb_get_date(verbose, store->time_d, store->time_i);
-      emdgm_type = dgm_index->emdgm_type;
 
-      /* allocate memory to read the record if necessary */
-      read_len = (size_t)dgm_index->header.numBytesDgm;
-      if (*bufferalloc <= read_len) {
-        *bufferalloc = ((read_len / MBSYS_KMBES_START_BUFFER_SIZE) + 1) * MBSYS_KMBES_START_BUFFER_SIZE;
-        status = mb_reallocd(verbose, __FILE__, __LINE__, *bufferalloc, (void **)bufferptr, error);
-        if (status != MB_SUCCESS) {
-          *bufferalloc = 0;
-          done = true;
-        }
-        else {
-          buffer = (char *)*bufferptr;
-        }
-      }
-
-      /* read the next datagram */
-      if (status == MB_SUCCESS) {
-        fseek(mb_io_ptr->mbfp, dgm_index->file_pos, SEEK_SET);
-        status = mb_fileio_get(verbose, mbio_ptr, (void *)&buffer[0], &read_len, error);
-        mb_io_ptr->file_pos = ftell(mb_io_ptr->mbfp);
-      }
-
-      // check for partitioned datagrams (i.e. multiple UDP packets that have
-      // not been concatenated) and ignore these
-      if (status == MB_SUCCESS) {
-        status = mbr_kemkmall_rd_hdr(verbose, buffer, (void *)&header, (void *)&emdgm_type, error);
-        if (status == MB_SUCCESS && (emdgm_type == MRZ || emdgm_type == MWC)) {
-          unsigned short numOfDgms = 0;
-          unsigned short dgmNum = 0;
-          mb_get_binary_short(true, &buffer[MBSYS_KMBES_HEADER_SIZE], &numOfDgms);
-          mb_get_binary_short(true, &buffer[MBSYS_KMBES_HEADER_SIZE+2], &dgmNum);
-          if (numOfDgms != 1) {
-            *error = MB_ERROR_UNINTELLIGIBLE;
-            status = MB_FAILURE;
-fprintf(stderr, "Dropping partial MRZ or MWC datagram numOfDgms:%d dgmNum:%d size:%12d cnt:%d ping:%10d time_d:%.9f\n",
-numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num,
-((double)header.time_sec + MBSYS_KMBES_NANO * header.time_nanosec));
-          }
-        }
+      /* read the next datagram, and go on with the one after it if it cannot be used */
+      status = mbr_kemkmall_rd_dgm(verbose, mbio_ptr, dgm_index, &header, &emdgm_type, error);
+      buffer = (char *)*bufferptr;
+      (*dgm_id)++;
+      if (status != MB_SUCCESS && *error == MB_ERROR_UNINTELLIGIBLE) {
+        mbr_kemkmall_drop_dgm(dgm_index, &status, error);
+        continue;
       }
     }
 
@@ -4951,6 +5314,13 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
             *error = MB_ERROR_UNINTELLIGIBLE;
             status = MB_FAILURE;
           }
+        }
+
+        /* ignore a datagram with damaged counts */
+        if (status == MB_SUCCESS && (header.numBytesDgm > *bufferalloc
+            || !mbr_kemkmall_dgm_valid(buffer, header.numBytesDgm, emdgm_type))) {
+          *error = MB_ERROR_UNINTELLIGIBLE;
+          status = MB_FAILURE;
         }
       }
     }
@@ -5068,6 +5438,7 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
             done = true;
           break;
 
+        /* the datagrams of a ping are read here from a socket only */
         case MRZ:
           /* #MRZ - multibeam data for raw range, depth, reflectivity, seabed image(SI) etc. */
           /*        not done until all MRZ datagrams for a ping are read */
@@ -5139,47 +5510,6 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
             store->mwc_pingCnt = store->mwc[jmwc].cmnPart.pingCnt;
           }
 
-          /* water column only file (e.g. *.kmwcd, no #MRZ in the index): return each ping
-             as a water column record once all of its MWC datagrams have been read, or when
-             the next MWC datagram in the index belongs to another ping (a ping cut at the
-             start or end of the file) */
-          if (mb_io_ptr->mbfp != NULL && dgm_index_table->num_mrz == 0) {
-            /* an unreadable MWC datagram is dropped - the ping is finished with the
-               MWC datagrams already read if the next MWC belongs to another ping */
-            if (status != MB_SUCCESS) {
-              fprintf(stderr, "Dropping unreadable MWC datagram size:%12d cnt:%d ping:%10d time_d:%.9f\n",
-                      header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num,
-                      ((double)header.time_sec + MBSYS_KMBES_NANO * header.time_nanosec));
-              status = MB_SUCCESS;
-              *error = MB_ERROR_NO_ERROR;
-              if (store->n_mwc_read == 0 || dgm_index->ping_num != store->mwc_pingCnt) {
-                done = false;
-                break;
-              }
-            }
-            store->n_mwc_read = 0;
-            store->n_mwc_needed = dgm_index->rx_per_ping;
-            for (int imwc = 0; imwc < store->n_mwc_needed; imwc++) {
-              if (store->mwc[imwc].cmnPart.rxFansPerPing > 0
-                  && store->mwc[imwc].cmnPart.pingCnt == store->mwc_pingCnt)
-                store->n_mwc_read++;
-            }
-            done = (store->n_mwc_read >= store->n_mwc_needed);
-            if (!done) {
-              done = true;
-              for (unsigned int idgm = *dgm_id + 1; idgm < dgm_index_table->dgm_count; idgm++) {
-                if (dgm_index_table->indextable[idgm].emdgm_type == MWC) {
-                  if (dgm_index_table->indextable[idgm].ping_num == dgm_index->ping_num)
-                    done = false;
-                  break;
-                }
-              }
-            }
-            if (done)
-              store->kind = MB_DATA_WATER_COLUMN;
-            break;
-          }
-
           /* check to see if done - first check if mrz datagrams have all been read */
           if (store->n_mrz_read > 0 && store->n_mrz_read == store->n_mrz_needed
               && store->mrz[jmwc].cmnPart.pingCnt == store->mwc[jmwc].cmnPart.pingCnt) {
@@ -5190,8 +5520,8 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
 
           /* check if mwc datagrams have all been read */
           store->n_mwc_read = 0;
-          store->n_mwc_needed = dgm_index->rx_per_ping;
-          for (int imwc=0;imwc<dgm_index->rx_per_ping;imwc++) {
+          store->n_mwc_needed = store->mwc[jmwc].cmnPart.rxFansPerPing;
+          for (int imwc=0;imwc<store->n_mwc_needed;imwc++) {
             if (store->mwc[imwc].cmnPart.pingCnt == store->mwc[jmwc].cmnPart.pingCnt) {
               store->n_mwc_read++;
             } else {
@@ -5214,6 +5544,8 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
           status = mbr_kemkmall_rd_msc(verbose, buffer, store_ptr, (void *)&header, error);
           if (status == MB_SUCCESS)
             store->msc_read = true;
+          else
+            done = true;
           break;
 
         case CPO:
@@ -5304,17 +5636,6 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
       done = true;
     }
 
-    /* increment the index counter */
-    if (mb_io_ptr->mbfp != NULL)
-      (*dgm_id)++;
-
-    /* if not done but no more data in index then done with error */
-    if (!done && mb_io_ptr->mbfp != NULL && *dgm_id >= dgm_index_table->dgm_count) {
-      done = true;
-      *error = MB_ERROR_EOF;
-      status = MB_FAILURE;
-    }
-    
     /* if done and survey or water column data then set flag */
     if (status == MB_SUCCESS && done && (store->kind == MB_DATA_DATA || store->kind == MB_DATA_WATER_COLUMN)) {
       store->ping_returned = true;

@@ -75,6 +75,27 @@ def with_bytes(datagram, position, new):
   return datagram[:start] + new + datagram[start + len(new):]
 
 
+def sounding(datagram, i):
+  """The position of a sounding in a #MRZ datagram."""
+  ping = 24 + struct.unpack_from('<H', datagram, 24)[0]
+  sectors = ping + struct.unpack_from('<H', datagram, ping)[0]
+  number, size = struct.unpack_from('<HH', datagram, ping + 92)
+  receiver = sectors + number * size
+  bytes_receiver, _, _, bytes_sounding = struct.unpack_from('<4H', datagram, receiver)
+  _, classes, bytes_class = struct.unpack_from('<3H', datagram, receiver + 26)
+  return receiver + bytes_receiver + classes * bytes_class + i * bytes_sounding
+
+
+def with_samples(swath, total):
+  """A swath (#MRZ) of 800 soundings with more sidescan samples, which belong to its last sounding."""
+  last = sounding(swath, 799) + 118
+  more = total - (len(swath) - 4 - sounding(swath, 800)) // 2
+  size = len(swath) + 2 * more
+  samples, = struct.unpack_from('<H', swath, last)
+  swath = with_bytes(swath, last, struct.pack('<H', samples + more))
+  return struct.pack('<I', size) + swath[4:-4] + bytes(2 * more) + struct.pack('<I', size)
+
+
 class KmallFilesTest(unittest.TestCase):
 
   @classmethod
@@ -178,6 +199,105 @@ class KmallFilesTest(unittest.TestCase):
                                   (select(written, '#MRZ') if name == '#MRZ' else []))
         with self.subTest(name=name, new=new):
           self.assertIn('skipped %d bytes before record' % size, self.messages(data))
+
+  def testCutFile(self):
+    """A file that ends in the middle of a datagram holds all datagrams before it."""
+    original = list(datagrams(self.kmall))
+    for left in 3, 19, 30, len(original[-1]) - 1:
+      data = b''.join(original[:-1]) + original[-1][:left]
+      for output, written in self.outputs(data):
+        with self.subTest(left=left, output=output):
+          self.assert_datagrams(written, original[:-1])
+      with self.subTest(left=left):
+        self.assertIn('skipped %d bytes at the end of the file' % left, self.messages(data))
+
+  def soundings(self, data):
+    """The number of soundings that mblist reads for each ping of a file."""
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.mb261'), 'wb') as f:
+        f.write(data)
+      lines = self.run_program(directory, 'mblist', '-F261', '-Iline.mb261', '-MA', '-ON#')[0].split('\n')
+    pings = [int(line.split()[0]) for line in lines if line]
+    return [pings.count(ping) for ping in sorted(set(pings))]
+
+  def testDamagedDatagrams(self):
+    """Datagrams with an impossible number of samples, sectors, soundings or swaths are left out with a message, and all
+    other ones are read: also the other swath of the same ping."""
+    original = list(datagrams(self.kmall))
+    for name, position, new in (('#SKM', 26, b'\xff\xff'),       # samples
+                                ('#SVP', 22, b'\xff\xff'),       # points of the profile
+                                ('#MRZ', 28, b'\x02\xc8'),       # place of the swath
+                                ('#MRZ', 30, b'\xc8\x05'),       # swaths of the ping
+                                ('#MRZ', 36 + 92, b'\xc8\x00'),  # sectors
+                                ('#MRZ', 36 + 92, b'\xff\xff')):
+      wrong = [kind(datagram) for datagram in original].index(name)
+      changed = list(original)
+      changed[wrong] = with_bytes(original[wrong], position, new)
+      expected = original[:wrong] + original[wrong + 1:]
+      data = b''.join(changed)
+      for output, written in self.outputs(data):
+        with self.subTest(name=name, position=position, new=new, output=output):
+          self.assert_datagrams(written, expected)
+          self.assertEqual(len(select(written, '#SVP')), len(select(b''.join(expected), '#SVP')))
+          self.assertEqual(self.soundings(written), self.soundings(b''.join(expected)))
+      with self.subTest(name=name, position=position, new=new):
+        self.assertIn('Dropping unreadable %s datagram' % name[1:], self.messages(data))
+    # the largest number of sidescan samples of a swath is 60000
+    wrong = [kind(datagram) for datagram in original].index('#MRZ')
+    for samples in 60000, 60001:
+      swath = with_samples(original[wrong], samples)
+      expected = original[:wrong] + ([swath] if samples == 60000 else []) + original[wrong + 1:]
+      data = b''.join(original[:wrong] + [swath] + original[wrong + 1:])
+      for output, written in self.outputs(data):
+        with self.subTest(samples=samples, output=output):
+          self.assert_datagrams(written, expected)
+          self.assertEqual(self.soundings(written), self.soundings(b''.join(expected)))
+      with self.subTest(samples=samples):
+        self.assertEqual('Dropping unreadable MRZ datagram' in self.messages(data), samples > 60000)
+
+  def testMissingSwath(self):
+    """A ping without one of its swaths, e.g. at the end of a file, is read with the other one."""
+    original = list(datagrams(self.kmall))
+    swaths = [i for i, datagram in enumerate(original) if kind(datagram) == '#MRZ']
+    both = self.soundings(self.kmall)
+    for missing in ([0], [1], [3], [0, 2], [1, 3], [0, 3]):
+      expected = [datagram for i, datagram in enumerate(original) if i not in [swaths[j] for j in missing]]
+      data = b''.join(expected)
+      for output, written in self.outputs(data):
+        with self.subTest(missing=missing, output=output):
+          self.assert_datagrams(written, expected)
+          for ping, n in enumerate(self.soundings(written)):
+            if ping in [j // 2 for j in missing]:
+              self.assertTrue(0.4 * both[ping] < n < 0.6 * both[ping])
+            else:
+              self.assertEqual(n, both[ping])
+
+  def testMissingExtension(self):
+    """MB-System adds the navigation of each swath (#XMT) and the sidescan of each ping (#XMS): a swath without navigation
+    is left out, a ping without sidescan is kept."""
+    preprocessed = dict(self.outputs(self.kmall))['line.mb261']
+    original = list(datagrams(preprocessed))
+    both = self.soundings(preprocessed)
+    for name, swaths, pings in ('#XMT', 3, [0.5, 1]), ('#XMS', 4, [1, 1]):
+      wrong = [kind(datagram) for datagram in original].index(name)
+      written = dict(self.outputs(b''.join(original[:wrong] + original[wrong + 1:])))['copy.mb261']
+      with self.subTest(name=name):
+        self.assertEqual([len(select(written, kind)) for kind in ('#MRZ', '#XMT', '#XMS')], [swaths, swaths, 2])
+        for n, before, part in zip(self.soundings(written), both, pings):
+          self.assertAlmostEqual(n / before, part, delta=0.1)
+        self.assertEqual(select(written, '#XMS')[1], select(preprocessed, '#XMS')[1])
+
+  def testPingNumberZero(self):
+    """The ping number is 0 again after 65535, and can be 0 in the first ping of a file."""
+    first = select(self.kmall, '#MRZ')[0][26:28]
+    data = b''.join(with_bytes(datagram, 26, bytes(2)) if kind(datagram) == '#MRZ' and datagram[26:28] == first
+                    else datagram for datagram in datagrams(self.kmall))
+    before = dict(self.outputs(self.kmall))
+    for output, written in self.outputs(data):
+      with self.subTest(output=output):
+        self.assertEqual(len(select(written, '#MRZ')), 4)
+        self.assertEqual([datagram[22:] for datagram in select(written, '#XMS')],
+                         [datagram[22:] for datagram in select(before[output], '#XMS')])
 
 if __name__ == '__main__':
   unittest.main()
