@@ -1940,7 +1940,7 @@ int mbsys_3ddwissl2_extract_nav
   double *time_d,                    /* out: time in seconds since 1,1,1970 */
   double *navlon,                    /* out: longitude (degrees) -180..+180.0 */
   double *navlat,                    /* out: latittude (degrees) -90..+90 */
-  double *speed,                    /* out: speed (km/s) */
+  double *speed,                    /* out: speed (km/hr) */
   double *heading,                  /* out: heading (degrees) 0..360 */
   double *draft,                    /* out: draft (m) */
   double *roll,                    /* out: roll (degrees) */

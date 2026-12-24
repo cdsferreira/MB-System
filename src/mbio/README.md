@@ -1096,7 +1096,7 @@ The return values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon:			longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * distance:      distance along shiptrack since last ping in km
 * altitude:      altitude of sonar above seafloor in m
@@ -1178,7 +1178,7 @@ The return values are:
 * time\_d:        time of current ping in seconds since 1/1/70 00:00:00
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * distance: distance along shiptrack since last ping in km
 * altitude:      altitude of sonar above seafloor in m
@@ -1400,7 +1400,7 @@ The return values are:
 * since 1/1/70 00:00:00
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * distance: distance along shiptrack since last ping in km
 * altitude:      altitude of sonar above seafloor in m
@@ -1509,7 +1509,7 @@ The values to be output are:
 * time\_d:        time of current ping in seconds since 1/1/70 00:00:00 (used if time\_i[0] = 0)
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * nbath:         number of bathymetry values
 * namp:          number of amplitude values
@@ -1611,7 +1611,7 @@ The return values are:
 * time\_d:        time of current ping in seconds since 1/1/70 00:00:00
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * distance:      distance along shiptrack since last ping in km
 * altitude:      altitude of sonar above seafloor in m
@@ -1689,7 +1689,7 @@ The values to be inserted are:
 * time\_d:        time of current ping in seconds since 1/1/70 00:00:00
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * distance:      distance along shiptrack since last ping in km
 * altitude:      altitude of sonar above seafloor in m
@@ -1761,7 +1761,7 @@ The return values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * draft: sonar depth in meters
 * roll: sonar roll in degrees
@@ -1812,7 +1812,7 @@ data (navigation only).  The values to be inserted are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * draft: sonar depth in meters
 * roll: sonar roll in degrees
@@ -2406,7 +2406,7 @@ The returned values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * nbath: number of bathymetry values
 * namp: number of amplitude values
@@ -2480,7 +2480,7 @@ The returned values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * nbath: number of bathymetry values
 * namp: number of amplitude values
@@ -2554,7 +2554,7 @@ The returned values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * nbath: number of bathymetry values
 * namp: number of amplitude values
@@ -2621,7 +2621,7 @@ The returned values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * roll: ship roll in degrees
 * pitch: ship pitch in degrees
@@ -2679,7 +2679,7 @@ The returned values are:
 * time\_d:        time of current ping in seconds since 1/1/70 00:00:00
 * navlon:        longitude
 * navlat:        latitude
-* speed:         ship speed in km/s
+* speed:         ship speed in km/hr
 * heading:       ship heading in degrees
 * roll:          ship roll in degrees
 * pitch:         ship pitch in degrees
@@ -2735,7 +2735,7 @@ The returned values are:
 * time\_d: time of current ping in seconds since 1/1/70 00:00:00
 * navlon: longitude
 * navlat: latitude
-* speed: ship speed in km/s
+* speed: ship speed in km/hr
 * heading: ship heading in degrees
 * roll: ship roll in degrees
 * pitch: ship pitch in degrees
