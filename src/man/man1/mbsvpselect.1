@@ -79,7 +79,7 @@ profile. These methods are:
 Mbsvpselect reads the .inf file of each swath file referenced in a recursive
 datalist structure to determine the location and collection time of the
 relevant data. The ancillary *.inf, *.fbt, and *.fnv files must be created
-first. The water sound speed models (called SVPs by convention as an acronym
+first. Swath files without an .inf file are left out with a message. The water sound speed models (called SVPs by convention as an acronym
 for Sound Velocity Profiles) to be used must include one of three supported
 file headers specifying the time and location of the model.
 
@@ -212,6 +212,10 @@ SVP file should be on a separate line, e.g.:
  	svpfile1
  	svpfile2
 .br
+An entry can also be the name of another list of this kind. The names are relative to the
+directory of the list, or to the current directory. What follows a name, such as the -1 in an
+entry for another list, is ignored. Files that do not exist or have no header line with a time
+and position are left out with a message.
 Default: \fIfile\fP = "svplist.mb-1".
 .TP
 .B \-\-verbose \-V

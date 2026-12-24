@@ -203,6 +203,7 @@
 #include <geodesic.h>
 
 #include "mb_define.h"
+#include "mb_io.h"
 #include "mb_status.h"
 
 /* struct info_holder (shortly inf) hold the information from auxiliary files .inf
@@ -239,6 +240,7 @@ typedef struct svp_holder svp;
 
 
 /* global variables */
+constexpr int MAX_FILES = 1000; /* swath files, and SVP files */
 // int counter_i_i2 = 0;
 int p_flag = 0;  // TODO(schwehr): Make this an enum
 int p_3_time = 10;
@@ -249,15 +251,14 @@ int size_2 = 0;
 int n_p2 = 0;
 char dHolder[1000][1000];
 char sdHolder[1000][1000];
-char svps[1000][1000];
+char svps[MAX_FILES][MB_PATH_MAXLINE];
 char swaths[1000][1000];
 int verbose = 0;
-char holder[1000][1000];   /* copy the buffer into holder array for indexing */
+char holder[MAX_FILES][MB_PATH_MAXLINE]; /* names of the .inf files */
+int swath_format[MAX_FILES];
 char holder_2[1000][1000]; /* copy the buffer into holder array for indexing */
 char holder_3[1000][1000];
 char holder_4[1000][1000];
-char dBuffer[BUFSIZ];
-char sdBuffer[BUFSIZ];
 char buffer[BUFSIZ]; /* String to hold the file name */
 char buffer_2[BUFSIZ];
 int svp_total = 0;
@@ -733,120 +734,96 @@ void fill_struct_svp(svp *svp_hold, char *holder) {
 
 	fclose(fileName);
 } /* fill_struct_svp */
-/* --------------------------------------------------------------- */
-/*copy string and handle possible buffer overlap*/
-char *my_strcpy(char *a, char *b) {
-	if (a == nullptr || b == nullptr) {
-		return nullptr;
-	}
-
-	memmove(a, b, strlen(b) + 1);
-	return a;
-}
 /* ---------------------------------------------------------------- */
-/*
- *  Function trim_newline
- *	Delete the '\n' char from string
- */
-void trim_newline(char string[]) {
-	if (string[strlen(string) - 1] == '\n')
-		string[strlen(string) - 1] = '\0';
+/* reads the names of the swath files in a datalist, also those of the datalists named there, and stores the names of their
+ * .inf files */
+void read_datalist(char *list) {
+	void *datalist = nullptr;
+	mb_path file;
+	mb_path dfile;
+	int format;
+	double weight;
+	int error = MB_ERROR_NO_ERROR;
+	if (mb_datalist_open(verbose, &datalist, list, MB_DATALIST_LOOK_NO, &error) != MB_SUCCESS) {
+		fprintf(stderr, "\nUnable to open data list file: %s\n", list);
+		exit(MB_ERROR_OPEN_FAIL);
+	}
+	while (mb_datalist_read(verbose, datalist, file, dfile, &format, &weight, &error) == MB_SUCCESS) {
+		if (surveyLines_total >= MAX_FILES) {
+			fprintf(stderr, "\nToo many survey files referenced (max %d) - ignoring: %s\n", MAX_FILES, file);
+			continue;
+		}
+		char *name = holder[surveyLines_total];
+		if (snprintf(name, sizeof(holder[0]), "%s.inf", file) >= (int)sizeof(holder[0]) || access(name, R_OK) != 0) {
+			fprintf(stderr, "\nNo SVP selected for %s: it has no .inf file (see mbdatalist)\n", file);
+			continue;
+		}
+		swath_format[surveyLines_total] = format;
+		surveyLines_total++;
+	}
+	mb_datalist_close(verbose, &datalist, &error);
 }
 /*---------------------------------------------------------------------*/
-int read_recursive2(char *fname) {
-	char original[1024] = {""};
-	my_strcpy(original, fname);
-	const char *result = fname;
-	int counter = 0;
-	trim_newline(fname);
-	strcat(fname, ".inf");
-	FILE *dataFile = fopen(fname, "r");
-	if (dataFile != nullptr) {
-		if (surveyLines_total >= 1000) {
-			fprintf(stderr, "\nToo many survey files referenced (max 1000) - ignoring: %s\n", fname);
-			fclose(dataFile);
-			return counter;
-		}
-		my_strcpy(holder[surveyLines_total], fname);
-		counter += 1;
-		surveyLines_total += 1;
-		fclose(dataFile);
-		return counter;
+/* finds the file named in a line of an SVP list: the whole line or, if there is no such file, the line without the words
+ * at its end (such as the -1 behind the name of a list). A name is relative to the folder of the list or to the current one. */
+bool find_svpfile(const char *list, char *line, char *path, size_t size) {
+	int folder = 0;
+	for (int i = 0; list[i] != '\0'; i++)
+		if (list[i] == '/' || list[i] == '\\')
+			folder = i + 1;
+	const char *name = &line[strspn(line, " \t")];
+	for (size_t length = strlen(name); length > 0;) {
+		line[name - line + length] = '\0';
+		if ((snprintf(path, size, "%.*s%s", folder, list, name) < (int)size && access(path, R_OK) == 0)
+		    || (snprintf(path, size, "%s", name) < (int)size && access(path, R_OK) == 0))
+			return true;
+		while (length > 0 && strchr(" \t", name[length - 1]) == nullptr)
+			length--;
+		while (length > 0 && strchr(" \t", name[length - 1]) != nullptr)
+			length--;
 	}
-
-	const char *ret = strchr(result, ' ');
-	if (ret == nullptr) {
-		char file2[1024] = {""};
-		my_strcpy(file2, original);
-		trim_newline(file2);
-		FILE *dataFile2 = fopen(file2, "r");
-		if (dataFile2 == nullptr) {
-			printf("Could not open the file %s", file2);
-			return counter;
-		}
-		while ((fgets(dBuffer, sizeof dBuffer, dataFile2)) != nullptr) {
-			//char strHolder[strlen(original)];		INVALID JL
-			char strHolder[1024];
-			my_strcpy(strHolder, original);
-			while (strHolder[strlen(strHolder) - 1] != '/')
-				strHolder[strlen(strHolder) - 1] = 0;
-			strcat(strHolder, dBuffer);
-			int tmp = read_recursive2(strHolder);
-			if (tmp == 0) {
-				tmp = read_recursive2(dBuffer);
-			}
-			// counter +=tmp;
-		}
-		fclose(dataFile2);
-	}
-	else {
-		char strHolder[1024];
-		my_strcpy(strHolder, original);
-		while (strHolder[strlen(strHolder) - 1] != ' ')
-			strHolder[strlen(strHolder) - 1] = 0;
-		strHolder[strlen(strHolder) - 1] = 0;
-		const int tmp2 = read_recursive2(strHolder);
-		counter += tmp2;
-	}
-
-	return counter;
+	return false;
 }
 /*---------------------------------------------------------------------*/
-int read_recursive(char *fileName) {
-	trim_newline(fileName);
-	FILE *dataFile = fopen(fileName, "r");
-	if (dataFile == nullptr) {
-		printf("Could not open the file %s", fileName);
-		return 0;
+/* stores the name of an SVP file, or those of all SVP files in a list, also of the lists named there */
+void read_svplist(const char *name, int recursion) {
+	FILE *fp = fopen(name, "r");
+	if (fp == nullptr) {
+		fprintf(stderr, "\nUnable to open SVP list file: %s\n", name);
+		exit(MB_ERROR_OPEN_FAIL);
 	}
 
-	char str[BUFSIZ];
-	fgets(str, sizeof str, dataFile);
-	trim_newline(dBuffer);
-	// initialize the end condition for the svps
-	const char caris_str[] = "Section";
-	const char *ptr_caris = strstr(str, caris_str);
-	const char mb1_str[] = "## MB-SVP";
-	const char *ptr_mb1 = strstr(str, mb1_str);
-	const char mb2_str[] = "MB-SVP";
-	const char *ptr_mb2 = strstr(str, mb2_str);
-
-	// initialize the end condition for the swaths
-
-	int counter = 0;
-	if ((ptr_caris != nullptr) || (ptr_mb1 != nullptr) || (ptr_mb2 != nullptr)) {
-		if (svp_total >= 1000) {
-			fprintf(stderr, "\nToo many SVP files referenced (max 1000) - ignoring: %s\n", fileName);
-		} else {
-			my_strcpy(svps[svp_total], fileName);
-			counter += 1;
+	char line[BUFSIZ];
+	while (fgets(line, sizeof(line), fp) != nullptr) {
+		line[strcspn(line, "\r\n")] = '\0';
+		int year;
+		int day;
+		double depth;
+		double speed;
+		/* an SVP file has a header line before the values */
+		const char *header = &line[strspn(line, "# \t")];
+		if (sscanf(header, "MB-SVP %d/%d", &year, &day) == 2 || sscanf(header, "Section %d-%d", &year, &day) == 2) {
+			if (svp_total >= MAX_FILES)
+				fprintf(stderr, "\nToo many SVP files referenced (max %d) - ignoring: %s\n", MAX_FILES, name);
+			else
+				snprintf(svps[svp_total++], sizeof(svps[0]), "%s", name);
+			break;
 		}
-	} else {
-		read_recursive(str);
+		else if (sscanf(line, "%lf %lf", &depth, &speed) == 2) {
+			fprintf(stderr, "\nSVP file ignored, it has no header line with a time and position: %s\n", name);
+			break;
+		}
+		else if (line[0] != '#' && line[strspn(line, " \t")] != '\0') {
+			char entry[BUFSIZ];
+			char path[sizeof(svps[0])];
+			snprintf(entry, sizeof(entry), "%s", line);
+			if (!find_svpfile(name, line, path, sizeof(path)))
+				fprintf(stderr, "\nEntry of %s ignored, there is no such file: %s\n", name, entry);
+			else if (recursion < MB_DATALIST_RECURSION_MAX)
+				read_svplist(path, recursion + 1);
+		}
 	}
-	fclose(dataFile);
-
-	return counter;
+	fclose(fp);
 }
 /* ---------------------------------------------------------------- */
 /* print the inf information on the screen */
@@ -886,45 +863,42 @@ void print_svp(svp *cd) {
 }
 
 /* ---------------------------------------------------------------- */
-/*
- * pause the screen at the exit of the program
- */
-void pause_screen() {
-	printf("\nEnd the program press ENTER");
-	// TODO(schwehr): Undefine behavior.  Was fflush on stdout intended?
-	// fflush(stdin);
-	getchar();
+/* tells mbset to recalculate the bathymetry of a swath file, given by the name of its .inf file, with an SVP file */
+void call_mbset(char *inf_name, int format, const char *svp_name) {
+	inf_name[strlen(inf_name) - strlen(".inf")] = '\0';
+	char parameter[MB_PATH_MAXLINE + 8];
+	snprintf(parameter, sizeof(parameter), "SVPFILE:%s", svp_name);
+	/* names with blanks have to be quoted for the shell */
+	char file_word[2 * MB_PATH_MAXLINE];
+	char parameter_word[2 * MB_PATH_MAXLINE];
+	if (mb_shell_quote(inf_name, file_word, sizeof(file_word)) == nullptr
+	    || mb_shell_quote(parameter, parameter_word, sizeof(parameter_word)) == nullptr) {
+		fprintf(stderr, "\nUnable to call mbset for %s\n", inf_name);
+		return;
+	}
+	char command[4 * MB_PATH_MAXLINE + 32];
+	snprintf(command, sizeof(command), "mbset -F%d -I %s -P %s", format, file_word, parameter_word);
+	printf("%s\n", command);
+	fflush(stdout);
+	if (system(command) != 0)
+		fprintf(stderr, "\nUnable to set the SVP file of %s\n", inf_name);
 }
 /* ------------------------------------------------------------------- */
 void read_list(char *list, char *list_2) {
-	atexit(pause_screen); /* pause the screen */
-
-	/* open datalist.mb-1 for names of the files */
-	FILE *fDatalist = fopen(list, "r");
-	if (fDatalist == nullptr) {
-		printf("%s Could not be found", list);
-		exit(1);
+	/* names of the files */
+	read_datalist(list);
+	read_svplist(list_2, 0);
+	if (surveyLines_total == 0 || svp_total == 0) {
+		fprintf(stderr, "\nNo %s in the list: %s\n", surveyLines_total == 0 ? "swath file with an .inf file" : "SVP file",
+		        surveyLines_total == 0 ? list : list_2);
+		exit(MB_ERROR_OPEN_FAIL);
 	}
 
-	FILE *fSvp = fopen(list_2, "r");
-	if (fSvp == nullptr) {
-		printf("%s Could not be found", list_2);
-		exit(1);
-	}
 	FILE *fresult = fopen("result.txt", "w+");
 	if (fresult == nullptr) {
 		printf("result.txt could not be found");
 		exit(1);
 	}
-	// int count_size2;
-	/* ------------------------------ */
-	while ((fgets(dBuffer, sizeof dBuffer, fDatalist)) != nullptr) {
-		/* count_size2 = */ read_recursive2(dBuffer);
-	}
-
-	/* ------------------------------ */
-
-	/* fill size */
 
 	/* Allocate memory for inf_struct */
 	inf *inf_hold = static_cast<inf *>(malloc((surveyLines_total) * sizeof(inf)));
@@ -939,14 +913,6 @@ void read_list(char *list, char *list_2) {
 			print_inf(&inf_hold[i]);
 	}
 
-	/* reset for svp_hold */
-	/* ------------------------ */
-
-	while ((fgets(sdBuffer, sizeof sdBuffer, fSvp) != nullptr)) {
-		int count_size = read_recursive(sdBuffer);
-		svp_total += count_size;
-	}
-	/* ------------------------ */
 	printf("\n\n\n%d svp to be read\n\n\n", svp_total);
 	/* fill size of svp_list */
 	size_2 = svp_total;
@@ -1014,7 +980,6 @@ void read_list(char *list, char *list_2) {
 		double dist[size][size_2];
 		double time_hold[size][size_2];
 #endif
-		char all_in_sys[BUFSIZ] = "mbset";
 		if (p_flag == 0) {
 			switch (inf_hold[i].flag) {
 			case 0:
@@ -1047,19 +1012,7 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
-				printf("Calling mbset\n");
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -PSVPFILE:");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 				break;
 			}
 			case 1:
@@ -1094,19 +1047,7 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
-				printf("Building the parameters to call mbset\n");
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -P ");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 				break;
 			}
 			case 2:
@@ -1139,19 +1080,7 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\n", "============================================================");
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
-				printf("Building the parameters to call mbset\n");
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -P ");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
 				break;
 			}
@@ -1201,19 +1130,7 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
-				printf("Building the parameters to call mbset\n");
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -PSVPFILE:");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 			}
 			/************calculate the nearest in position within time***************************/
 			if (p_flag == 2) {
@@ -1281,19 +1198,7 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
-				printf("Building the parameters to call mbset\n");
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				/* printf("%s\n", all_in_sys); */
-				strcat(all_in_sys, " -PSVPFILE:");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 			}
 			if (p_flag == 3) {
 				// SVP nearest in time within range
@@ -1471,24 +1376,12 @@ void read_list(char *list, char *list_2) {
 				fprintf(fresult, "%s\t", inf_hold[i].file_name);
 				fprintf(fresult, "%s\n", svp_hold[n].file_name);
 				fprintf(fresult, "%s\n", "=============================================================");
-				printf("Building the parameters to call mbset\n");
-				strcat(all_in_sys, " -I ");
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				inf_hold[i].file_name[strlen(inf_hold[i].file_name) - 1] = '\0';
-				strcat(all_in_sys, inf_hold[i].file_name);
-				strcat(all_in_sys, " -PSVPFILE:");
-				strcat(all_in_sys, svp_hold[n].file_name);
-				printf("%s\n", all_in_sys);
-				/* int shellstatus = */ system(all_in_sys);
+				call_mbset(inf_hold[i].file_name, swath_format[i], svp_hold[n].file_name);
 			}
 		}
 	}
 	free(inf_hold);
 	free(svp_hold);
-	fclose(fDatalist);
-	fclose(fSvp);
 	fclose(fresult);
 } /* read_list */
 /* ------------------------------------------------------------------- */
@@ -1538,7 +1431,6 @@ int main(int argc, char **argv) {
 						puts("If option 2 is chosen without specifying time period, 10 hours is the default value");
 						puts("If option 3 is chosen without specifying range, 10000 meters is the default value");
 						puts("If option 3 is chosen two options are available : nearest in time and nearest in month");
-						pause_screen();
 						exit(0);
 					}
 					else {
@@ -1575,7 +1467,6 @@ int main(int argc, char **argv) {
 							if ((p_4_flage != 0) && (p_4_flage != 1)) {
 								puts("If option 3 is chosen two options are available : nearest in time with -P3/0 and nearest in month "
 								     "with -P3/1");
-								pause_screen();
 								exit(0);
 							}
 						}
@@ -1616,7 +1507,6 @@ int main(int argc, char **argv) {
 					puts("If option 2 is chosen without specifying time period, 10 hours is the default value");
 					puts("If option 3 is chosen without specifying range, 10000 meters is the default value");
 					puts("If option 3 is chosen two options are available : nearest in time and nearest in month");
-					pause_screen();
 					exit(0);
 				}
 				else {
@@ -1653,7 +1543,6 @@ int main(int argc, char **argv) {
 						if ((p_4_flage != 0) && (p_4_flage != 1)) {
 							puts("If option 3 is chosen two options are available : nearest in time with -P3/0 and nearest in month "
 							     "with -P3/1");
-							pause_screen();
 							exit(0);
 						}
 					}
