@@ -105,6 +105,36 @@ class MbprocessTest(unittest.TestCase):
       self.assertEqual(2 * soundings['single'], soundings['twice'])
       self.assertEqual(soundings['single'], soundings['dropped'])
 
+  def testAnglesWithOtherDraft(self):
+    # The draft and the heave move the sonar with the soundings, so corrections by angle stay the same,
+    # also in data like these, where the draft leaves out the heave.
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       'testdata/mb58/0008_20111219_210356_METEOR_EM122.snipped.all')
+    with tempfile.TemporaryDirectory() as tmp:
+      shutil.copy(src, os.path.join(tmp, 'raw.all'))
+      self.run_program(tmp, 'mbpreprocess', '--input=raw.all', '--format=58')
+      with open(os.path.join(tmp, 'levels.txt'), 'w') as f:  # 1 dB for each degree
+        f.write('# table: 0\n# nangles: 3\n# time: 2011/12/19 21:03:56.000000 1324328636.000000\n'
+                '-90.0 -100.0 1.0\n0.0 -10.0 1.0\n90.0 -100.0 1.0\n')
+
+      def processed(name, *parameters):
+        shutil.copy(os.path.join(tmp, 'raw.mb59'), os.path.join(tmp, name + '.mb59'))
+        self.run_program(tmp, 'mbset', '-F59', '-I%s.mb59' % name, '-PAMPCORRFILE:levels.txt', '-PAMPCORRTYPE:0',
+                         '-PAMPCORRANGLE:30.0', '-PAMPCORRSLOPE:0', *['-P' + parameter for parameter in parameters])
+        self.run_program(tmp, 'mbprocess', '-F59', '-I%s.mb59' % name)
+        rows = self.run_program(tmp, 'mblist', '-F59', '-I%sp.mb59' % name, '-MA', '-OzB').splitlines()
+        return [[float(value) for value in row.split()] for row in rows]
+
+      before = processed('before', 'DRAFTOFFSET:0.0')
+      self.assertGreater(len(before), 700)
+      for name in 'DRAFTOFFSET', 'HEAVEOFFSET':  # 60 m, as the levels are stored in steps of 0.1 dB
+        with self.subTest(name=name):
+          after = processed(name, name + ':60.0')
+          self.assertEqual(len(after), len(before))
+          for (depth, level), (depth_before, level_before) in zip(after, before):
+            self.assertAlmostEqual(depth, depth_before + 60.0, delta=0.002)
+            self.assertAlmostEqual(level, level_before, delta=0.101)
+
   # TODO(schwehr): Add tests of actual usage.
 
 

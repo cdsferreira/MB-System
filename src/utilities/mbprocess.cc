@@ -897,6 +897,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double distance;
   double altitude;
   double sensordepth;
+  double sensordepth_use = 0.0;
   double draft;
   double roll;
   double pitch;
@@ -5185,6 +5186,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       deal with bathymetry
       --------------------------------------------*/
 
+    /* depth of the sonar that goes with the soundings: moved with them below */
+    sensordepth_use = sensordepth;
+
     /* if survey data encountered,
         get the bathymetry */
     if (*error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
@@ -5242,6 +5246,26 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           process->mbp_heave_mode == MBP_HEAVE_OFFSET || process->mbp_heave_mode == MBP_HEAVE_MULTIPLYOFFSET
           ? process->mbp_heave : 0.0;
 
+      /* change of the sonar depth in the recalculated soundings: by the draft, which holds the tide and the
+          z offset of the adjusted navigation, the heave and the lever arm - soundings and sonar move together,
+          so that the height of the sonar above the seafloor, used for the angles of the static offsets and of
+          the amplitude and sidescan corrections, stays the measured one (only with kluge006 a new draft moves
+          the sonar alone) */
+      double sensordepth_change = 0.0;
+      if (nbath > 0) {
+        double heave_ping = 0.0;
+        int nheave = 0;
+        for (int i = 0; i < nbath; i++) {
+          if (mb_beam_ok(beamflag[i])) {
+            heave_ping += bheave[i];
+            nheave++;
+          }
+        }
+        if (nheave > 0)
+          heave_ping /= nheave;
+        sensordepth_change = draft - draft_org + lever_heave + heave_offset + heave_ping * (heave_mult - 1.0);
+      }
+
       /* if tt adjustment specified do it */
       if (process->mbp_tt_mode == MBP_TT_MULTIPLY) {
         for (int i = 0; i < nbath; i++)
@@ -5269,6 +5293,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       /* if svp specified recalculate bathymetry
           by raytracing  */
       if (process->mbp_bathrecalc_mode == MBP_BATHRECALC_RAYTRACE) {
+        sensordepth_use += sensordepth_change;
+
         /* loop over the beams */
         for (int i = 0; i < nbeams; i++) {
           if (ttimes[i] > 0.0) {
@@ -5382,6 +5408,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
 
       /* recalculate bathymetry by rigid rotations  */
       else if (process->mbp_bathrecalc_mode == MBP_BATHRECALC_ROTATE) {
+        sensordepth_use += sensordepth_change;
+
         /* loop over the beams */
         for (int i = 0; i < nbath; i++) {
           if (beamflag[i] != MB_FLAG_NULL) {
@@ -5451,6 +5479,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       else if (process->mbp_bathrecalc_mode == MBP_BATHRECALC_OFFSET || process->mbp_tide_mode == MBP_TIDE_ON ||
                process->mbp_lever_mode == MBP_LEVER_ON || process->mbp_navadj_mode == MBP_NAVADJ_LLZ ||
                process->mbp_heave_mode != MBP_HEAVE_OFF) {
+        sensordepth_use += sensordepth_change;
+
         /* get draft change */
         depth_offset_change = draft - draft_org + lever_heave;
 
@@ -5542,13 +5572,13 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                             slopeacrosstrack, bathacrosstrack[i], &bathy, &slope, error);
               if (bathy <= 0.0) {
                 if (altitude > 0.0)
-                  bathy = altitude + sensordepth;
+                  bathy = altitude + sensordepth_use;
                 else
-                  bathy = altitude_default + sensordepth;
+                  bathy = altitude_default + sensordepth_use;
                 slope = 0.0;
               }
               if (bathy > 0.0) {
-                altitude_use = bathy - sensordepth;
+                altitude_use = bathy - sensordepth_use;
                 angle = RTD * atan(bathacrosstrack[i] / altitude_use);
 
                 /* Get offset from SBO file */
@@ -5683,7 +5713,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         struct mb_pr_bs_geometry_struct geometry;
         memset(&geometry, 0, sizeof(geometry));
         geometry.slope_mode = process->mbp_bslevel_slope;
-        geometry.sensordepth = sensordepth;
+        geometry.sensordepth = sensordepth_use;
         geometry.altitude = altitude > 0.0 ? altitude : altitude_default;
         geometry.depths = depths;
         geometry.depthacrosstrack = depthacrosstrack;
@@ -5721,11 +5751,14 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
               beamwidth_along = data_ltrack;
           }
 
-          /* absorption from the CTD cast in place of the logged one */
+          /* absorption from the CTD cast in place of the logged one, at the depths in the water: the tide
+              lifts the sonar and the sea surface together */
           if (ctd != nullptr) {
             int nreplaced = 0;
-            mb_pr_ctd_absorption_beams(verbose, ctd, sensordepth, nbath, bath, rad_frequency, rad_absorption,
-                                       rad_absorption_use, &nreplaced, &rad_error);
+            for (int i = 0; i < nbath; i++)
+              depthsmooth[i] = bath[i] + tideval;
+            mb_pr_ctd_absorption_beams(verbose, ctd, sensordepth_use + tideval, nbath, depthsmooth, rad_frequency,
+                                       rad_absorption, rad_absorption_use, &nreplaced, &rad_error);
             ctd_nbeams_total += nreplaced;
             if (nreplaced == 0)
               ctd_nping_logged++;
@@ -5864,14 +5897,14 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             }
             if (bathy <= 0.0) {
               if (altitude > 0.0)
-                bathy = altitude + sensordepth;
+                bathy = altitude + sensordepth_use;
               else
-                bathy = altitude_default + sensordepth;
+                bathy = altitude_default + sensordepth_use;
               slope = 0.0;
             }
 
             if (bathy > 0.0) {
-              altitude_use = bathy - sensordepth;
+              altitude_use = bathy - sensordepth_use;
               double incidence_along, slope_across, range;
               int incidence_error = MB_ERROR_NO_ERROR;
               mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], altitude_use, slope,
@@ -5928,14 +5961,14 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             }
             if (bathy <= 0.0) {
               if (altitude > 0.0)
-                bathy = altitude + sensordepth;
+                bathy = altitude + sensordepth_use;
               else
-                bathy = altitude_default + sensordepth;
+                bathy = altitude_default + sensordepth_use;
               slope = 0.0;
             }
 
             if (bathy > 0.0) {
-              altitude_use = bathy - sensordepth;
+              altitude_use = bathy - sensordepth_use;
               double incidence_along, slope_across, range;
               int incidence_error = MB_ERROR_NO_ERROR;
               mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], altitude_use, slope,
@@ -5988,7 +6021,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             bool depth_found = false;
             double incidence_across, incidence_along, slope_across, slope_along, range;
             int incidence_error = MB_ERROR_NO_ERROR;
-            if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth, navlon, navlat, mtodeglon, mtodeglat,
+            if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth_use, navlon, navlat, mtodeglon, mtodeglat,
                                          headingx, headingy, grid->n_columns, grid->n_rows, grid->xmin, grid->ymin,
                                          grid->dx, grid->dy, grid->nodatavalue, grid->data,
                                          process->mbp_ampcorr_slope == MBP_SSCORR_USETOPOSLOPE, &angle, &incidence_across,
@@ -5996,7 +6029,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                          &incidence_error) != MB_SUCCESS) {
               if (!depth_found)
                 bathy = bath[i];
-              mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth, 0.0, false, &angle,
+              mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth_use, 0.0, false, &angle,
                                           &incidence_along, &slope_across, &range, &incidence_error);
               slope = 0.0;
             }
@@ -6036,7 +6069,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             bool depth_found = false;
             double incidence_across, incidence_along, slope_across, slope_along, range;
             int incidence_error = MB_ERROR_NO_ERROR;
-            if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth, navlon, navlat, mtodeglon, mtodeglat,
+            if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth_use, navlon, navlat, mtodeglon, mtodeglat,
                                          headingx, headingy, grid->n_columns, grid->n_rows, grid->xmin, grid->ymin,
                                          grid->dx, grid->dy, grid->nodatavalue, grid->data,
                                          process->mbp_sscorr_slope == MBP_SSCORR_USETOPOSLOPE, &angle, &incidence_across,
@@ -6044,11 +6077,11 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                          &incidence_error) != MB_SUCCESS) {
               if (!depth_found) {
                 if (altitude > 0.0)
-                  bathy = altitude + sensordepth;
+                  bathy = altitude + sensordepth_use;
                 else
-                  bathy = altitude_default + sensordepth;
+                  bathy = altitude_default + sensordepth_use;
               }
-              mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth, 0.0, false, &angle,
+              mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth_use, 0.0, false, &angle,
                                           &incidence_along, &slope_across, &range, &incidence_error);
               slope = 0.0;
             }

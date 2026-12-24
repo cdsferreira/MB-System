@@ -683,6 +683,12 @@ class KmallProgramsTest(unittest.TestCase):
           self.assertAlmostEqual(row[3], row_before[3] - 3.0, delta=0.003)
           self.assertAlmostEqual(row[4], row_before[4], delta=0.003)
 
+  # corrections by the angle at the seafloor: 1 dB and 0.1 m for each degree
+  LEVELS = '# table: 0\n# nangles: 3\n# time: 2021/05/02 00:13:36.000000 1619914416.000000\n' \
+           '-90.0 -100.0 1.0\n0.0 -10.0 1.0\n90.0 -100.0 1.0\n'
+  LEVEL_TABLES = ('AMPCORRFILE:levels.txt', 'AMPCORRTYPE:0', 'AMPCORRANGLE:30.0',
+                  'SSCORRFILE:levels.txt', 'SSCORRTYPE:0', 'SSCORRANGLE:30.0')
+
   def writeDepthChanges(self):
     """Writes a tide of 3 m and a navigation that is adjusted by 3 m in depth."""
     with open(os.path.join(self.dir, 'tide.txt'), 'w') as f:
@@ -705,6 +711,53 @@ class KmallProgramsTest(unittest.TestCase):
           for (depth, sonar_depth), (depth_before, sonar_depth_before) in zip(after, before):
             self.assertAlmostEqual(depth - depth_before, change, delta=0.004)
             self.assertAlmostEqual(sonar_depth - sonar_depth_before, change + 4.0, delta=0.004)
+
+  def writeCorrections(self):
+    """Writes files of corrections by angle, a CTD cast, a tide and an adjusted navigation."""
+    self.writeDepthChanges()
+    with open(os.path.join(self.dir, 'levels.txt'), 'w') as f:
+      f.write(self.LEVELS)
+    with open(os.path.join(self.dir, 'angles.txt'), 'w') as f:
+      f.write('-90.0 9.0\n0.0 0.0\n90.0 9.0\n')
+    with open(os.path.join(self.dir, 'cast.txt'), 'w') as f:
+      f.write('0 26 35\n50 25 36\n200 15 35.5\n1000 5 34.5\n6000 2 34.7\n')
+
+  def levels(self, *parameters):
+    """Height of the sonar above each sounding, amplitudes and sidescan of the test file after mbprocess."""
+    soundings = self.processed(*parameters, fields='zcB')
+    sidescan = [value for value, in self.rows('mblist', '-F261', '-Icasep.mb261', '-NA', '-Ob')]
+    return [depth - sonar_depth for depth, sonar_depth, _ in soundings], [row[2] for row in soundings], sidescan
+
+  def compareLevels(self, after, before, number=3000):
+    """Heights, amplitudes and sidescan have to be the same, apart from rounding."""
+    for name, values, others in zip(('height', 'amplitude', 'sidescan'), after, before):
+      self.assertEqual(len(values), len(others), name)
+      self.assertGreater(len(values), number, name)
+      self.assertLess(max(abs(value - other) for value, other in zip(values, others)), 0.004, name)
+
+  def testAnglesWithTide(self):
+    """Tide, draft and adjusted navigation move the sonar with the soundings, so the angles stay the same, and with them the
+    corrections by angle and the backscatter levels."""
+    self.writeCorrections()
+    run('mbsvplist', '-F261', '-Iraw.mb261', '-O', cwd=self.dir)
+    profile, = [name for name in os.listdir(self.dir) if name.startswith('raw') and name.endswith('.svp')]
+    tide = 'TIDEFILE:tide.txt', 'TIDEFORMAT:1'
+    moved = 'NAVADJMODE:2', 'NAVADJFILE:moved.txt'
+    slope = self.LEVEL_TABLES + ('AMPCORRSLOPE:1', 'SSCORRSLOPE:1')
+    for name, corrections, changes in (
+        ('table', self.LEVEL_TABLES + ('AMPCORRSLOPE:0', 'SSCORRSLOPE:0'), (tide,)),
+        ('table with slope', slope, (tide, ('DRAFTOFFSET:-3.0',), moved)),
+        ('table and profile', slope + ('SVPFILE:' + profile,), (tide,)),
+        ('levels', ('BSLEVELMODE:1',), (tide,)),
+        ('levels with a cast', ('BSLEVELMODE:1', 'BSLEVELABSORPTIONFILE:cast.txt'), (tide,)),
+        ('levels with a new draft only', ('KLUGE006:1', 'BSLEVELMODE:1'), (tide, moved)),
+        ('static offsets', ('STATICFILE:angles.txt', 'STATICMODE:2'), (tide,))):
+      before = self.levels('DRAFTOFFSET:0.0', *corrections)
+      depth = self.processed('DRAFTOFFSET:0.0', *corrections)[0][2]
+      for change in changes:
+        with self.subTest(corrections=name, change=change[0]):
+          self.compareLevels(self.levels(*corrections, *change), before)
+          self.assertAlmostEqual(self.processed(*corrections, *change)[0][2], depth - 3.0, delta=0.004)
 
   def testSpeedOfRawPings(self):
     """The speed of a ping in a raw file is that of the motion sensor, also if its position is corrected in a step."""
