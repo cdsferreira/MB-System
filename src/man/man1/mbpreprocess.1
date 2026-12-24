@@ -242,6 +242,12 @@ transmitted. In a datalist, the samples at the end of the file before are used. 
 none, the roll and pitch of this ping are calculated from its soundings, as described for the
 \fB--nav-async\fP option.
 .br
+The same holds for files of other formats with separate navigation and motion records, such as
+Kongsberg .all and Reson s7k files. In deep water the first pings of a file can be more than
+20 seconds older than the first record in it. Without the file before in the datalist, they get the
+values of that record, and \fBmbpreprocess\fP prints a warning with the number of these pings. It
+does the same for pings in a gap of more than 2 seconds in the records.
+.br
 The files of formats 57 and 59, which \fBmbpreprocess\fP makes from Kongsberg .all data (formats
 56 and 58), can be preprocessed again. Their pings then keep the position, heading, motion, sonar
 depth and flags that they have, apart from values given by an option. Only with a platform file, a

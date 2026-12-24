@@ -335,6 +335,45 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     self.write('old.mb59', old)
     self.assertEqual(self.soundings(first, 59), self.soundings('old.mb59', 59))
 
+  def testPingsWithoutRecords(self):
+    # A warning says how many pings are older than the first or younger than the last navigation or motion
+    # record, or in a gap. With the file before in the datalist there are none.
+    def earlier(seconds):
+      # the EM122 file with earlier times
+      content = bytearray(self.raw[58])
+      start = 0
+      while start < len(content):
+        size, = struct.unpack_from('<I', content, start)
+        time, = struct.unpack_from('<I', content, start + 12)
+        struct.pack_into('<I', content, start + 12, time - 1000 * seconds)
+        start += 4 + size
+      return bytes(content)
+
+    def height(seconds):
+      # record with the height of the satellite antenna, a time after the first record of the file
+      model, date, time, _, serial = struct.unpack_from('<H2I2H', self.raw[58], 6)
+      record = struct.pack('<BH2I2HiBB', ord('h'), model, date, time + 1000 * seconds, 1, serial, 1500, 0, 3)
+      return struct.pack('<IB', 24, 2) + record + struct.pack('<H', sum(record[:-1]) & 0xffff)
+
+    def warnings(*names):
+      self.write('list.mb-1', ''.join('%s 58\n' % name for name in names).encode())
+      messages = subprocess.run([os.path.join(self.cmd_dir, 'mbpreprocess'), '--input=list.mb-1', '--format=-1'],
+                                cwd=self.dir, env=self.env, check=True, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE).stderr.decode()
+      return re.findall(r'Warning: (\d+) of (\d+) survey records of (\S+) are not covered by the navigation and\s+'
+                        r'motion records of the input files \(up to ([0-9.]+) s from the nearest record\)', messages)
+
+    self.write('line.mb58', self.raw[58])
+    self.write('before.mb58', earlier(5))
+    self.write('hour.mb58', earlier(3600))
+    self.assertEqual([('1', '2', 'line.mb58', '0.07')], warnings('line.mb58'))
+    self.assertEqual([('1', '2', 'before.mb58', '0.07')], warnings('before.mb58', 'line.mb58'))
+    self.assertEqual([('1', '2', 'hour.mb58', '0.07'), ('1', '2', 'line.mb58', '0.07')],
+                     warnings('hour.mb58', 'line.mb58'))
+    # height records are not used for a ship: a gap between them does not matter
+    self.write('gap.mb58', self.raw[58] + b''.join(height(seconds) for seconds in (-12, -11, -10, 10, 11, 12)))
+    self.assertEqual([('1', '2', 'gap.mb58', '0.07')], warnings('gap.mb58'))
+
 
 if __name__ == '__main__':
   unittest.main()

@@ -125,6 +125,8 @@ struct outside_records {
   double time_max = 0.0;
   int num_gap = 0;
   double gap_max = 0.0;
+  /* the times in text files are rounded */
+  static constexpr double time_tolerance = 0.01;
   static double gap_limit(const double *values_time_d, int num_values) {
     if (num_values < 2)
       return MBPREPROCESS_GAP_MAX;
@@ -134,9 +136,18 @@ struct outside_records {
     std::nth_element(steps.begin(), steps.begin() + steps.size() / 2, steps.end());
     return std::max(MBPREPROCESS_GAP_MAX, 3.0 * steps[steps.size() / 2]);
   }
+  /* Time to the nearest value if time_d is before the first or after the last value or in a gap, else 0 */
+  static double not_covered(const double *values_time_d, int num_values, double limit, double time_d) {
+    if (num_values < 1)
+      return 0.0;
+    const double *next = std::upper_bound(values_time_d, values_time_d + num_values, time_d);
+    if (next == values_time_d)
+      return next[0] - time_d;
+    if (next == values_time_d + num_values)
+      return time_d - next[-1];
+    return next[0] - next[-1] > limit ? std::min(next[0] - time_d, time_d - next[-1]) : 0.0;
+  }
   void add(const double *values_time_d, int num_values, double limit, double time_d) {
-    /* the times in text files are rounded */
-    constexpr double time_tolerance = 0.01;
     const double outside = std::max(values_time_d[0] - time_d, time_d - values_time_d[num_values - 1]);
     if (outside > time_tolerance) {
       num++;
@@ -3156,6 +3167,8 @@ int main(int argc, char **argv) {
   int n_rf_attitude_unknown = 0;
   int n_rf_attitude_coarse = 0;
   double attitude_missing_max = 0.0;
+  int n_rf_data_uncovered = 0;
+  double data_uncovered_max = 0.0;
   outside_records nav_outside;
   outside_records sensordepth_outside;
   outside_records heading_outside;
@@ -3575,6 +3588,8 @@ int main(int argc, char **argv) {
       n_rf_attitude_unknown = 0;
       n_rf_attitude_coarse = 0;
       attitude_missing_max = 0.0;
+      n_rf_data_uncovered = 0;
+      data_uncovered_max = 0.0;
       nav_outside = outside_records();
       sensordepth_outside = outside_records();
       heading_outside = outside_records();
@@ -3902,6 +3917,28 @@ int main(int argc, char **argv) {
             }
             else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
               attitude_outside.add(attitude_time_d, n_attitude, attitude_gap_limit, time_d);
+            }
+          }
+
+          /* count survey records of other formats that the records of the input files do not cover */
+          if (iformat != MBF_KEMKMALL && kind == MB_DATA_DATA) {
+            double time_nearest = 0.0;
+            if (nav_mode_option != MBPREPROCESS_MERGE_FILE)
+              time_nearest = std::max(time_nearest, outside_records::not_covered(nav_time_d, n_nav, nav_gap_limit, time_d));
+            /* the height records of Kongsberg .all data are those of a satellite antenna, except for vehicles */
+            if (sensordepth_mode_option != MBPREPROCESS_MERGE_FILE && iformat != MBF_EMOLDRAW && iformat != MBF_EM300RAW
+                && iformat != MBF_EM300MBA && iformat != MBF_EM710RAW && iformat != MBF_EM710MBA)
+              time_nearest = std::max(time_nearest, outside_records::not_covered(sensordepth_time_d, n_sensordepth,
+                                                                                 sensordepth_gap_limit, time_d));
+            if (heading_mode_option != MBPREPROCESS_MERGE_FILE)
+              time_nearest = std::max(time_nearest,
+                                      outside_records::not_covered(heading_time_d, n_heading, heading_gap_limit, time_d));
+            if (attitude_mode_option != MBPREPROCESS_MERGE_FILE)
+              time_nearest = std::max(time_nearest,
+                                      outside_records::not_covered(attitude_time_d, n_attitude, attitude_gap_limit, time_d));
+            if (time_nearest > outside_records::time_tolerance) {
+              n_rf_data_uncovered++;
+              data_uncovered_max = std::max(data_uncovered_max, time_nearest);
             }
           }
           if (preprocess_pars.modify_soundspeed && kind == MB_DATA_DATA)
@@ -4287,6 +4324,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "\nWarning: the attitude samples around %d of %d survey records of %s are more\n"
                 "than %.2f s apart, too far for the heave: the depth of the sonar is kept as logged there\n",
                 n_rf_attitude_coarse, n_rf_data, ifile, MBPREPROCESS_HEAVE_GAP_MAX);
+      }
+
+      /* warn about survey records of other formats that the records of the input files do not cover */
+      if (n_rf_data_uncovered > 0) {
+        fprintf(stderr, "\nWarning: %d of %d survey records of %s are not covered by the navigation and\n"
+                "motion records of the input files (up to %.2f s from the nearest record). They have the values of that\n"
+                "record, or values interpolated over a gap. If there is a file before or after it from the same survey,\n"
+                "preprocess them together in a datalist\n",
+                n_rf_data_uncovered, n_rf_data, ifile, data_uncovered_max);
       }
 
       /* warn about survey records that files given by options do not cover */
