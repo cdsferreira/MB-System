@@ -448,5 +448,17 @@ class KmallFilesTest(unittest.TestCase):
             'Warning: the installation parameters in line.kmall change at\n%s' % time.strftime('%Y/%m/%d %H:%M:%S.%f'),
             messages)
 
+  def testOutputNotWritable(self):
+    """An output file that cannot be opened is an error with a message and an exit status."""
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+        f.write(self.kmall)
+      for command in (('mbcopy', '-F261/261', '-Iline.kmall', '-Omissing/line.mb261'),
+                      ('mbcopy', '-F261/71', '-Iline.kmall', '-Omissing/line.mb71'),
+                      ('mbpreprocess', '--input=line.kmall', '--format=261', '--output-directory=missing')):
+        with self.subTest(command=command), self.assertRaises(subprocess.CalledProcessError) as raised:
+          self.run_program(directory, *command)
+        self.assertIn(b'Unable to open file', raised.exception.stderr)
+
 if __name__ == '__main__':
   unittest.main()

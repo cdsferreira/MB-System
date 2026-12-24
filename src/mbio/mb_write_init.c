@@ -485,12 +485,11 @@ int mb_write_init(int verbose, char *file, int format, void **mbio_ptr, int *bea
 		status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&mb_io_ptr->new_ss_acrosstrack, error);
 		status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&mb_io_ptr->new_ss_alongtrack, error);
 		status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&mb_io_ptr, error);
+		*mbio_ptr = NULL;
 
 		/* restore error and status values */
-		if (status == MB_SUCCESS) {
-			status &= status_save;
-			*error = error_save;
-		}
+		status = status_save;
+		*error = error_save;
 
 		/* output debug message */
 		if (verbose >= 2) {
