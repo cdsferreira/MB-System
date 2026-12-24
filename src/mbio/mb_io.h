@@ -627,6 +627,8 @@ struct mb_io_struct {
   double new_lat;
   double new_speed;
   double new_heading;
+  double new_altitude;
+  double new_sensordepth;
   int new_beams_bath; /* number of bathymetry beams */
   int new_beams_amp;  /* number of amplitude beams
                   - either 0 or = beams_bath */

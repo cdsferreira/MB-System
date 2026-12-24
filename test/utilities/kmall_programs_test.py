@@ -179,9 +179,10 @@ class KmallProgramsTest(unittest.TestCase):
 
   def testMblistAveragesPings(self):
     """mblist -P2 gives one ping with the averages of the two pings."""
-    first, second = self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXY')
-    average, = self.rows('mblist', '-F261', '-Iraw.mb261', '-P2', '-OMXY')
-    for i, delta in enumerate((1.0e-5, 1.0e-8, 1.0e-8)):
+    first, second = self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXYcC')
+    average, = self.rows('mblist', '-F261', '-Iraw.mb261', '-P2', '-OMXYcC')
+    self.assertNotAlmostEqual(first[3], second[3], delta=0.01)
+    for i, delta in enumerate((1.0e-5, 1.0e-8, 1.0e-8, 0.0002, 0.0002)):
       self.assertAlmostEqual(average[i], 0.5 * (first[i] + second[i]), delta=delta)
     pings = {}
     for time, beam, depth, distance in self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#zD'):
@@ -222,6 +223,26 @@ class KmallProgramsTest(unittest.TestCase):
         rows = self.rows('mblist', '-F261', '-Igap.kmall', '-P2', *options)
         self.assertGreater(len(rows), 2000)
         self.assertEqual(rows, self.rows('mblist', '-F261', '-Igood.kmall', '-P2', *options))
+
+  def testMblistAveragesPingsWithTimeGap(self):
+    """mblist -P2 gives a ping before a time gap with its own values, not with those of the ping after the gap."""
+    swaths = mrz_datagrams(self.data)
+    data = self.data[:self.data.index(swaths[0])]
+    start, = struct.unpack_from('<I', swaths[0], 12)
+    number, = struct.unpack_from('<H', swaths[0], 26)
+    for i, seconds in enumerate((0, 100, 110)):
+      for swath in swaths[i % 2 * 2:i % 2 * 2 + 2]:
+        swath = bytearray(swath)
+        struct.pack_into('<I', swath, 12, start + seconds)
+        struct.pack_into('<H', swath, 26, number + i)
+        data += swath
+    with open(os.path.join(self.dir, 'late.kmall'), 'wb') as f:
+      f.write(data)
+    first, second, third = self.rows('mblist', '-F261', '-Ilate.kmall', '-OMXYc')
+    single, average = self.rows('mblist', '-F261', '-Ilate.kmall', '-P2', '-OMXYc')
+    self.assertEqual(first, single)
+    for i, delta in enumerate((1.0e-5, 1.0e-8, 1.0e-8, 0.0002)):
+      self.assertAlmostEqual(average[i], 0.5 * (second[i] + third[i]), delta=delta)
 
   def testMbnavlistSonarDepth(self):
     """mbnavlist gives the sonar depth that belongs to the soundings of each ping."""

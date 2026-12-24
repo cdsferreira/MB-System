@@ -87,6 +87,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 	double headingx = 0.0;
 	double headingy = 0.0;
 	double first_lon = 0.0;
+	double altitude_sum = 0.0;
+	double sensordepth_sum = 0.0;
 	int beams_bath = 0;
 	int beams_amp = 0;
 	int pixels_ss = 0;
@@ -145,7 +147,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 				                    mb_io_ptr->new_ss_acrosstrack, mb_io_ptr->new_ss_alongtrack, mb_io_ptr->new_comment, error);
 			}
 			if (status == MB_SUCCESS && mb_io_ptr->new_kind == MB_DATA_DATA) {
-				status = mb_extract_altitude(verbose, mbio_ptr, store_ptr, &mb_io_ptr->new_kind, sensordepth, altitude, error);
+				status = mb_extract_altitude(verbose, mbio_ptr, store_ptr, &mb_io_ptr->new_kind, &mb_io_ptr->new_sensordepth,
+				                             &mb_io_ptr->new_altitude, error);
 			}
 
 			/* if alternative nav is available use it for survey records */
@@ -163,8 +166,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 		          mb_io_ptr->new_heading += 360.0;
 		        else if (mb_io_ptr->new_heading > 360.0)
 		          mb_io_ptr->new_heading -= 360.0;
-    			double bath_correction = tsensordepth - *sensordepth + zoffset;
-    			*sensordepth = tsensordepth + zoffset;
+    			double bath_correction = tsensordepth - mb_io_ptr->new_sensordepth + zoffset;
+    			mb_io_ptr->new_sensordepth = tsensordepth + zoffset;
 		      	for (int ibeam=0; ibeam<mb_io_ptr->new_beams_bath; ibeam++) {
 		      		mb_io_ptr->new_bath[ibeam] += bath_correction;
 		      	}
@@ -331,8 +334,19 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 			pixels_ss = MAX(pixels_ss, mb_io_ptr->new_pixels_ss);
 			mb_io_ptr->time_d = mb_io_ptr->time_d + mb_io_ptr->new_time_d;
 			/* the pings can be on both sides of 180 degrees longitude */
-			if (mb_io_ptr->pings_binned == 1)
+			if (mb_io_ptr->pings_binned == 1) {
 				first_lon = mb_io_ptr->new_lon;
+				/* the time of a single ping - an average can end after the next record has been read */
+				for (int i = 0; i < 7; i++)
+					time_i[i] = mb_io_ptr->new_time_i[i];
+				*time_d = mb_io_ptr->new_time_d;
+				altitude_sum = mb_io_ptr->new_altitude;
+				sensordepth_sum = mb_io_ptr->new_sensordepth;
+			}
+			else {
+				altitude_sum += mb_io_ptr->new_altitude;
+				sensordepth_sum += mb_io_ptr->new_sensordepth;
+			}
 			mb_io_ptr->lon = mb_io_ptr->lon + first_lon + remainder(mb_io_ptr->new_lon - first_lon, 360.0);
 			mb_io_ptr->lat = mb_io_ptr->lat + mb_io_ptr->new_lat;
 			mb_io_ptr->speed = mb_io_ptr->speed + mb_io_ptr->new_speed;
@@ -508,16 +522,11 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 
 	/* get output time */
 	if (*error <= MB_ERROR_NO_ERROR && *error > MB_ERROR_COMMENT) {
-		if (mb_io_ptr->pings_binned == 1) {
-			for (int i = 0; i < 7; i++)
-				time_i[i] = mb_io_ptr->new_time_i[i];
-			*time_d = mb_io_ptr->new_time_d;
-		}
-		else if (mb_io_ptr->pings_binned > 1) {
+		if (mb_io_ptr->pings_binned > 1) {
 			*time_d = mb_io_ptr->time_d / mb_io_ptr->pings_binned;
 			mb_get_date(verbose, *time_d, time_i);
 		}
-		else {
+		else if (mb_io_ptr->pings_binned == 0) {
 			*error = MB_ERROR_NO_PINGS_BINNED;
 			mb_notice_log_error(verbose, mbio_ptr, *error);
 		}
@@ -530,6 +539,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 		if (mb_io_ptr->pings_binned > 1)
 			mb_apply_lonflip(verbose, mb_io_ptr->lonflip, navlon);
 		*navlat = mb_io_ptr->lat / mb_io_ptr->pings_binned;
+		*altitude = altitude_sum / mb_io_ptr->pings_binned;
+		*sensordepth = sensordepth_sum / mb_io_ptr->pings_binned;
 		headingx = headingx / mb_io_ptr->pings_binned;
 		headingy = headingy / mb_io_ptr->pings_binned;
 		const double denom = sqrt(headingx * headingx + headingy * headingy);
