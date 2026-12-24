@@ -2402,6 +2402,18 @@ int main(int argc, char **argv) {
 			    && n_sensordepth == sensordepth_starts.back())
 				sources[ifile].no_sensordepth = true;
 
+			/* say if the file has no navigation or heading data in the records chosen by an option */
+			const auto warn_no_records = [&](const char *values, const char *option, int async, bool missing) {
+				if (missing)
+					fprintf(stderr, "\nWarning: no %s data were found in records of type %d (--%s-async) of %s%s\n", values, async,
+					        option, ifile,
+					        iformat == MBF_KEMKMALL ? ":\nits pings keep the values that the sonar logged with them" : "");
+			};
+			warn_no_records("navigation", "nav", nav_async,
+			                nav_mode_option == MBPREPROCESS_MERGE_ASYNC && n_nav == nav_starts.back());
+			warn_no_records("heading", "heading", heading_async,
+			                heading_mode_option == MBPREPROCESS_MERGE_ASYNC && n_heading == heading_starts.back());
+
 			/* copy data record index if used for this format */
 			status &= mb_indextable(verbose, imbio_ptr, &i_num_indextable, (void **)&i_indextable, &error);
 			if (i_num_indextable > 0) {

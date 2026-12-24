@@ -929,6 +929,17 @@ class KmallInputsTest(unittest.TestCase):
     self.assertEqual(len(swaths(self.read('one/line.mb261'))), 4)
     self.assertEqual(len(swaths(self.read('two/line.mb261'))), 1)
 
+  def testSensorNotInFile(self):
+    """If the file has no records of the navigation or heading source that the user has chosen, the pings keep their own values
+    and a message says so."""
+    data = b''.join(self.em304[start:start + size] for start, size, kind, _ in datagrams(self.em304)
+                    if kind != b'#SKM' or self.em304[start + 22] == 1)
+    for option, value in (('nav', 'navigation'), ('heading', 'heading')):
+      message = 'no %s data were found in records of type 29 (--%s-async) of file.kmall' % (value, option)
+      with self.subTest(option=option):
+        self.assertIn(message, self.preprocess(data, '--%s-async=29' % option)[1])
+        self.assertNotIn(message, self.preprocess(self.em304, '--%s-async=29' % option)[1])
+
 
 if __name__ == '__main__':
   unittest.main()
