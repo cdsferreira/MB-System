@@ -4088,7 +4088,12 @@ int main(int argc, char **argv) {
                        && time_before + time_after > MBPREPROCESS_HEAVE_GAP_MAX) {
                 n_rf_attitude_coarse++;
               }
-              if (heave_used && n_delayed_heave > 0 && !use_delayed_heave && !preprocess_pars.no_change_survey)
+              /* without motion samples close to the ping the depth of the sonar stays as logged, with the
+                 real-time heave */
+              const bool heave_samples =
+                  time_before >= 0.0 && time_after >= 0.0 && time_before + time_after <= MBPREPROCESS_HEAVE_GAP_MAX;
+              if (heave_used && n_delayed_heave > 0 && !(use_delayed_heave && heave_samples)
+                  && !preprocess_pars.no_change_survey)
                 n_rf_delayed_heave_missing++;
             }
             else if (attitude_mode_option == MBPREPROCESS_MERGE_FILE && kind == MB_DATA_DATA) {
@@ -4516,9 +4521,9 @@ int main(int argc, char **argv) {
                 n_rf_attitude_coarse, n_rf_data, ifile, MBPREPROCESS_HEAVE_GAP_MAX);
       }
       if (n_rf_delayed_heave_missing > 0) {
-        fprintf(stderr, "\nWarning: there is no delayed heave for %d of %d survey records of %s: they keep the\n"
-                "real-time heave. The delayed heave comes about two minutes later, so that of the last survey records is in\n"
-                "the next file of the survey: preprocess all files together in a datalist\n",
+        fprintf(stderr, "\nWarning: %d of %d survey records of %s keep the real-time heave, because there is\n"
+                "no delayed heave or no attitude data for them. The delayed heave comes about two minutes later, so that of\n"
+                "the last survey records is in the next file of the survey: preprocess all files together in a datalist\n",
                 n_rf_delayed_heave_missing, n_rf_data, ifile);
       }
 

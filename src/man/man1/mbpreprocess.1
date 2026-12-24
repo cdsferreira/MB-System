@@ -1034,9 +1034,9 @@ replaces the real-time heave in the depth of the sonar and in the soundings, as 
 the depth from ping to ping, from 0.056 to 0.027 m.
 .br
 The delayed heave of the last two minutes of a file is in the next file of the survey, so preprocess all
-files together in a datalist. Pings without a delayed heave keep the real-time heave, and
-\fBmbpreprocess\fP prints a warning with the number of these pings in each file. The option changes
-nothing in data without a delayed heave, such as those of underwater vehicles, and with
+files together in a datalist. Pings without a delayed heave or without attitude data keep the real-time
+heave, and \fBmbpreprocess\fP prints a warning with the number of these pings in each file. The option
+changes nothing in data without a delayed heave, such as those of underwater vehicles, and with
 \fB--attitude-file\fP.
 .br
 With \fB--skip-existing\fP all input files are still read for their delayed heave, but an output file

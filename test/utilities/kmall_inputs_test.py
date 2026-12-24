@@ -507,7 +507,7 @@ class KmallInputsTest(unittest.TestCase):
     for name, change, missing in ('file.kmall', 0.0, 'file.kmall'), ('list.mb-1', 0.3, 'later.kmall'):
       with self.subTest(name=name):
         _, messages = self.run_program('mbpreprocess', '--input=' + name, '--attitude-delayed-heave')
-        self.assertEqual(re.findall('no delayed heave for (.*?):', messages), ['1 of 1 survey records of ' + missing])
+        self.assertEqual(re.findall('Warning: (.*?) keep the real-time heave', messages), ['1 of 1 survey records of ' + missing])
         self.assertAlmostEqual(swaths(self.read('file.mb261'))[0].depth - depth, change, delta=0.001)
         after = self.soundings()
         self.assertGreater(len(after), 100)
@@ -530,13 +530,24 @@ class KmallInputsTest(unittest.TestCase):
     self.assertEqual(output, expected)
     self.write('list.mb-1', 'file.kmall 261\nlater.kmall 261\n')
     _, messages = self.run_program('mbpreprocess', '--input=list.mb-1', '--attitude-delayed-heave')
-    self.assertIn('no delayed heave for 2 of 2 survey records of file.kmall', messages)
+    self.assertIn('2 of 2 survey records of file.kmall keep the real-time heave', messages)
     self.assertEqual(self.read('file.mb261'), expected)
     self.write('attitude.txt', ''.join('%.6f %.3f %.3f %.3f\n' % (sample.time, sample.roll, sample.pitch, sample.heave)
                                        for sample in samples(self.em712, 1)))
     _, messages = self.preprocess(self.em712, '--attitude-file=attitude.txt', '--attitude-file-format=1',
                                   '--attitude-delayed-heave')
     self.assertIn('the heave is taken from the attitude file', messages)
+
+    # a ping in front of the first motion sample keeps the real-time heave, too, and is counted in the warning
+    self.write('file.kmall', b''.join(self.em712[start:start + size] for start, size, kind, time in datagrams(self.em712)
+                                      if kind != b'#SKM' or time > ping.time))
+    depths = []
+    for options in (), ('--attitude-delayed-heave',):
+      _, messages = self.run_program('mbpreprocess', '--input=list.mb-1', *options)
+      depths.append(swaths(self.read('file.mb261'))[0].depth)
+    self.assertEqual(depths[0], depths[1])
+    self.assertEqual(re.findall('Warning: (.*?) keep the real-time heave', messages),
+                     ['1 of 1 survey records of ' + name for name in ('file.kmall', 'later.kmall')])
 
   def testSonarTrack(self):
     """The track of the sonar, given back as the navigation of the sonar (sensor 0), leaves the positions as they are. The
