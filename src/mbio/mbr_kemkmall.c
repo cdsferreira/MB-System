@@ -272,6 +272,7 @@ int mbr_kemkmall_create_dgm_index_table(int verbose, void *mbio_ptr, void *store
 
   if (status == MB_SUCCESS) {
     dgm_index_table->dgm_count = 0;
+    dgm_index_table->has_xmt = false;
 
     /* allocate the datagram index table array */
     size_bytes = MBSYS_KMBES_INDEX_TABLE_BLOCK_SIZE * sizeof(struct mbsys_kmbes_index);
@@ -4622,11 +4623,14 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
         }
         dgm_end = mb_io_ptr->file_pos + (long)header.numBytesDgm;
 
-        /* #XMT and #XMS datagrams are only written by MB-System, so the navigation, attitude and
-            sidescan have to be taken from them and the #MRZ soundings include MB-System beamflags -
-            this matters if there is no #XMB datagram, which is only written after an #IIP datagram */
-        if (emdgm_type == XMT || emdgm_type == XMS) {
+        /* #XMT and #XMS datagrams are only written by MB-System, so the #MRZ soundings include MB-System
+            beamflags. If there are #XMT datagrams, the navigation, attitude and sidescan have to be taken
+            from them and the #XMS datagrams. This matters if there is no #XMB datagram, which is only
+            written after an #IIP datagram. */
+        if (emdgm_type == XMT || emdgm_type == XMS)
           store->mbsystem_beamflags = true;
+        if (emdgm_type == XMT) {
+          dgm_index_table->has_xmt = true;
           store->xmb.mbsystem_extensions = 1;
           store->xmb.header.dgmVersion = MBSYS_KMBES_XMB_VERSION;
         }
@@ -5590,6 +5594,10 @@ int mbr_kemkmall_rd_data(int verbose, void *mbio_ptr, void *store_ptr, int *erro
           status = mbr_kemkmall_rd_xmb(verbose, buffer, store_ptr, (void *)&header, error);
           if (status == MB_SUCCESS)
             done = true;
+
+          /* the pings of files written before there were #XMT datagrams are read like raw ones */
+          if (mb_io_ptr->mbfp != NULL && !dgm_index_table->has_xmt)
+            store->xmb.mbsystem_extensions = 0;
           break;
 
         case XMC:

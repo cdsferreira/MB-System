@@ -325,6 +325,34 @@ class KmallFilesTest(unittest.TestCase):
           self.assertAlmostEqual(n / before, part, delta=0.1)
         self.assertEqual(select(written, '#XMS')[1], select(preprocessed, '#XMS')[1])
 
+  def testOldExtension(self):
+    """In files that were processed in 2019 the datagrams of MB-System have version 0 (#XMB, #XMS) and the navigation of the
+    swaths (#XMT) is missing: they give the positions and soundings of the raw file, too."""
+    def values(data, *options):
+      with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, 'line.mb261'), 'wb') as f:
+          f.write(data)
+        lines = self.run_program(directory, 'mblist', '-F261', '-Iline.mb261', *options)[0].split('\n')
+      return [[float(value) for value in line.split()] for line in lines if line]
+    def submerged(data):  # the depth of the sonar and of the water level as in the data of an underwater vehicle
+      return b''.join(with_bytes(datagram, 36 + 104, struct.pack('<2f', 100.0, -101.5)) if kind(datagram) == '#MRZ' else datagram
+                      for datagram in datagrams(data))
+    preprocessed = dict(self.outputs(self.kmall))['line.mb261']
+    old = b''.join(with_version(datagram, 0) if kind(datagram) in ('#XMB', '#XMS') else datagram
+                   for datagram in datagrams(preprocessed) if kind(datagram) != '#XMT')
+    self.assertEqual(len(select(old, '#XMB', '#XMS')), 3)
+    outputs = dict(self.outputs(old))
+    for options, number in (['-OMXYcrRPH'], 2), (['-MA', '-OMXYzDE'], 3152):
+      for name, data, written in (('old file', self.kmall, old), ('copy', self.kmall, outputs['copy.mb261']),
+                                  ('preprocessed again', preprocessed, outputs['line.mb261']),
+                                  ('underwater vehicle', submerged(self.kmall), submerged(old))):
+        with self.subTest(options=options, name=name):
+          expected, found = values(data, *options), values(written, *options)
+          self.assertEqual([len(expected), len(found)], [number, number])
+          for before, after in zip(expected, found):
+            for i, (value_before, value) in enumerate(zip(before, after)):
+              self.assertAlmostEqual(value_before, value, delta=0.000001 if i in (1, 2) else 0.01)
+
   def testPingNumberZero(self):
     """The ping number is 0 again after 65535, and can be 0 in the first ping of a file."""
     first = select(self.kmall, '#MRZ')[0][26:28]

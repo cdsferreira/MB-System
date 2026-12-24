@@ -1693,6 +1693,7 @@ struct mbsys_kmbes_index_table {
     size_t dgm_count;                       // count of indexed datagrams (dgmID)
     size_t num_alloc;                       // allocated capacity
     struct mbsys_kmbes_index *indextable;   // points to index table array head
+    bool has_xmt;                           // true if the file has #XMT datagrams
 };
 
 
