@@ -87,6 +87,9 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 	double headingx = 0.0;
 	double headingy = 0.0;
 	double first_lon = 0.0;
+	int beams_bath = 0;
+	int beams_amp = 0;
+	int pixels_ss = 0;
 
 	/* read the data */
 	bool done = false;
@@ -323,6 +326,9 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 		{
 			/* bin the values */
 			mb_io_ptr->pings_binned++;
+			beams_bath = MAX(beams_bath, mb_io_ptr->new_beams_bath);
+			beams_amp = MAX(beams_amp, mb_io_ptr->new_beams_amp);
+			pixels_ss = MAX(pixels_ss, mb_io_ptr->new_pixels_ss);
 			mb_io_ptr->time_d = mb_io_ptr->time_d + mb_io_ptr->new_time_d;
 			/* the pings can be on both sides of 180 degrees longitude */
 			if (mb_io_ptr->pings_binned == 1)
@@ -449,8 +455,10 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 			reset_last = false;
 		}
 
-		/* if error and only one ping read then done */
-		else if (*error != MB_ERROR_NO_ERROR && mb_io_ptr->pings_read <= 1) {
+		/* if error and no ping read before this record then done */
+		else if (*error != MB_ERROR_NO_ERROR &&
+		         (mb_io_ptr->pings_binned == 0 ||
+		          (*error < MB_ERROR_NO_ERROR && *error > MB_ERROR_COMMENT && mb_io_ptr->pings_read <= 1))) {
 			done = true;
 			mb_io_ptr->need_new_ping = true;
 			if (*error == MB_ERROR_TIME_GAP || *error == MB_ERROR_OUT_BOUNDS)
@@ -459,8 +467,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 				reset_last = false;
 		}
 
-		/* if error and more than one ping read,
-		    then done but save the ping */
+		/* if error and pings read before this record,
+		    then done but save the error for the next call */
 		else if (*error != MB_ERROR_NO_ERROR) {
 			done = true;
 			mb_io_ptr->need_new_ping = false;
@@ -596,17 +604,16 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 			fprintf(stderr, "dbg4       status:       %d\n", status);
 		}
 
-		/* get swath data */
-		*nbath = 0;
-		*namp = 0;
-		*nss = 0;
+		/* get swath data, an average has the beams and pixels of its pings even if none is usable */
+		*nbath = beams_bath;
+		*namp = beams_amp;
+		*nss = pixels_ss;
 		for (int i = 0; i < mb_io_ptr->beams_bath_max; i++) {
 			beamflag[i] = mb_io_ptr->beamflag[i];
 			if (mb_io_ptr->bath_num[i] > 0) {
 				bath[i] = (mb_io_ptr->bath[i]) / (mb_io_ptr->bath_num[i]);
 				bathacrosstrack[i] = (mb_io_ptr->bath_acrosstrack[i]) / (mb_io_ptr->bath_num[i]);
 				bathalongtrack[i] = (mb_io_ptr->bath_alongtrack[i]) / (mb_io_ptr->bath_num[i]);
-				*nbath = i + 1;
 			}
 			else {
 				beamflag[i] = MB_FLAG_NULL;
@@ -618,7 +625,6 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 		for (int i = 0; i < mb_io_ptr->beams_amp_max; i++) {
 			if (mb_io_ptr->amp_num[i] > 0) {
 				amp[i] = (mb_io_ptr->amp[i]) / (mb_io_ptr->amp_num[i]);
-				*namp = i + 1;
 			}
 			else {
 				amp[i] = 0.0;
@@ -629,7 +635,6 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 				ss[i] = mb_io_ptr->ss[i] / mb_io_ptr->ss_num[i];
 				ssacrosstrack[i] = mb_io_ptr->ss_acrosstrack[i] / mb_io_ptr->ss_num[i];
 				ssalongtrack[i] = mb_io_ptr->ss_alongtrack[i] / mb_io_ptr->ss_num[i];
-				*nss = i + 1;
 			}
 			else {
 				ss[i] = MB_SIDESCAN_NULL;

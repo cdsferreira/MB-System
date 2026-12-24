@@ -50,6 +50,33 @@ def soundings(data):
   return swaths
 
 
+def mrz_datagrams(data):
+  """The bytes of each #MRZ datagram."""
+  datagrams = []
+  start = 0
+  while start < len(data):
+    size, kind = struct.unpack_from('<I4s', data, start)
+    if kind == b'#MRZ':
+      datagrams.append(data[start:start + size])
+    start += size
+  return datagrams
+
+
+def without_soundings(datagram):
+  """A #MRZ datagram with all soundings rejected."""
+  datagram = bytearray(datagram)
+  info = 24 + struct.unpack_from('<H', datagram, 24)[0]
+  info_size, = struct.unpack_from('<H', datagram, info)
+  sectors, sector_size = struct.unpack_from('<2H', datagram, info + 92)
+  receiver = info + info_size + sectors * sector_size
+  receiver_size, number, _, sounding_size = struct.unpack_from('<4H', datagram, receiver)
+  _, classes, class_size = struct.unpack_from('<3H', datagram, receiver + 26)
+  first = receiver + receiver_size + classes * class_size
+  for i in range(number):
+    datagram[first + i * sounding_size + 3] = 2  # type of detection
+  return bytes(datagram)
+
+
 class KmallProgramsTest(unittest.TestCase):
 
   @classmethod
@@ -81,22 +108,10 @@ class KmallProgramsTest(unittest.TestCase):
 
   def testMbinfoDepthWithoutSoundings(self):
     """A last ping without soundings does not change the depth at the end."""
-    data = bytearray(self.data)
-    pings = []
-    start = 0
-    while start < len(data):
-      size, kind = struct.unpack_from('<I4s', data, start)
-      if kind == b'#MRZ':
-        pings.append(start)
-      start += size
-    for start in pings[-2:]:  # both swaths of the last ping
-      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
-      info_size, = struct.unpack_from('<H', data, info)
-      sectors, sector_size = struct.unpack_from('<2H', data, info + 92)
-      receiver = info + info_size + sectors * sector_size
-      receiver_size, number, _, sounding_size = struct.unpack_from('<4H', data, receiver)
-      for i in range(number):
-        data[receiver + receiver_size + i * sounding_size + 3] = 2  # type of detection: rejected
+    swaths = mrz_datagrams(self.data)
+    data = self.data
+    for swath in swaths[-2:]:  # both swaths of the last ping
+      data = data.replace(swath, without_soundings(swath))
     with open(os.path.join(self.dir, 'lost.kmall'), 'wb') as f:
       f.write(data)
     text = run('mbinfo', '-F261', '-Ilost.kmall', cwd=self.dir)
@@ -177,6 +192,36 @@ class KmallProgramsTest(unittest.TestCase):
       values = pings[int(beam)]
       self.assertAlmostEqual(depth, sum(v[0] for v in values) / len(values), delta=0.0002)
       self.assertAlmostEqual(distance, sum(v[1] for v in values) / len(values), delta=0.0002)
+
+  def testMblistAveragesPingsWithoutSoundings(self):
+    """mblist -P2 goes on after an average without any good sounding, and gives a last ping that is left over."""
+    swaths = mrz_datagrams(self.data)
+    head = self.data[:self.data.index(swaths[0])]
+    start, = struct.unpack_from('<I', swaths[0], 12)
+    number, = struct.unpack_from('<H', swaths[0], 26)
+
+    def ping(i):
+      """A copy of the first or second ping, 10 s and one number after the ping before. The first two lose their soundings."""
+      datagrams = b''
+      for swath in swaths[i % 2 * 2:i % 2 * 2 + 2]:
+        swath = bytearray(without_soundings(swath) if i < 2 else swath)
+        struct.pack_into('<I', swath, 12, start + 10 * i)
+        struct.pack_into('<H', swath, 26, number + i)
+        datagrams += swath
+      return datagrams
+
+    for name, first in ('gap.kmall', 0), ('good.kmall', 2):
+      with open(os.path.join(self.dir, name), 'wb') as f:
+        f.write(head + b''.join(ping(i) for i in range(first, 5)))
+    for fields, pings, averages in ('-OMXYH', 5, 3), ('-OMz', 3, 2), ('-OMB', 3, 2), ('-OMb', 3, 2):
+      with self.subTest(fields=fields):
+        self.assertEqual(len(self.rows('mblist', '-F261', '-Igap.kmall', fields)), pings)
+        self.assertEqual(len(self.rows('mblist', '-F261', '-Igap.kmall', '-P2', fields)), averages)
+    for options in ('-MA', '-OM#zDE'), ('-MA', '-OM#B'), ('-NA', '-OM#bde'):
+      with self.subTest(options=options):
+        rows = self.rows('mblist', '-F261', '-Igap.kmall', '-P2', *options)
+        self.assertGreater(len(rows), 2000)
+        self.assertEqual(rows, self.rows('mblist', '-F261', '-Igood.kmall', '-P2', *options))
 
   def testMbnavlistSonarDepth(self):
     """mbnavlist gives the sonar depth that belongs to the soundings of each ping."""
