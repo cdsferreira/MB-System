@@ -1055,9 +1055,9 @@ int mbsys_simrad_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, 
 
 		/* get heading */
 		if (store->sonar == MBSYS_SIMRAD_EM121)
-			ping->heading = (int)(heading * 100);
+			ping->heading = (int)rint(heading * 100);
 		else
-			ping->heading = (int)(heading * 10);
+			ping->heading = (int)rint(heading * 10);
 
 		/* get speed  */
 		store->speed = speed / 3.6;
@@ -1134,22 +1134,22 @@ int mbsys_simrad_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, 
 
 		if (status == MB_SUCCESS) {
 			for (int i = 0; i < nbath; i++) {
-				ping->bath[i] = bath[i] / depthscale;
-				ping->bath_acrosstrack[i] = bathacrosstrack[i] / dacrscale;
-				ping->bath_alongtrack[i] = bathalongtrack[i] / daloscale;
+				ping->bath[i] = rint(bath[i] / depthscale);
+				ping->bath_acrosstrack[i] = rint(bathacrosstrack[i] / dacrscale);
+				ping->bath_alongtrack[i] = rint(bathalongtrack[i] / daloscale);
 				ping->beamflag[i] = beamflag[i];
 				if (beamflag[i] == MB_FLAG_NULL)
 					ping->bath[i] = 0;
 			}
 			for (int i = 0; i < namp; i++) {
-				ping->amp[i] = amp[i] / reflscale;
+				ping->amp[i] = rint(amp[i] / reflscale);
 			}
 		}
 		if (status == MB_SUCCESS) {
 			for (int i = 0; i < nss; i++) {
 				if (ss[i] > MB_SIDESCAN_NULL) {
-					ping->ss[i] = 100 * ss[i];
-					ping->ssalongtrack[i] = ssalongtrack[i] / daloscale;
+					ping->ss[i] = rint(100 * ss[i]);
+					ping->ssalongtrack[i] = rint(ssalongtrack[i] / daloscale);
 				}
 				else {
 					ping->ss[i] = 0;
@@ -2280,9 +2280,9 @@ int mbsys_simrad_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int ti
 
 		/* get heading */
 		if (store->sonar == MBSYS_SIMRAD_EM121)
-			ping->heading = (int)(heading * 100);
+			ping->heading = (int)rint(heading * 100);
 		else
-			ping->heading = (int)(heading * 10);
+			ping->heading = (int)rint(heading * 10);
 
 		/* get speed  */
 		store->speed = speed / 3.6;
@@ -2298,9 +2298,9 @@ int mbsys_simrad_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int ti
 			store->em1000_td = draft;
 
 		/* get roll pitch and heave */
-		ping->roll = roll * 100.0;
-		ping->pitch = pitch * 100.0;
-		ping->ping_heave = heave * 100.0;
+		ping->roll = rint(roll * 100.0);
+		ping->pitch = rint(pitch * 100.0);
+		ping->ping_heave = rint(heave * 100.0);
 	}
 
 	/* insert nav in structure */

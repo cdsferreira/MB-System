@@ -228,9 +228,9 @@ class PreprocessTestCase(unittest.TestCase):
     self.dir = tmpdir.name
     testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
     self.raw = {}
-    for iformat, name in ((51, 'tahoe_98_134.0.em1000.mb51'), (56, 'nbp1403-filtered-em120.mb56'),
-                          (58, '0008_20111219_210356_METEOR_EM122.snipped.all'), (71, 'TN136HS.309.snipped.mb71'),
-                          (191, 'TN136HS.309.snipped.mb191')):
+    for iformat, name in ((51, 'tahoe_98_134.0.em1000.mb51'), (54, 'TN136HS.309.snipped.mb54'),
+                          (56, 'nbp1403-filtered-em120.mb56'), (58, '0008_20111219_210356_METEOR_EM122.snipped.all'),
+                          (71, 'TN136HS.309.snipped.mb71'), (191, 'TN136HS.309.snipped.mb191')):
       with open(os.path.join(testdata, 'mb%d' % iformat, name), 'rb') as f:
         self.raw[iformat] = f.read()
 
@@ -585,6 +585,21 @@ class MbpreprocessPlatformTest(PreprocessTestCase):
       expected, after = [self.soundings(self.preprocess(name, iformat, self.platform(('2/3/-10/0.5/1.0/0.3',), motion)),
                                         output_format) for motion in (('0/0/0/0/0/0',), ())]
       self.assertEqual(expected, after)
+
+  def testOldSimradFormats(self):
+    # Formats 51 and 54 hold one transducer depth for all pings. Each ping gets the lever arm of the sonar once, and
+    # its heading and the distances of its soundings do not change.
+    for iformat in (51, 54):
+      name = 'a.mb%d' % iformat
+      self.write(name, self.raw[iformat])
+      before, after = [[[float(value) for value in line.split()] for line in self.soundings(output, 57, 'NH#DEcz')]
+                       for output in (self.preprocess(name, iformat),
+                                      self.preprocess(name, iformat, self.platform(('0/0/-10/0/0/0',))))]
+      self.assertEqual(len(before), len(after))
+      for old, new in zip(before, after):
+        self.assertEqual(old[:5], new[:5])
+        self.assertAlmostEqual(old[5] + 10.0, new[5], delta=0.025)
+        self.assertAlmostEqual(old[6] + 10.0, new[6], delta=0.025)
 
 
 if __name__ == '__main__':

@@ -61,6 +61,7 @@ static const char *shell_word(const char *text, char *out, size_t size) {
 }
 #include "mbsys_kmbes.h"
 #include "mbsys_ldeoih.h"
+#include "mbsys_simrad.h"
 #include "mbsys_simrad2.h"
 #include "mbsys_simrad3.h"
 
@@ -3706,6 +3707,14 @@ int main(int argc, char **argv) {
                   beamflag, bath, amp, bathacrosstrack, bathalongtrack, ss, ssacrosstrack, ssalongtrack, comment,
                   &error);
 
+        /* the old Simrad formats hold one transducer depth for all pings: keep it, because mb_preprocess() puts
+           that of the ping in its place */
+        struct mbsys_simrad_struct *simrad_store =
+            translate_simrad_to_simrad2 ? static_cast<mbsys_simrad_struct *>(istore_ptr) : nullptr;
+        const double em12_td = simrad_store != nullptr ? simrad_store->em12_td : 0.0;
+        const double em100_td = simrad_store != nullptr ? simrad_store->em100_td : 0.0;
+        const double em1000_td = simrad_store != nullptr ? simrad_store->em1000_td : 0.0;
+
         /* some nonfatal errors do not matter */
         if (error < MB_ERROR_NO_ERROR && error > MB_ERROR_UNINTELLIGIBLE) {
           error = MB_ERROR_NO_ERROR;
@@ -4110,6 +4119,12 @@ int main(int argc, char **argv) {
           ostore_ptr = omb_io_ptr->store_data;
           status = mbsys_simrad2_from_simrad(verbose, static_cast<mbsys_simrad_struct *>(istore_ptr),
                                              static_cast<mbsys_simrad2_struct *>(ostore_ptr), &error);
+        }
+
+        if (simrad_store != nullptr) {
+          simrad_store->em12_td = em12_td;
+          simrad_store->em100_td = em100_td;
+          simrad_store->em1000_td = em1000_td;
         }
 
         /* write some data */

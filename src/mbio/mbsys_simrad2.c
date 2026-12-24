@@ -5928,7 +5928,7 @@ int mbsys_simrad2_from_simrad(int verbose, struct mbsys_simrad_struct *istore, s
         oping->png_heading = 10 * iping->heading; /* heading (0.01 deg) */
       oping->png_ssv = iping->sound_vel;
       /* sound speed at transducer (0.1 m/sec) */
-      oping->png_xducer_depth = iping->ping_heave + (int)(100 * ostore->par_s1z);
+      oping->png_xducer_depth = iping->ping_heave + (int)rint(100 * ostore->par_s1z);
       bath_offset = 0.01 * oping->png_xducer_depth;
       /* transmit transducer depth (0.01 m)
           - The transmit transducer depth plus the
@@ -6025,7 +6025,7 @@ int mbsys_simrad2_from_simrad(int verbose, struct mbsys_simrad_struct *istore, s
           /* depths in depth resolution units */
           bool above_xducer = false;
           if (oping->png_depth[i] != 0) {
-            oping->png_depth[i] -= (int)(bath_offset / (0.01 * oping->png_depth_res));
+            oping->png_depth[i] -= (int)rint(bath_offset / (0.01 * oping->png_depth_res));
             /* soundings at or above the transducer cannot be stored as unsigned
                depths relative to the transducer (they would wrap to ~1300 m for
                the EM1000) and are not physically possible - set the depth to
