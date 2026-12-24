@@ -1621,8 +1621,16 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         /* read the depth & sound speed pair */
         mm = sscanf(buffer, "%lf %lf", &depth[nsvp], &velocity[nsvp]);
 
+        /* ignore values that the ocean cannot have, e.g. from damaged data: they give wrong depths, or a
+            raytracing that never ends - but a point that extends the profile can be below the deepest water */
+        if (mm == 2 && !(velocity[nsvp] > 1000.0 && velocity[nsvp] < 2000.0 && depth[nsvp] <= 20000.0)) {
+          fprintf(stderr, "Warning:\n\tProblem with svp value read in program <%s>\n", program_name);
+          fprintf(stderr, "\t\tdepth[%d]: %f  velocity[%d]: %f ignored because these values are not possible\n", nsvp,
+                  depth[nsvp], nsvp, velocity[nsvp]);
+        }
+
         /* check for validity */
-        if (mm == 2) {
+        else if (mm == 2) {
           /* output some debug values */
           if (verbose >= 5) {
             fprintf(stderr, "\ndbg5  New velocity value read in program <%s>\n", program_name);
@@ -1678,6 +1686,13 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       }
     }
     fclose(tfp);
+
+    /* if no usable svp data then quit */
+    if (nsvp < 1) {
+      fprintf(stderr, "\nUnable to read data from SVP file <%s>\n", process->mbp_svpfile);
+      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+      exit(MB_ERROR_BAD_DATA);
+    }
 
     /* set ssv_default */
     ssv_default = velocity[0];

@@ -1176,6 +1176,29 @@ static void mbsys_kmbes_change_wc_time(struct mbsys_kmbes_struct *store, double 
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the sound speed at the sonar for a swath (m/s). If the value in the data is not possible, take
+    that of the swath before or, in the first one, that of the sound speed profile at the depth of the
+    sonar. */
+static double mbsys_kmbes_sonar_soundspeed(struct mbsys_kmbes_struct *store,
+                                           const struct mbsys_kmbes_mrz_ping_info *ping_info) {
+  if (mbsys_kmbes_soundspeed_possible(ping_info->soundSpeedAtTxDepth_mPerSec)) {
+    store->sonar_soundspeed = ping_info->soundSpeedAtTxDepth_mPerSec;
+    return store->sonar_soundspeed;
+  }
+  if (store->sonar_soundspeed > 0.0)
+    return store->sonar_soundspeed;
+  double soundspeed = 1500.0;
+  for (int i = 0; i < store->svp.numSamples && i < MBSYS_KMBES_MAX_SVP_POINTS; i++) {
+    if (mbsys_kmbes_soundspeed_possible(store->svp.sensorData[i].soundVelocity_mPerSec)) {
+      soundspeed = store->svp.sensorData[i].soundVelocity_mPerSec;
+      if (store->svp.sensorData[i].depth_m >= ping_info->txTransducerDepth_m)
+        break;
+    }
+  }
+  return soundspeed;
+}
+
+/*--------------------------------------------------------------------*/
 /* Get the sound speed profile of the file for mb_rt(). Like in mbprocess it goes from the surface
     to 12000 m, and points that are not deeper than the one before are left out. Return NULL if
     there is none. */
@@ -1400,12 +1423,12 @@ static bool mbsys_kmbes_stored_open(int verbose, void *mbio_ptr, void *store_ptr
   int kind = MB_DATA_DATA;
   int error = MB_ERROR_NO_ERROR;
   memset(stored, 0, sizeof(struct mbsys_kmbes_stored_swath));
-  stored->soundspeed = logged->soundSpeedAtTxDepth_mPerSec;
-  stored->profile = mbsys_kmbes_stored_profile(verbose, &((struct mbsys_kmbes_struct *)store_ptr)->svp);
+  struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
+  stored->soundspeed = mbsys_kmbes_sonar_soundspeed(store, logged);
+  stored->profile = mbsys_kmbes_stored_profile(verbose, &store->svp);
   mbsys_kmbes_extract_platform(verbose, mbio_ptr, store_ptr, &kind, (void **)&stored->platform, &error);
   struct mb_platform_struct *installed = stored->platform;
-  if (stored->profile == NULL || !mbsys_kmbes_soundspeed_possible(stored->soundspeed) || installed == NULL
-      || installed->source_bathymetry < 0)
+  if (stored->profile == NULL || installed == NULL || installed->source_bathymetry < 0)
     return false;
   const struct mb_sensor_struct *sonar = &installed->sensors[installed->source_bathymetry];
   stored->tx_align = mbsys_kmbes_array_align(sonar, 0, &stored->tx_sign);
@@ -2078,7 +2101,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
 
       /* interpolate soundspeed */
       double soundspeedsnellfactor = 1.0;
-      soundspeed = mrz->pingInfo.soundSpeedAtTxDepth_mPerSec;
+      soundspeed = mbsys_kmbes_sonar_soundspeed(store, &mrz->pingInfo);
       if (pars->modify_soundspeed) {
         /* interp_status = */ mb_linear_interp(verbose, pars->soundspeed_time_d - 1, pars->soundspeed_soundspeed - 1, pars->n_soundspeed,
                                        time_d, &soundspeednew, &jsoundspeed, &interp_error);
@@ -3321,7 +3344,7 @@ int mbsys_kmbes_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
     struct mbsys_kmbes_mrz *mrz = (struct mbsys_kmbes_mrz *)&store->mrz[0];
 
     /* get depth offset (heave + sonar depth) */
-    *ssv = mrz->pingInfo.soundSpeedAtTxDepth_mPerSec;
+    *ssv = mbsys_kmbes_sonar_soundspeed(store, &mrz->pingInfo);
 
     /* get draft */
     *draft = mrz->pingInfo.txTransducerDepth_m;
@@ -5041,7 +5064,7 @@ int mbsys_kmbes_extract_radiometry(int verbose, void *mbio_ptr, void *store_ptr,
       *crossover_angle = mbsys_kmbes_iop_crossover(&store->iop);
       *range_normal = NAN;
       *calibration_offset = mrz0->header.dgmVersion >= 1 ? mrz0->pingInfo.bsCorrectionOffset_dB : NAN;
-      *soundspeed = mrz0->pingInfo.soundSpeedAtTxDepth_mPerSec;
+      *soundspeed = mbsys_kmbes_sonar_soundspeed(store, &mrz0->pingInfo);
 
       /* per beam values */
       int ibeam = 0;
@@ -5355,6 +5378,7 @@ int mbsys_kmbes_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_pt
   copy->fcf = store->fcf;
   copy->xmb = store->xmb;
   copy->mbsystem_beamflags = store->mbsystem_beamflags;
+  copy->sonar_soundspeed = store->sonar_soundspeed;
   copy->xmc = store->xmc;
   copy->unknown = store->unknown;
 
@@ -5384,7 +5408,8 @@ static void mbsys_kmbes_ss_samples(const struct mbsys_kmbes_mrz_sounding *soundi
    those between the centre samples of two usable soundings share the distance between the two. Their
    number is the difference of the travel times times the sample rate, or, where the travel times
    are nearly equal (near nadir), the number of samples that the two soundings have on this way. */
-static void mbsys_kmbes_ss_spacing(const struct mbsys_kmbes_mrz *mrz, int isounding, double *spacing_port, double *spacing_starboard) {
+static void mbsys_kmbes_ss_spacing(const struct mbsys_kmbes_mrz *mrz, double soundspeed, int isounding,
+                                   double *spacing_port, double *spacing_starboard) {
   const struct mbsys_kmbes_mrz_sounding *sounding = &mrz->sounding[isounding];
   int nsamples[2];
   mbsys_kmbes_ss_samples(sounding, &nsamples[0], &nsamples[1]);
@@ -5420,7 +5445,7 @@ static void mbsys_kmbes_ss_spacing(const struct mbsys_kmbes_mrz *mrz, int isound
       const double depth = sounding->z_reRefPoint_m;
       const bool outward = (sounding->y_reRefPoint_m < 0.0) == (iside == 0);
       const double range = sqrt(acrosstrack * acrosstrack + depth * depth)
-          + (outward ? nsamples[iside] : -nsamples[iside]) * 0.5 * mrz->pingInfo.soundSpeedAtTxDepth_mPerSec / mrz->rxInfo.seabedImageSampleRate;
+          + (outward ? nsamples[iside] : -nsamples[iside]) * 0.5 * soundspeed / mrz->rxInfo.seabedImageSampleRate;
       const double acrosstrack_end = range > fabs(depth) ? sqrt(range * range - depth * depth) : 0.0;
       spacing_use[iside] = fabs(acrosstrack_end - acrosstrack) / nsamples[iside];
       const double spacing_other = spacing[gap[iside] ? iside : 1 - iside];
@@ -5526,13 +5551,14 @@ int mbsys_kmbes_makess(
 						return (MB_FAILURE);
 				for (int imrz = 0; imrz < store->n_mrz_read; imrz++) {
 						struct mbsys_kmbes_mrz *mrz = &store->mrz[imrz];
+						const double soundspeed = mbsys_kmbes_sonar_soundspeed(store, &mrz->pingInfo);
 						for (int i = 0; i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections); i++) {
 								if (mb_beam_ok(mrz->sounding[i].beamflag)) {
 										bathsort[nbathsort++] = mrz->sounding[i].z_reRefPoint_m;
 										double acrosstrack, alongtrack, spacing_port, spacing_starboard;
 										int nport, nstarboard;
 										mbsys_kmbes_ss_position(store, imrz, i, &acrosstrack, &alongtrack);
-										mbsys_kmbes_ss_spacing(mrz, i, &spacing_port, &spacing_starboard);
+										mbsys_kmbes_ss_spacing(mrz, soundspeed, i, &spacing_port, &spacing_starboard);
 										mbsys_kmbes_ss_samples(&mrz->sounding[i], &nport, &nstarboard);
 										sample_max = MAX(sample_max, MAX(nport * spacing_port - acrosstrack,
 																			acrosstrack + nstarboard * spacing_starboard));
@@ -5571,6 +5597,7 @@ int mbsys_kmbes_makess(
 		
 				int nsoundings = mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections;
 				int nsamples = 0;
+				const double soundspeed = mbsys_kmbes_sonar_soundspeed(store, &mrz->pingInfo);
 				for (int i = 0; i < nsoundings; i++) {
 						if (mb_beam_ok(mrz->sounding[i].beamflag)) {
 								int k1 = nsamples;
@@ -5579,7 +5606,7 @@ int mbsys_kmbes_makess(
 		
 								double acrosstrack, alongtrack, spacing_port, spacing_starboard;
 								mbsys_kmbes_ss_position(store, imrz, i, &acrosstrack, &alongtrack);
-								mbsys_kmbes_ss_spacing(mrz, i, &spacing_port, &spacing_starboard);
+								mbsys_kmbes_ss_spacing(mrz, soundspeed, i, &spacing_port, &spacing_starboard);
 		
 								/* the samples are stored from the inside to the outside of the swath */
 								const int outward = mrz->sounding[i].y_reRefPoint_m < 0.0 ? -1 : 1;

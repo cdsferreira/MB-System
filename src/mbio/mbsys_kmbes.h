@@ -1842,6 +1842,10 @@ struct mbsys_kmbes_struct {
         that may hold any value. */
     bool mbsystem_beamflags;
 
+    /* Sound speed at the sonar (m/s) of the last swath used, 0.0 if none: it replaces an impossible value
+        in the next one, see mbsys_kmbes_sonar_soundspeed(). */
+    float sonar_soundspeed;
+
     /* #XMC - datagram containing comment inserted by MB-System */
     struct mbsys_kmbes_xmc xmc;
 

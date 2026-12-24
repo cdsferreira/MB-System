@@ -467,6 +467,50 @@ class KmallFilesTest(unittest.TestCase):
             'Warning: the installation parameters in line.kmall change at\n%s' % time.strftime('%Y/%m/%d %H:%M:%S.%f'),
             messages)
 
+  def testImpossibleSoundSpeed(self):
+    """Points of the sound speed profile that the ocean cannot have are left out. An impossible sound speed at the sonar is
+    replaced by that of the swath before, or by that of the profile."""
+    def processed(data):
+      with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+          f.write(data)
+        self.run_program(directory, 'mbpreprocess', '--input=line.kmall', '--format=261')
+        self.run_program(directory, 'mbsvplist', '-F261', '-Iline.mb261', '-P')
+        messages = self.run_program(directory, 'mbprocess', '-F261', '-Iline.mb261')[1]
+        soundings, sidescan = [[[float(value) for value in line.split()] for line in
+                                self.run_program(directory, 'mblist', '-F261', '-Ilinep.mb261', *options)[0].split('\n') if line]
+                               for options in (['-MA', '-ON#z'], ['-NA', '-ON#D'])]
+        return messages, soundings, sidescan
+    _, expected, expected_sidescan = processed(self.kmall)
+    profile, = select(self.kmall, '#SVP')
+    points, = struct.unpack_from('<H', profile, 22)
+    point = 48 + 20 * (points // 4)
+    cases = [(('point', depth, speed), [profile], point, struct.pack('<ff', depth, speed))
+             for depth, speed in ((100.0, 0.0), (100.0, 1.0), (100.0, -1500.0), (100.0, float('nan')), (100.0, 5000.0),
+                                  (1e30, 1500.0))]
+    # a last point deeper than the ocean extends the profile: here on the line through the last two points
+    (depth, speed), (depth_last, speed_last) = [struct.unpack_from('<ff', profile, 48 + 20 * i) for i in (points - 2, points - 1)]
+    speed += (15000.0 - depth) * (speed_last - speed) / (depth_last - depth)
+    cases += [(('last point', 15000.0, speed), [profile], 48 + 20 * (points - 1), struct.pack('<ff', 15000.0, speed))]
+    swaths = select(self.kmall, '#MRZ')
+    cases += [(('sonar', speed, len(wrong)), wrong, 36 + 100, struct.pack('<f', speed))
+              for speed in (0.0, 1.0, float('nan'), 5000.0) for wrong in (swaths[2:], swaths)]
+    for case, wrong, position, new in cases:
+      with self.subTest(case=case):
+        messages, soundings, sidescan = processed(b''.join(with_bytes(datagram, position, new) if datagram in wrong else datagram
+                                                           for datagram in datagrams(self.kmall)))
+        self.assertEqual('ignored because these values are not possible' in messages, case[0] == 'point')
+        self.assertEqual([sounding[:2] for sounding in soundings], [sounding[:2] for sounding in expected])
+        for before, after in zip(expected, soundings):
+          self.assertAlmostEqual(before[2], after[2], delta=0.1)  # m
+        self.assertAlmostEqual(len(sidescan), len(expected_sidescan), delta=0.001 * len(expected_sidescan))
+        self.assertAlmostEqual(max(abs(pixel[2]) for pixel in sidescan), max(abs(pixel[2]) for pixel in expected_sidescan),
+                               delta=5.0)  # m
+    with self.subTest(case='no point'), self.assertRaises(subprocess.CalledProcessError) as raised:
+      processed(b''.join(with_bytes(datagram, 48, bytes(len(datagram) - 52)) if kind(datagram) == '#SVP' else datagram
+                         for datagram in datagrams(self.kmall)))
+    self.assertIn(b'Unable to read data from SVP file', raised.exception.stderr)
+
   def testOutputNotWritable(self):
     """An output file that cannot be opened is an error with a message and an exit status."""
     with tempfile.TemporaryDirectory() as directory:
