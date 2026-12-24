@@ -192,6 +192,7 @@
  *
  */
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -361,9 +362,9 @@ void JulianToGregorian(int year, int yearDay, int *year_tm, int *month, int *wDa
 		}
 		if ((yearDay > 31) && (yearDay <= 60)) {
 			*month = 1;
-			*wDay = yearDay - 274;
+			*wDay = yearDay - 31;
 		}
-		if (yearDay < 31) {
+		if (yearDay <= 31) {
 			*month = 0;
 			*wDay = yearDay;
 		}
@@ -413,7 +414,7 @@ void JulianToGregorian(int year, int yearDay, int *year_tm, int *month, int *wDa
 			*month = 1;
 			*wDay = yearDay - 31;
 		}
-		if (yearDay < 31) {
+		if (yearDay <= 31) {
 			*month = 0;
 			*wDay = yearDay;
 		}
@@ -602,36 +603,57 @@ void fill_struct_inf(inf *inf_hold, char *holder) {
 
 	sscanf(buffer, "%*s %Lf %*s %Lf %*s %*f %*s", &inf_hold->e_lon, &inf_hold->e_lat);
 	if (zero_test > 0) {
+		const bool end_zero = inf_hold->e_lat == 0.0 && inf_hold->e_lon == 0.0;
 		if ((inf_hold->s_lat == 0.0) && (inf_hold->s_lon == 0.0)) {
-			// TODO(schwehr): Was there supposed to be a _lat?
-			if (inf_hold->e_lon == 0.0 /* && inf_hold->e_lon == 0.0 */ )
+			if (end_zero)
 				inf_hold->flag = 3;
 			else
 				inf_hold->flag = 1;
 		}
 		else {
-			// TODO(schwehr): Was there supposed to be a _lat?
-			if (inf_hold->e_lon == 0.0 /* && (inf_hold->e_lon == 0.0 */ )
+			if (end_zero)
 				inf_hold->flag = 2;
 			else
 				inf_hold->flag = 0;
 		}
 	}
 
-	mid_point(inf_hold->s_lat, inf_hold->s_lon, inf_hold->e_lat, inf_hold->e_lon, &inf_hold->ave_lat, &inf_hold->ave_lon);
+	/* without a position at one end take that at the other */
+	if (inf_hold->flag == 1) {
+		inf_hold->ave_lat = inf_hold->e_lat;
+		inf_hold->ave_lon = inf_hold->e_lon;
+	}
+	else if (inf_hold->flag == 2) {
+		inf_hold->ave_lat = inf_hold->s_lat;
+		inf_hold->ave_lon = inf_hold->s_lon;
+	}
+	else
+		mid_point(inf_hold->s_lat, inf_hold->s_lon, inf_hold->e_lat, inf_hold->e_lon, &inf_hold->ave_lat, &inf_hold->ave_lon);
 
 	fclose(fileName);
 } /* fill_struct_inf */
 /* ---------------------------------------------------------------- */
 /*
  * convert_decimal function
- * convert lat or lon from deg(int):min(int):sec(int) to decimal format
+ * convert lat or lon from deg:min:sec to decimal format
  */
-double convert_decimal(int deg, int min, int sec) {
-	if (deg >= 0)
-		return (double)deg + (((double)min) / 60) + (((double)sec) / 3600);
-
-	return -(fabs((double)deg) + (((double)min) / 60) + (((double)sec) / 3600));
+double convert_decimal(double deg, int min, double sec) {
+	/* the sign also counts for -0 degrees */
+	return copysign(fabs(deg) + (((double)min) / 60) + (sec / 3600), deg);
+}
+/* ------------------------------------------------------------------- */
+/* The header line of an SVP file holds a keyword (MB-SVP or Section), possibly with one or two # in front, and a date behind
+ * it. Returns the text behind the keyword, or nullptr if a line is not such a header line. */
+const char *svp_header(const char *line, const char *keyword) {
+	const char *text = &line[strspn(line, "# \t")];
+	const size_t length = strlen(keyword);
+	if (strncmp(text, keyword, length) != 0 || !isspace((unsigned char)text[length]))
+		return nullptr;
+	int year;
+	int day;
+	char separator;
+	const bool date = sscanf(&text[length], "%d%c%d", &year, &separator, &day) == 3 && (separator == '-' || separator == '/');
+	return date ? &text[length] : nullptr;
 }
 /* ------------------------------------------------------------------- */
 /* SVP tool is able to read only two SVP formats
@@ -656,32 +678,30 @@ void fill_struct_svp(svp *svp_hold, char *holder) {
 	int year;
 	double seconds;
 	int s_lat_min = 0;
-	int s_lat_deg = 0;
-	int s_lat_sec = 0;
+	double s_lat_deg = 0.0;
+	double s_lat_sec = 0.0;
 	int s_lon_min = 0;
-	int s_lon_deg = 0;
-	int s_lon_sec = 0;
-	char caris_str[] = "Section";
-	char mb1_str[] = "## MB-SVP";
-	char mb2_str[] = "# MB-SVP";
-	char *ptr_caris = nullptr;
-	char *ptr_mb1 = nullptr;
-	char *ptr_mb2 = nullptr;
+	double s_lon_deg = 0.0;
+	double s_lon_sec = 0.0;
+	bool position = true;
+	svp_hold->s_lat = 0.0;
+	svp_hold->s_lon = 0.0;
 
 	/* reaching start of data */
 	while ((fgets(buffer, sizeof buffer, fileName)) != nullptr) {
-		ptr_caris = strstr(buffer, caris_str);
-		ptr_mb1 = strstr(buffer, mb1_str);
-		ptr_mb2 = strstr(buffer, mb2_str);
-		if (ptr_caris != nullptr) {
+		const char *header;
+		if ((header = svp_header(buffer, "Section")) != nullptr) {
 			printf("\n%s\n", buffer);
 			/* %d, not %i: zero-padded 08 and 09 would be read as octal */
-			if (sscanf(buffer, "%*s %d-%d  %d:%d:%d %d:%d:%d %d:%d:%d", &year, &yearDay, &svp_hold->svp_datum_time.tm_hour,
-			       &svp_hold->svp_datum_time.tm_min, &svp_hold->svp_datum_time.tm_sec, &s_lat_deg, &s_lat_min, &s_lat_sec,
-			       &s_lon_deg, &s_lon_min, &s_lon_sec) < 5) {
+			const int values = sscanf(header, "%d-%d %d:%d:%lf %lf:%d:%lf %lf:%d:%lf", &year, &yearDay,
+			                          &svp_hold->svp_datum_time.tm_hour, &svp_hold->svp_datum_time.tm_min, &seconds, &s_lat_deg,
+			                          &s_lat_min, &s_lat_sec, &s_lon_deg, &s_lon_min, &s_lon_sec);
+			if (values < 5) {
 				printf("%s: could not parse the SVP time\n", svp_hold->file_name);
 				exit(1);
 			}
+			position = values == 11;
+			svp_hold->svp_datum_time.tm_sec = seconds;
 			svp_hold->svp_datum_time.tm_year = year - 1900;
 			svp_hold->svp_datum_time.tm_yday = yearDay;
 			JulianToGregorian(year, yearDay, &svp_hold->svp_datum_time.tm_year, &svp_hold->svp_datum_time.tm_mon,
@@ -699,11 +719,19 @@ void fill_struct_svp(svp *svp_hold, char *holder) {
 			svp_hold->s_lon = convert_decimal(s_lon_deg, s_lon_min, s_lon_sec);
 			break;
 		}
-		else if (ptr_mb1 != nullptr) {
+		else if ((header = svp_header(buffer, "MB-SVP")) != nullptr) {
 			printf("\n%s\n", buffer);
-			sscanf(buffer, "## MB-SVP %d/%d/%d %d:%d:%lf %Lf %Lf", &year, &month, &svp_hold->svp_datum_time.tm_mday,
-			       &svp_hold->svp_datum_time.tm_hour, &svp_hold->svp_datum_time.tm_min, &seconds, &svp_hold->s_lon,
-			       &svp_hold->s_lat);
+			/* longitude and latitude, but latitude and longitude if there is no # in front */
+			const bool latitude_first = buffer[0] != '#';
+			const int values = sscanf(header, "%d/%d/%d %d:%d:%lf %Lf %Lf", &year, &month, &svp_hold->svp_datum_time.tm_mday,
+			                          &svp_hold->svp_datum_time.tm_hour, &svp_hold->svp_datum_time.tm_min, &seconds,
+			                          latitude_first ? &svp_hold->s_lat : &svp_hold->s_lon,
+			                          latitude_first ? &svp_hold->s_lon : &svp_hold->s_lat);
+			if (values < 6) {
+				printf("%s: could not parse the SVP time\n", svp_hold->file_name);
+				exit(1);
+			}
+			position = values == 8;
 
 			svp_hold->svp_datum_time.tm_mon = month - 1;
 			svp_hold->svp_datum_time.tm_year = year - 1900;
@@ -715,22 +743,9 @@ void fill_struct_svp(svp *svp_hold, char *holder) {
 
 			break;
 		}
-		else if (ptr_mb2 != nullptr) {
-			printf("\n%s\n", buffer);
-			sscanf(buffer, "%*s %*s %d/%d/%d %d:%d:%d %Lf %Lf", &year, &month, &svp_hold->svp_datum_time.tm_mday,
-			       &svp_hold->svp_datum_time.tm_hour, &svp_hold->svp_datum_time.tm_min, &svp_hold->svp_datum_time.tm_sec,
-			       &svp_hold->s_lon, &svp_hold->s_lat);
-
-			svp_hold->svp_datum_time.tm_mon = month - 1;
-			svp_hold->svp_datum_time.tm_year = year - 1900;
-			GregorianToJulian(svp_hold->svp_datum_time.tm_year, svp_hold->svp_datum_time.tm_mon, svp_hold->svp_datum_time.tm_mday,
-			                  &svp_hold->svp_datum_time.tm_yday);
-			struct tm *ptr = &svp_hold->svp_datum_time;
-			svp_hold->svp_Time = mktime(ptr);
-
-			break;
-		}
 	}
+	if (!position)
+		fprintf(stderr, "\nThe header line of %s has no complete position: %s", svp_hold->file_name, buffer);
 
 	fclose(fileName);
 } /* fill_struct_svp */
@@ -793,27 +808,28 @@ void read_svplist(const char *name, int recursion) {
 		exit(MB_ERROR_OPEN_FAIL);
 	}
 
+	/* an SVP file has a header line before the values, and there can be other lines in front of it */
 	char line[BUFSIZ];
-	while (fgets(line, sizeof(line), fp) != nullptr) {
-		line[strcspn(line, "\r\n")] = '\0';
-		int year;
-		int day;
+	bool header = false;
+	bool values = false;
+	while (!header && !values && fgets(line, sizeof(line), fp) != nullptr) {
 		double depth;
 		double speed;
-		/* an SVP file has a header line before the values */
-		const char *header = &line[strspn(line, "# \t")];
-		if (sscanf(header, "MB-SVP %d/%d", &year, &day) == 2 || sscanf(header, "Section %d-%d", &year, &day) == 2) {
-			if (svp_total >= MAX_FILES)
-				fprintf(stderr, "\nToo many SVP files referenced (max %d) - ignoring: %s\n", MAX_FILES, name);
-			else
-				snprintf(svps[svp_total++], sizeof(svps[0]), "%s", name);
-			break;
-		}
-		else if (sscanf(line, "%lf %lf", &depth, &speed) == 2) {
-			fprintf(stderr, "\nSVP file ignored, it has no header line with a time and position: %s\n", name);
-			break;
-		}
-		else if (line[0] != '#' && line[strspn(line, " \t")] != '\0') {
+		header = svp_header(line, "MB-SVP") != nullptr || svp_header(line, "Section") != nullptr;
+		values = sscanf(line, "%lf%*[ \t,]%lf", &depth, &speed) == 2;
+	}
+	if (header && svp_total >= MAX_FILES)
+		fprintf(stderr, "\nToo many SVP files referenced (max %d) - ignoring: %s\n", MAX_FILES, name);
+	else if (header)
+		snprintf(svps[svp_total++], sizeof(svps[0]), "%s", name);
+	else if (values)
+		fprintf(stderr, "\nSVP file ignored, it has no header line with a time and position: %s\n", name);
+
+	/* any other file is a list */
+	rewind(fp);
+	while (!header && !values && fgets(line, sizeof(line), fp) != nullptr) {
+		line[strcspn(line, "\r\n")] = '\0';
+		if (line[0] != '#' && line[strspn(line, " \t")] != '\0') {
 			char entry[BUFSIZ];
 			char path[sizeof(svps[0])];
 			snprintf(entry, sizeof(entry), "%s", line);
@@ -1025,7 +1041,7 @@ void read_list(char *list, char *list_2) {
 				}
 				double temp_dist = 0.0;
 				for (int j = 0; j < size_2; j++) {
-					geod_inverse(&g, inf_hold[i].s_lat, inf_hold[i].s_lon, svp_hold[j].s_lat, svp_hold[j].s_lon, &dist[0][j],
+					geod_inverse(&g, inf_hold[i].ave_lat, inf_hold[i].ave_lon, svp_hold[j].s_lat, svp_hold[j].s_lon, &dist[0][j],
 					             &azi1, &azi2);
 					if (j == 0) {
 						temp_dist = dist[0][j];
@@ -1060,7 +1076,7 @@ void read_list(char *list, char *list_2) {
 				}
 				double temp_dist = 0.0;
 				for (int j = 0; j < size_2; j++) {
-					geod_inverse(&g, inf_hold[i].e_lat, inf_hold[i].e_lon, svp_hold[j].s_lat, svp_hold[j].s_lon, &dist[0][j],
+					geod_inverse(&g, inf_hold[i].ave_lat, inf_hold[i].ave_lon, svp_hold[j].s_lat, svp_hold[j].s_lon, &dist[0][j],
 					             &azi1, &azi2);
 					if (j == 0) {
 						temp_dist = dist[0][j];

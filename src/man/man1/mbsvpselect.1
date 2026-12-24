@@ -88,12 +88,15 @@ University of Bremen SVP headers:
   (keyword yyyy/mm/dd hh:mm:ss latitude longitude)
 
 MB-System SVPs as now output by mbsvplist:
-  #MB-SVP 2011/01/08 19:30:00 -36.986314 -52.965437
+  ## MB-SVP 2011/01/08 19:30:00 -36.986314 -52.965437
   (keyword yyyy/mm/dd hh:mm:ss longitude latitude)
 
 CARIS sound velocity header format:
   Section 2013-150 23:22:18 -57:02:01 -26:02:18
   (keyword yyyy-yearDay hh:mm:ss latitude (degree:min:sec) longitude (degree:min:sec))
+
+The keywords can also have a single # in front. The position in a header with the
+keyword MB-SVP is longitude and latitude if there is a #, otherwise latitude and longitude.
 
 Mbsvpselect supports SVP files with single models or files with multiple models where
 new headers occur between models.
