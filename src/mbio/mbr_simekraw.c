@@ -1389,8 +1389,10 @@ static void mbr_simekraw_finish_ping(struct mbsys_simradek_struct *store, struct
 	store->longitude = 0.0;
 	store->latitude = 0.0;
 	store->speed = 0.0;
-	if (mbr_simekraw_series_interp(&data->nav, 0, time_d, false, &store->longitude))
+	if (mbr_simekraw_series_interp(&data->nav, 0, time_d, true, &store->longitude))
 		mbr_simekraw_series_interp(&data->nav, 1, time_d, false, &store->latitude);
+	if (store->longitude > 180.0)
+		store->longitude -= 360.0;
 	if (data->nav.n > 1) {
 		int i = mbr_simekraw_series_find(&data->nav, time_d);
 		int i0 = i - 5 > 0 ? i - 5 : 0;
@@ -1400,7 +1402,7 @@ static void mbr_simekraw_finish_ping(struct mbsys_simradek_struct *store, struct
 			double mtodeglon;
 			double mtodeglat;
 			mb_coor_scale(0, store->latitude, &mtodeglon, &mtodeglat);
-			const double dx = (data->nav.values[2 * i1] - data->nav.values[2 * i0]) / mtodeglon;
+			const double dx = remainder(data->nav.values[2 * i1] - data->nav.values[2 * i0], 360.0) / mtodeglon;
 			const double dy = (data->nav.values[2 * i1 + 1] - data->nav.values[2 * i0 + 1]) / mtodeglat;
 			store->speed = 3.6 * sqrt(dx * dx + dy * dy) / dt;
 		}

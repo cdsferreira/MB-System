@@ -135,6 +135,8 @@ def nmea(sentence):
 
 def lat_lon_fields(t):
     lon = LON0 + DLON * (t - T0)
+    if lon > 180.0:
+        lon -= 360.0
     lat = LAT0 + DLAT * (t - T0)
     def dm(v, w):
         d = int(abs(v))

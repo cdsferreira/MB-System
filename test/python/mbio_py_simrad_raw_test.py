@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -205,6 +206,20 @@ class SimradRawTest(unittest.TestCase):
         self.assertAlmostEqual(rec.heading, S.HEADING, places=3)
         self.assertAlmostEqual(rec.sensordepth, draft, places=4)
         self.assertGreater(rec.speed, 0.0)
+
+  def test_line_across_180_degrees(self):
+    """If the line crosses 180 degrees between two NMEA fixes, the pings stay on it and have
+    the speed of the ship."""
+    for write, speed in ((S.write_ek60, self.ek60_sv[2].speed), (S.write_ek80, self.ek80_sv[2].speed)):
+      with tempfile.TemporaryDirectory() as tmp:
+        with mock.patch.object(S, "LON0", 180.0 - 2.5 * S.DLON):  # the third ping is at 180 degrees
+          recs = read(write(tmp))
+          self.assertEqual(len(recs), S.NPINGS)
+          for rec in recs:
+            lon, lat = S.position(rec.time_d)
+            self.assertAlmostEqual((rec.navlon - lon + 180.0) % 360.0, 180.0, places=7)
+            self.assertAlmostEqual(rec.navlat, lat, places=7)
+            self.assertAlmostEqual(rec.speed, speed, places=1)
 
   def test_bottom(self):
     """EK60: BOT0 depths of the *.bot file (below the surface), per channel; EK80: the

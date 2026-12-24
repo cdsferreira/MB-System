@@ -188,7 +188,7 @@ int mb_navint_interp(int verbose, void *mbio_ptr, double time_d, double heading,
 	else if (mb_io_ptr->nfix > 1) {
 		ifix0 = MAX(ifix - 50, 0);
 		ifix1 = MIN(ifix + 50, mb_io_ptr->nfix - 1);
-		dx = (mb_io_ptr->fix_lon[ifix1] - mb_io_ptr->fix_lon[ifix0]) / mtodeglon;
+		dx = remainder(mb_io_ptr->fix_lon[ifix1] - mb_io_ptr->fix_lon[ifix0], 360.0) / mtodeglon;
 		dy = (mb_io_ptr->fix_lat[ifix1] - mb_io_ptr->fix_lat[ifix0]) / mtodeglat;
 		dt = mb_io_ptr->fix_time_d[ifix1] - mb_io_ptr->fix_time_d[ifix0];
 		*speed = 3.6 * sqrt(dx * dx + dy * dy) / dt; /* km/hr */
@@ -206,7 +206,9 @@ int mb_navint_interp(int verbose, void *mbio_ptr, double time_d, double heading,
 	/* interpolate if possible */
 	if (mb_io_ptr->nfix > 1 && (time_d >= mb_io_ptr->fix_time_d[0]) && (time_d <= mb_io_ptr->fix_time_d[mb_io_ptr->nfix - 1])) {
 		factor = (time_d - mb_io_ptr->fix_time_d[ifix - 1]) / (mb_io_ptr->fix_time_d[ifix] - mb_io_ptr->fix_time_d[ifix - 1]);
-		*lon = mb_io_ptr->fix_lon[ifix - 1] + factor * (mb_io_ptr->fix_lon[ifix] - mb_io_ptr->fix_lon[ifix - 1]);
+		/* the short way from one longitude to the other, also across 180 degrees */
+		*lon = mb_io_ptr->fix_lon[ifix - 1]
+		       + factor * remainder(mb_io_ptr->fix_lon[ifix] - mb_io_ptr->fix_lon[ifix - 1], 360.0);
 		*lat = mb_io_ptr->fix_lat[ifix - 1] + factor * (mb_io_ptr->fix_lat[ifix] - mb_io_ptr->fix_lat[ifix - 1]);
 		status = MB_SUCCESS;
 #ifdef MB_NAVINT_DEBUG

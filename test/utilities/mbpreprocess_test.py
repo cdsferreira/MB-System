@@ -481,6 +481,37 @@ class MbpreprocessKongsbergTest(PreprocessTestCase):
                                                        '--time-latency-apply-attitude')))
     self.assertEqual(results[0], results[1])
 
+  def testLineAcross180Degrees(self):
+    # The second ping lies between two position records. It stays there if the same value is added to all longitudes,
+    # so that one of the two is west and the other one east of 180 degrees. In the second case the records have no
+    # speed (65535), and it is calculated from the positions.
+    for speed in (None, 65535):
+      content = bytearray(self.raw[58])
+      places = []
+      start = 0
+      while start < len(content):
+        if content[start + 5] == ord('P'):
+          places.append(start + 24)
+          if speed:
+            struct.pack_into('<H', content, start + 30, speed)
+        start += 4 + struct.unpack_from('<I', content, start)[0]
+      self.write('a.mb58', content)
+      longitudes = [struct.unpack_from('<i', content, place)[0] for place in places]
+      # every other record is from a second system, which the sonar does not use
+      shift = 1800000000 - (longitudes[0] + longitudes[2]) // 2
+      for place, longitude in zip(places, longitudes):
+        longitude += shift
+        struct.pack_into('<i', content, place, longitude - 3600000000 if longitude > 1800000000 else longitude)
+      self.write('b.mb58', content)
+      pings, moved = [[[float(value) for value in line.split()]
+                       for line in self.run_program('mblist', '-F58', '-I' + name, '-OMXYS').splitlines()]
+                      for name in ('a.mb58', 'b.mb58')]
+      self.assertEqual(2, len(pings))
+      for old, new in zip(pings, moved):
+        difference = (new[1] - old[1] - shift * 1.0e-7 + 180.0) % 360.0 - 180.0
+        self.assertAlmostEqual(0.0, difference, delta=3.0e-7)
+        self.assertEqual(old[2:], new[2:])
+
   def testPingWithoutSoundSpeed(self):
     # If the last ping has no sound speed at the sonar, this stays so. mbprocess then takes that of the ping before.
     def places(content):
