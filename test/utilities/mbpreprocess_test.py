@@ -216,11 +216,8 @@ class MbpreprocessTest(unittest.TestCase):
       self.assertLess(rms, 1.0)
 
 
-class MbpreprocessKongsbergTest(unittest.TestCase):
-  """Kongsberg .all data (formats 56 and 58) and the files that mbpreprocess makes from them (57 and 59).
-
-  The test data are two EM122 pings of RV METEOR (format 58) and three EM120 pings (format 56).
-  """
+class PreprocessTestCase(unittest.TestCase):
+  """Functions of the tests below, which run the programs in a directory of their own."""
 
   def setUp(self):
     self.cmd_dir = os.path.abspath('../../src/utilities')
@@ -231,8 +228,9 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     self.dir = tmpdir.name
     testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
     self.raw = {}
-    for iformat, name in ((56, 'nbp1403-filtered-em120.mb56'),
-                          (58, '0008_20111219_210356_METEOR_EM122.snipped.all')):
+    for iformat, name in ((51, 'tahoe_98_134.0.em1000.mb51'), (56, 'nbp1403-filtered-em120.mb56'),
+                          (58, '0008_20111219_210356_METEOR_EM122.snipped.all'), (71, 'TN136HS.309.snipped.mb71'),
+                          (191, 'TN136HS.309.snipped.mb191')):
       with open(os.path.join(testdata, 'mb%d' % iformat, name), 'rb') as f:
         self.raw[iformat] = f.read()
 
@@ -245,8 +243,10 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
       return f.read()
 
   def run_program(self, program, *args):
-    return subprocess.run([os.path.join(self.cmd_dir, program)] + list(args), cwd=self.dir, env=self.env,
-                          check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+    result = subprocess.run([os.path.join(self.cmd_dir, program)] + list(args), cwd=self.dir, env=self.env,
+                            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    self.messages = result.stderr.decode()
+    return result.stdout.decode()
 
   def soundings(self, name, iformat, fields='MN#XYHSRPrczDE'):
     # the good soundings of a file, one line each
@@ -260,7 +260,7 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     os.mkdir(os.path.join(self.dir, directory))
     self.run_program('mbpreprocess', '--input=' + name, '--format=%d' % iformat, '--output-directory=' + directory,
                      *options)
-    names = [n for n in os.listdir(os.path.join(self.dir, directory)) if n.endswith(('.mb57', '.mb59'))]
+    names = [n for n in os.listdir(os.path.join(self.dir, directory)) if re.search(r'\.mb\d+$', n)]
     self.assertEqual(1, len(names))
     return directory + '/' + names[0]
 
@@ -269,6 +269,13 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     self.run_program('mbsvplist', '-F59', '-I' + name, '-P')
     self.run_program('mbprocess', '-F59', '-I' + name)
     return self.soundings(name.replace('.mb59', 'p.mb59'), 59)
+
+
+class MbpreprocessKongsbergTest(PreprocessTestCase):
+  """Kongsberg .all data (formats 56 and 58) and the files that mbpreprocess makes from them (57 and 59).
+
+  The test data are two EM122 pings of RV METEOR (format 58) and three EM120 pings (format 56).
+  """
 
   def testSecondRun(self):
     # The pings of the output keep their values if it is preprocessed again.
@@ -499,6 +506,78 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     # height records are not used for a ship: a gap between them does not matter
     self.write('gap.mb58', self.raw[58] + b''.join(height(seconds) for seconds in (-12, -11, -10, 10, 11, 12)))
     self.assertEqual([('1', '2', 'gap.mb58', '0.07')], warnings('gap.mb58'))
+
+
+class MbpreprocessPlatformTest(PreprocessTestCase):
+  """Platform files without one of the sources of data, or with fewer offsets than the sonar has arrays."""
+
+  def platform(self, sonar, motion=('0/0/0/0/0/0',), missing=None):
+    # The option to use a platform with a sonar and a motion sensor that have these offsets. The motion sensor is the
+    # source of the position, depth, heading, roll and pitch, apart from the missing one.
+    name = 'platform%d.plf' % len(os.listdir(self.dir))
+    self.run_program('mbmakeplatform', '--output=' + name, '--add-sensor-sonar-multibeam',
+                     *['--sensor-offsets=' + offsets for offsets in sonar],
+                     *(['--sensor-source-bathymetry'] if missing != 'bathymetry' else []), '--end-sensor',
+                     '--add-sensor-ins', *['--sensor-offsets=' + offsets for offsets in motion],
+                     *['--sensor-source-' + source for source in ('position', 'depth', 'heading', 'rollpitch')
+                       if source != missing], '--end-sensor')
+    return '--platform-file=' + name
+
+  def pings(self, name, iformat, output_format, *options):
+    # time, position and depth of the sonar for each ping of the output, and the messages
+    output = self.preprocess(name, iformat, *options)
+    messages = self.messages
+    listing = self.run_program('mblist', '-F%d' % output_format, '-I' + output, '-OMXYc')
+    return [[float(value) for value in line.split()] for line in listing.splitlines()], messages
+
+  def testMissingSource(self):
+    # Without a depth sensor the sonar gets its position and keeps the depth of the data. Without a source of the
+    # position, or of the heading, roll and pitch, the data do not change. No ping is lost.
+    for iformat, output_format, number in ((51, 57, 2), (71, 71, 2), (191, 192, 4)):
+      name = 'a.mb%d' % iformat
+      self.write(name, self.raw[iformat])
+      before, _ = self.pings(name, iformat, output_format)
+      self.assertEqual(number, len(before))
+      moved, messages = self.pings(name, iformat, output_format, self.platform(('2/3/-10/0/0/0',)))
+      self.assertNotIn('SOURCE_', messages)
+      after, messages = self.pings(name, iformat, output_format, self.platform(('2/3/-10/0/0/0',), missing='depth'))
+      self.assertEqual(number, len(after))
+      self.assertIn('SOURCE_DEPTH', messages)
+      for old, both, new in zip(before, moved, after):
+        self.assertEqual(both[:3], new[:3])
+        east = (new[1] - old[1]) * 111320.0 * math.cos(math.radians(old[2]))
+        north = (new[2] - old[2]) * 111320.0
+        self.assertAlmostEqual(math.hypot(2.0, 3.0), math.hypot(east, north), delta=0.4)
+        self.assertAlmostEqual(old[3], new[3], delta=0.011)
+      for source in ('position', 'heading', 'rollpitch'):
+        after, messages = self.pings(name, iformat, output_format, self.platform(('2/3/-10/0/0/0',), missing=source))
+        self.assertEqual(number, len(after))
+        for old, new in zip(before, after):
+          for old_value, new_value, delta in zip(old, new, (0.0, 1.0e-6, 1.0e-6, 0.011)):
+            self.assertAlmostEqual(old_value, new_value, delta=delta, msg='%d %s' % (iformat, source))
+        self.assertIn('SOURCE_' + source.upper(), messages)
+
+  def testMissingSourceOfAllData(self):
+    # Of the offsets in a platform file format 58 uses only the angular offsets, in place of those in its installation
+    # record, which stay in use if the source of the heading, of the roll and pitch, or of the bathymetry is missing.
+    self.write('a.mb58', self.raw[58])
+    before = self.soundings(self.preprocess('a.mb58', 58), 59)
+    offsets = ('2/3/-10/0.5/1.0/0.3',) * 2
+    turned = self.soundings(self.preprocess('a.mb58', 58, self.platform(offsets)), 59)
+    self.assertNotEqual(before, turned)
+    for source, expected in (('position', turned), ('depth', turned), ('heading', before), ('rollpitch', before),
+                             ('bathymetry', before)):
+      after = self.soundings(self.preprocess('a.mb58', 58, self.platform(offsets, missing=source)), 59)
+      self.assertEqual(expected, after, source)
+
+  def testSensorWithoutOffsets(self):
+    # A sensor for which mbmakeplatform got no offsets is at the origin of the platform.
+    for iformat, output_format in ((51, 57), (58, 59)):
+      name = 'a.mb%d' % iformat
+      self.write(name, self.raw[iformat])
+      expected, after = [self.soundings(self.preprocess(name, iformat, self.platform(('2/3/-10/0.5/1.0/0.3',), motion)),
+                                        output_format) for motion in (('0/0/0/0/0/0',), ())]
+      self.assertEqual(expected, after)
 
 
 if __name__ == '__main__':

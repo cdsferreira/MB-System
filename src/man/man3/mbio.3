@@ -6931,6 +6931,13 @@ sensor number \fItargetsensor\fP of the platform pointed to by
 \fIplatform_ptr\fP, given the platform's current \fIheading\fP,
 \fIroll\fP, and \fIpitch\fP. This generalizes the older
 \fBmb_lever\fP calculation to the full multi-sensor platform model.
+The horizontal components start from the position sensor and the
+vertical component from the depth sensor of the platform. If the
+platform has no depth sensor, the vertical component starts from the
+first offset of the target sensor, so that the depth is taken to be
+that of the target sensor. If the platform lacks a source of
+position, heading, or roll and pitch, the function fails and returns
+a lever arm of zero.
 
 \---------------------------------------------------------
 .br
@@ -6957,7 +6964,9 @@ platform's navigation reference point, together with the current
 position (\fI*targetlon\fP, \fI*targetlat\fP, \fI*targetz\fP) of
 offset number \fItargetsensoroffset\fP of sensor number
 \fItargetsensor\fP of the platform pointed to by \fIplatform_ptr\fP,
-applying the lever arm computed by \fBmb_platform_lever\fP.
+applying the lever arm computed by \fBmb_platform_lever\fP. If that
+function fails, this one also fails, and returns the position and
+depth unchanged.
 
 \---------------------------------------------------------
 .br

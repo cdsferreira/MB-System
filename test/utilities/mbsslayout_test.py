@@ -124,6 +124,41 @@ class MbsslayoutTest(unittest.TestCase):
           counts = messages.split('Pass 2: Records read from input file %s\n' % name)[1]
           self.assertEqual('2', counts.split()[0], name)
 
+  def testPlatformWithoutSource(self):
+    # Without a depth sensor in the platform file the sonar gets its position and keeps the depth of the data. Without
+    # a source of the position, or of the heading, roll and pitch, it is not moved.
+    with tempfile.TemporaryDirectory() as tmp:
+      self.kmall(tmp)
+
+      def layout(offsets, missing=None):
+        # the position and depth of the sonar at the two pings, and the messages
+        subprocess.check_call([os.path.abspath('../../src/utilities/mbmakeplatform'), '--output=ship.plf',
+                               '--add-sensor-sonar-multibeam', '--sensor-offsets=' + offsets,
+                               '--sensor-source-bathymetry', '--end-sensor', '--add-sensor-ins',
+                               '--sensor-offsets=0/0/0/0/0/0'] +
+                              ['--sensor-source-' + source for source in ('position', 'depth', 'heading', 'rollpitch')
+                               if source != missing] + ['--end-sensor'],
+                              cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        messages = self.layout(tmp, '--input=em304.kmall', '--format=261', '--platform-file=ship.plf')
+        rows = self.rows(tmp, 'mblist', '-F71', '-I', 'em304_ss.mb71', '-OXYc')
+        self.assertEqual(2, len(rows))
+        return rows, messages
+
+      unchanged, messages = layout('0/0/0/0/0/0')
+      self.assertNotIn('SOURCE_', messages)
+      moved, _ = layout('2/3/-10/0/0/0')
+      without_depth, messages = layout('2/3/-10/0/0/0', 'depth')
+      for before, both, after in zip(unchanged, moved, without_depth):
+        self.assertNotEqual(before[:2], after[:2])
+        self.assertEqual(both[:2], after[:2])
+        self.assertEqual(before[2], after[2])
+        self.assertAlmostEqual(before[2] + 10.0, both[2], delta=0.2)
+      self.assertIn('SOURCE_DEPTH', messages)
+      for source in ('position', 'heading', 'rollpitch'):
+        rows, messages = layout('2/3/-10/0/0/0', source)
+        self.assertEqual(unchanged, rows, source)
+        self.assertIn('SOURCE_' + source.upper(), messages)
+
   # TODO(schwehr): Add tests of actual usage.
 
 

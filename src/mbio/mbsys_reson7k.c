@@ -5017,13 +5017,15 @@ int mbsys_reson7k_preprocess(int verbose,     /* in: verbosity level set on comm
       double rollc = roll;
       double headingc = heading;
       if (platform != NULL) {
-        /* calculate sonar position position */
-        status &= mb_platform_position(verbose, (void *)platform, pars->target_sensor, 0, navlon, navlat, sensordepth,
-                                      heading, roll, pitch, &navlon, &navlat, &sensordepth, error);
+        /* calculate sonar position position - the values are left unchanged if
+            the platform lacks one of the sensors needed */
+        int platform_error = MB_ERROR_NO_ERROR;
+        mb_platform_position(verbose, (void *)platform, pars->target_sensor, 0, navlon, navlat, sensordepth,
+                             heading, roll, pitch, &navlon, &navlat, &sensordepth, &platform_error);
 
         /* calculate sonar attitude */
-        status &= mb_platform_orientation_target(verbose, (void *)platform, pars->target_sensor, 0, heading, roll, pitch,
-                                                &headingc, &rollc, &pitchc, error);
+        mb_platform_orientation_target(verbose, (void *)platform, pars->target_sensor, 0, heading, roll, pitch,
+                                       &headingc, &rollc, &pitchc, &platform_error);
       }
 
       /* get local translation between lon lat degrees and meters */
@@ -5052,9 +5054,9 @@ int mbsys_reson7k_preprocess(int verbose,     /* in: verbosity level set on comm
           speed = sqrt(dx * dx + dy * dy) / dt;
       }
 
-      mb_3D_orientation tx_align;
+      mb_3D_orientation tx_align = {0.0, 0.0, 0.0};
       mb_3D_orientation tx_orientation;
-      mb_3D_orientation rx_align;
+      mb_3D_orientation rx_align = {0.0, 0.0, 0.0};
       mb_3D_orientation rx_orientation;
       double beamAzimuth;
       double beamDepression;
@@ -5256,11 +5258,12 @@ int mbsys_reson7k_preprocess(int verbose,     /* in: verbosity level set on comm
 
         /* get transducer angular offsets */
         if (platform != NULL) {
-          status = mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 0,
-                                                  &(tx_align.heading), &(tx_align.roll), &(tx_align.pitch), error);
+          int platform_error = MB_ERROR_NO_ERROR;
+          mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 0,
+                                         &(tx_align.heading), &(tx_align.roll), &(tx_align.pitch), &platform_error);
 
-          status &= mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 1,
-                                                  &(rx_align.heading), &(rx_align.roll), &(rx_align.pitch), error);
+          mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 1,
+                                         &(rx_align.heading), &(rx_align.roll), &(rx_align.pitch), &platform_error);
         }
 
         // deal with reverse mounted tx array

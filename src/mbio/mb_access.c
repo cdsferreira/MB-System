@@ -608,18 +608,20 @@ int mb_preprocess_generic(int verbose, void *mbio_ptr, void *store_ptr, void *pl
   }
 
   /* if a platform model is available, reposition and reorient from the
-     roll-pitch/heading sensor to the target sensor (typically the sonar) */
+     roll-pitch/heading sensor to the target sensor (typically the sonar) - the
+     values are left unchanged if the platform lacks one of the sensors needed */
   double roll_delta = 0.0;
   double pitch_delta = 0.0;
   if (platform_ptr != NULL && pars->target_sensor >= 0) {
-    status = mb_platform_position(verbose, platform_ptr, pars->target_sensor, 0, navlon, navlat, sensordepth, heading,
-                                  roll, pitch, &navlon, &navlat, &sensordepth, error);
+    int platform_error = MB_ERROR_NO_ERROR;
+    mb_platform_position(verbose, platform_ptr, pars->target_sensor, 0, navlon, navlat, sensordepth, heading,
+                         roll, pitch, &navlon, &navlat, &sensordepth, &platform_error);
     draft = sensordepth - heave;
     nav_changed = true;
     sensordepth_changed = true;
 
-    status = mb_platform_orientation_target(verbose, platform_ptr, pars->target_sensor, 0, heading, roll, pitch,
-                                            &heading, &roll, &pitch, error);
+    mb_platform_orientation_target(verbose, platform_ptr, pars->target_sensor, 0, heading, roll, pitch,
+                                   &heading, &roll, &pitch, &platform_error);
     roll_delta = roll - roll_org;
     pitch_delta = pitch - pitch_org;
     if (roll_delta != 0.0 || pitch_delta != 0.0)

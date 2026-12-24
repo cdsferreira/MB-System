@@ -947,6 +947,17 @@ int main(int argc, char **argv) {
 		//	sensor_heave = &(platform->sensors[platform->source_heave]);
 		if (target_sensor < 0)
 			target_sensor = platform->source_bathymetry;
+
+		const char *missing_source = platform->source_position < 0    ? "position (SOURCE_POSITION)"
+		                             : platform->source_heading < 0   ? "heading (SOURCE_HEADING)"
+		                             : platform->source_rollpitch < 0 ? "roll and pitch (SOURCE_ROLLPITCH)"
+		                                                              : nullptr;
+		if (missing_source != nullptr)
+			fprintf(stderr, "\nWarning: no sensor of the platform is marked as the source of the %s:\n"
+			                "the offsets in the platform file are not used, or only in part.\n", missing_source);
+		else if (platform->source_depth < 0)
+			fprintf(stderr, "\nWarning: no sensor of the platform is marked as the source of the depth (SOURCE_DEPTH):\n"
+			                "the offsets of the sonar are used for its position, but not for its depth.\n");
 		// struct mb_sensor_struct *sensor_target = nullptr;
 		// if (target_sensor >= 0)
 		//	sensor_target = &(platform->sensors[target_sensor]);

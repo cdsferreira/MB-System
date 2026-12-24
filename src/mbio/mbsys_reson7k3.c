@@ -5318,10 +5318,10 @@ int mbsys_reson7k3_preprocess(int verbose,     /* in: verbosity level set on com
   }
 
   /* variables for beam angle calculation */
-  mb_3D_orientation tx_align;
+  mb_3D_orientation tx_align = {0.0, 0.0, 0.0};
   mb_3D_orientation tx_orientation;
   double tx_steer;
-  mb_3D_orientation rx_align;
+  mb_3D_orientation rx_align = {0.0, 0.0, 0.0};
   mb_3D_orientation rx_orientation;
   double rx_steer;
   double reference_heading;

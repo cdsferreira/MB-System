@@ -244,7 +244,10 @@ are already referenced to the relevant sidescan sonar; in this case no platform
 model is required during sidescan layout. However, if the available navigation
 and attitude data are referenced to another sensor or location on the survey
 platform, a platform model allows calculation of the actual location and orientation
-of the sidescan sonar during the layout process.
+of the sidescan sonar during the layout process. The platform file has to name the sources
+of the position, heading, and roll and pitch. Without a source of the depth, the
+positional offsets are used for the position of the sonar, but not for its depth.
+\fBmbsslayout\fP prints a warning if one of these sources is missing.
 .TP
 .B \-\-platform-target-sensor\fP=\fISENSORID\fP
 .br

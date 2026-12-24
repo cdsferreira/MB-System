@@ -1499,6 +1499,13 @@ int main(int argc, char **argv) {
       exit(MB_ERROR_OPEN_FAIL);
     }
     apply_platform_sources();
+    const char *missing_source = platform->source_position < 0    ? "position (SOURCE_POSITION)"
+                                 : platform->source_heading < 0   ? "heading (SOURCE_HEADING)"
+                                 : platform->source_rollpitch < 0 ? "roll and pitch (SOURCE_ROLLPITCH)"
+                                                                  : nullptr;
+    if (missing_source != nullptr)
+      fprintf(stderr, "\nWarning: no sensor of the platform is marked as the source of the %s:\n"
+                      "the offsets in the platform file are not used, or only in part.\n", missing_source);
   }
 
   /* asynchronous navigation, heading, altitude, attitude, soundspeed data */
@@ -3310,6 +3317,7 @@ int main(int argc, char **argv) {
   const int target_sensor_option = target_sensor;
   std::vector<double> platform_values_prior;
   bool platform_arrays_checked = false;
+  bool platform_depth_checked = false;
 
   /* open file list */
   if (read_datalist) {
@@ -3427,6 +3435,16 @@ int main(int argc, char **argv) {
         sensor_rollpitch = nullptr;
         sensor_target = nullptr;
         target_sensor = target_sensor_option;
+      }
+
+      /* Without a depth sensor in the platform file the depth of the sonar stays that of the data. Kongsberg sonars
+          of ships log the depth of the sonar itself, but other data may have the depth of another sensor, or none. */
+      else if (platform->source_depth < 0 && target_sensor >= 0 && !platform_depth_checked
+               && (iformat != MBF_KEMKMALL || n_sensordepth > 0) && iformat != MBF_EM300RAW
+               && iformat != MBF_EM300MBA && iformat != MBF_EM710RAW && iformat != MBF_EM710MBA) {
+        platform_depth_checked = true;
+        fprintf(stderr, "\nWarning: no sensor of the platform is marked as the source of the depth (SOURCE_DEPTH):\n"
+                        "the offsets of the sonar are used for its position, but not for its depth.\n");
       }
 
       /* initialize reading the input file */

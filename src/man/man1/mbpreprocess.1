@@ -349,6 +349,17 @@ acts at once, like the heading. The depth of the transmit array logged by the so
 is no depth sensor: it changes with \fB--sensordepth-file\fP or with another heave, roll or pitch (see
 \fB--attitude-file\fP), not with the offsets in a platform file.
 .br
+For most other formats the offsets in a platform file move the position of the sonar away from that of the
+position sensor, and its depth away from that of the depth sensor. The platform file has to name the sources
+of the position, of the heading, and of the roll and pitch (SOURCE_POSITION, SOURCE_HEADING and
+SOURCE_ROLLPITCH): if one of them is missing, the offsets are not used, or only in part, and
+\fBmbpreprocess\fP prints a warning. A platform without a depth sensor (SOURCE_DEPTH), such as a ship,
+is allowed: the depth of the sonar is then left as it is in the data, and \fBmbpreprocess\fP prints a
+warning if this may be the depth of another point. Data in the older Kongsberg formats have the
+positions of the sonar and of the sensors in their installation parameters: of the offsets in a platform file,
+only the angular offsets are used for formats 58 and 59, in place of those in the installation parameters, and
+none for formats 56 and 57.
+.br
 In cases where the sonar control and data logging software have a full platform
 description and apply that to fully correct the survey data in real time, no
 platform file is needed for the preprocessing stage in \fBMB-System\fP. Specifically,

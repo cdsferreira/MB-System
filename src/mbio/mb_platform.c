@@ -1192,8 +1192,9 @@ int mb_platform_read(int verbose, char *platform_file, void **platform_ptr, int 
             int isensor;
             int ivalue;
             sscanf(buffer, "%s %d %d", dummy, &isensor, &ivalue);
+            /* a sensor without offsets is at the platform origin, without angular offsets */
             if (isensor >= 0 && isensor < platform->num_sensors)
-              platform->sensors[isensor].num_offsets = ivalue;
+              platform->sensors[isensor].num_offsets = MAX(ivalue, 1);
             if (platform->sensors[isensor].num_offsets > platform->sensors[isensor].num_offsets_alloc) {
               const size_t size = platform->sensors[isensor].num_offsets * sizeof(struct mb_sensor_offset_struct);
               status = mb_mallocd(verbose, __FILE__, __LINE__, size, (void **)&platform->sensors[isensor].offsets,
@@ -1764,6 +1765,11 @@ int mb_platform_lever(int verbose, void *platform_ptr, int targetsensor, int tar
 
   int status = MB_SUCCESS;
 
+  /* start with zero lever, also returned on failure */
+  *lever_x = 0.0;
+  *lever_y = 0.0;
+  *lever_z = 0.0;
+
   /* work with valid platform pointer */
   if (platform_ptr != NULL) {
     /* get platform structure */
@@ -1780,9 +1786,10 @@ int mb_platform_lever(int verbose, void *platform_ptr, int targetsensor, int tar
     double ppitch;
     status = mb_platform_orientation(verbose, platform_ptr, heading, roll, pitch, &pheading, &proll, &ppitch, error);
 
-    /* check that the required sensor id's are sensible for this platform */
-    if (targetsensor < 0 || targetsensor >= platform->num_sensors || platform->source_position < 0 ||
-        platform->source_position >= platform->num_sensors || platform->source_depth < 0 ||
+    /* check that the orientation is known and that the required sensor id's are sensible for this
+       platform - there may be no depth sensor, for example on a ship */
+    if (status == MB_FAILURE || targetsensor < 0 || targetsensor >= platform->num_sensors ||
+        platform->source_position < 0 || platform->source_position >= platform->num_sensors ||
         platform->source_depth >= platform->num_sensors) {
       status = MB_FAILURE;
       *error = MB_ERROR_BAD_PARAMETER;
@@ -1793,12 +1800,9 @@ int mb_platform_lever(int verbose, void *platform_ptr, int targetsensor, int tar
       /* get sensor structures */
       struct mb_sensor_struct *sensor_target = &platform->sensors[targetsensor];
       struct mb_sensor_struct *sensor_position = &platform->sensors[platform->source_position];
-      struct mb_sensor_struct *sensor_depth = &platform->sensors[platform->source_depth];
-
-      /* start with zero lever */
-      *lever_x = 0.0;
-      *lever_y = 0.0;
-      *lever_z = 0.0;
+      /* without a depth sensor the depth is that of the target sensor */
+      struct mb_sensor_struct *sensor_depth =
+          platform->source_depth >= 0 ? &platform->sensors[platform->source_depth] : sensor_target;
 
       /* Convenient calculations for later coordinate operations */
       const double croll = cos(DTR * proll);
@@ -2162,9 +2166,8 @@ int mb_platform_position_offset(int verbose, void *platform_ptr, int targetsenso
     }
 
     /* check that all sensor id's are sensible for this platform */
-    if (targetsensor < 0 || targetsensor >= platform->num_sensors || platform->source_heading < 0 ||
-        platform->source_heading >= platform->num_sensors || platform->source_rollpitch < 0 ||
-        platform->source_rollpitch >= platform->num_sensors) {
+    if (targetsensor < 0 || targetsensor >= platform->num_sensors || platform->source_position < 0 ||
+        platform->source_position >= platform->num_sensors) {
       status = MB_FAILURE;
       *error = MB_ERROR_BAD_PARAMETER;
     }

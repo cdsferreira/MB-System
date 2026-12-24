@@ -463,13 +463,15 @@ int mbsys_image83p_preprocess(int verbose,     /* in: verbosity level set on com
     double rollc = roll;
     double pitchc = pitch;
     if (platform != NULL) {
-      /* calculate sonar Position */
-      status = mb_platform_position(verbose, (void *)platform, pars->target_sensor, 0, navlon, navlat, sensordepth,
-                                    heading, roll, pitch, &navlon, &navlat, &sensordepth, error);
+      /* calculate sonar Position - the values are left unchanged if the platform
+         lacks one of the sensors needed */
+      int platform_error = MB_ERROR_NO_ERROR;
+      mb_platform_position(verbose, (void *)platform, pars->target_sensor, 0, navlon, navlat, sensordepth,
+                           heading, roll, pitch, &navlon, &navlat, &sensordepth, &platform_error);
 
       /* calculate sonar Attitude */
-      status = mb_platform_orientation_target(verbose, (void *)platform, pars->target_sensor, 0, heading, roll, pitch,
-                                              &headingc, &rollc, &pitchc, error);
+      mb_platform_orientation_target(verbose, (void *)platform, pars->target_sensor, 0, heading, roll, pitch,
+                                     &headingc, &rollc, &pitchc, &platform_error);
     }
 
     store->nav_long = navlon;
@@ -551,8 +553,9 @@ int mbsys_image83p_preprocess(int verbose,     /* in: verbosity level set on com
       int tx_sign = 1;
       int rx_sign = 1;
       if (platform != NULL) {
-        status = mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 0,
-                                                &(tx_align.heading), &(tx_align.roll), &(tx_align.pitch), error);
+        int platform_error = MB_ERROR_NO_ERROR;
+        mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 0,
+                                       &(tx_align.heading), &(tx_align.roll), &(tx_align.pitch), &platform_error);
 
         // map mount headings to [-180, 180] so that a forward mount such as
         // 359.83 degrees is not mistaken for a reverse mount */
@@ -569,8 +572,8 @@ int mbsys_image83p_preprocess(int verbose,     /* in: verbosity level set on com
           tx_sign = -1;
         }
 
-        status = mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 1,
-                                                &(rx_align.heading), &(rx_align.roll), &(rx_align.pitch), error);
+        mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 1,
+                                       &(rx_align.heading), &(rx_align.roll), &(rx_align.pitch), &platform_error);
         if (rx_align.heading > 180.0)
           rx_align.heading -= 360.0;
         else if (rx_align.heading < -180.0)

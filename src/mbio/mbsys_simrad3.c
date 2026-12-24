@@ -1238,6 +1238,13 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 	struct mbsys_simrad3_struct *store = (struct mbsys_simrad3_struct *)store_ptr;
 	struct mb_platform_struct *platform = (struct mb_platform_struct *)platform_ptr;
 
+	/* the angular offsets of a platform are those of the target sensor relative to the sources of
+	  heading and of roll and pitch: if one of these sensors is missing, the offsets of the
+	  installation datagram are used, as without a platform */
+	if (platform != NULL && (platform->source_heading < 0 || platform->source_rollpitch < 0
+	                         || pars->target_sensor < 0 || pars->target_sensor >= platform->num_sensors))
+		platform = NULL;
+
 	if (verbose >= 2) {
 		fprintf(stderr, "dbg2       target_sensor:              %d\n", pars->target_sensor);
 		fprintf(stderr, "dbg2       timestamp_changed:          %d\n", pars->timestamp_changed);
@@ -1585,17 +1592,11 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		/* transmit and receive array offsets from platform file - zero if there
 		    is no platform model, because the heading, roll and pitch below are
 		    corrected by these offsets whether or not a platform is given */
-		double tx_x_p = 0.0, tx_y_p = 0.0, tx_z_p = 0.0;
 		double tx_h_p = 0.0, tx_r_p = 0.0, tx_p_p = 0.0;
-		double rx_x_p = 0.0, rx_y_p = 0.0, rx_z_p = 0.0;
 		double rx_h_p = 0.0, rx_r_p = 0.0, rx_p_p = 0.0;
 		int tx_sign_p = 1.0;
 		int rx_sign_p = 1.0;
 		if (platform != NULL) {
-			status = mb_platform_position_offset(verbose, (void *)platform, pars->target_sensor, 0, 
-													&(tx_x_p), &(tx_y_p), &(tx_z_p), error);
-			status = mb_platform_position_offset(verbose, (void *)platform, pars->target_sensor, 0, 
-													&(rx_x_p), &(rx_y_p), &(rx_z_p), error);
 			status = mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 0,
 													&(tx_h_p), &(tx_r_p), &(tx_p_p), error);
 			status = mb_platform_orientation_offset(verbose, (void *)platform, pars->target_sensor, 1,

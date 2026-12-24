@@ -266,6 +266,23 @@ class KmallDatalistTest(unittest.TestCase):
              ('second.kmall', 261, with_sensor_depth(later(self.kmall, 3600), 200.0))]
     self.checkOrders(files, ((0, 1), (1, 0)))
 
+  def testPlatformWithoutDepthSensor(self):
+    """A message says that the platform file of a vehicle with a depth sensor has no source of the depth."""
+    for data, expected in ((self.kmall, False), (with_sensor_depth(self.kmall, 100.0), True)):
+      with tempfile.TemporaryDirectory() as directory:
+        platform = os.path.join(directory, 'own.plf')
+        with open(os.path.join(directory, 'file.kmall'), 'wb') as f:
+          f.write(data)
+        subprocess.run([os.path.join(self.programs, 'mbmakeplatform'), '--swath=file.kmall', '--swath-format=261',
+                        '--output=own.plf'], cwd=directory, check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        with open(platform) as f:
+          lines = [line for line in f if not line.startswith('SOURCE_DEPTH')]
+        with open(platform, 'w') as f:
+          f.writelines(lines)
+        messages = self.preprocess([('file.kmall', 261, data)], ['--platform-file=' + platform])[1]
+        self.assertEqual(expected, 'SOURCE_DEPTH' in messages)
+
 
 if __name__ == '__main__':
   unittest.main()
