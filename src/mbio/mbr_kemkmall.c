@@ -4268,6 +4268,58 @@ int mbr_kemkmall_rd_unknown(int verbose, char *buffer, void *store_ptr, void *he
 };
 /*--------------------------------------------------------------------*/
 
+/* Check the size in the header of the datagram at mb_io_ptr->file_pos: the datagram has to end
+    inside the file with the same size, or right in front of the next datagram or the end of the
+    file (e.g. the #SKM datagrams made of the navigation of the HISAS of HUGIN AUVs end with the
+    size 0) */
+static bool mbr_kemkmall_size_valid(int verbose, void *mbio_ptr, struct mbsys_kmbes_header *header, long file_size) {
+  struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
+  if (header->numBytesDgm < MBSYS_KMBES_HEADER_SIZE + MBSYS_KMBES_END_SIZE
+      || header->numBytesDgm > (unsigned long)(file_size - mb_io_ptr->file_pos))
+    return false;
+
+  /* read the size at the end together with the header of the next datagram, if there is one */
+  const long dgm_end = mb_io_ptr->file_pos + (long)header->numBytesDgm;
+  char buffer[MBSYS_KMBES_END_SIZE + MBSYS_KMBES_HEADER_SIZE];
+  size_t read_len = (file_size - dgm_end >= MBSYS_KMBES_HEADER_SIZE) ? sizeof(buffer) : MBSYS_KMBES_END_SIZE;
+  unsigned int num_bytes_dgm_end = 0;
+  struct mbsys_kmbes_header next_header;
+  mbsys_kmbes_emdgm_type next_type = UNKNOWN;
+  int error = MB_ERROR_NO_ERROR;
+  memset(buffer, 0, sizeof(buffer));
+  fseek(mb_io_ptr->mbfp, dgm_end - MBSYS_KMBES_END_SIZE, SEEK_SET);
+  if (mb_fileio_get(verbose, mbio_ptr, buffer, &read_len, &error) != MB_SUCCESS)
+    return false;
+  mb_get_binary_int(true, buffer, &num_bytes_dgm_end);
+  if (num_bytes_dgm_end == header->numBytesDgm || dgm_end == file_size)
+    return true;
+  mbr_kemkmall_rd_hdr(verbose, &buffer[MBSYS_KMBES_END_SIZE], (void *)&next_header, (void *)&next_type, &error);
+  return next_type != UNKNOWN;
+}
+/*--------------------------------------------------------------------*/
+
+/* Explain once per file what the messages about skipped data mean */
+static void mbr_kemkmall_report_skipped(bool *reported) {
+  if (!*reported)
+    fprintf(stderr, "\nThe MBF_KEMKMALL module skipped data between identified\n"
+            "data records. Something is broken, most likely the data...\n"
+            "However, the data may include a data record type that we\n"
+            "haven't seen yet, or there could be an error in the code.\n"
+            "If skipped data are reported multiple times, we recommend \n"
+            "you post a problem description through the discussion list \n"
+            "available at https://listserver.mbari.org/sympa/arc/mbsystem \n"
+            "and make a data sample available. \n"
+            "Have a nice day...\n");
+  *reported = true;
+}
+/*--------------------------------------------------------------------*/
+
+/* The datagrams that make up a survey ping: #MRZ, #MWC, and the #XMT and #XMS of MB-System */
+static bool mbr_kemkmall_ping_dgm(mbsys_kmbes_emdgm_type emdgm_type) {
+  return emdgm_type == MRZ || emdgm_type == MWC || emdgm_type == XMT || emdgm_type == XMS;
+}
+/*--------------------------------------------------------------------*/
+
 int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
   struct mbsys_kmbes_index_table *dgm_index_table = NULL;
   struct mbsys_kmbes_index dgm_index;
@@ -4280,8 +4332,7 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
   size_t read_len = 0;
   size_t offset = 0;
   unsigned int index = 0;
-  unsigned int skip = 0;
-  unsigned int num_bytes_dgm_end = 0;
+  bool skip_reported = false;
   int iip_location = -1;
   const int HEADER_SKIP = 8;
   unsigned short pingCnt = 0;
@@ -4316,9 +4367,14 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
   file_indexed = (int *)&mb_io_ptr->save2;
   *file_indexed = false;
 
-  /* set file position to the start */
+  /* get the size of the file and set file position to the start */
+  fseek(mb_io_ptr->mbfp, 0, SEEK_END);
+  const long file_size = ftell(mb_io_ptr->mbfp);
   fseek(mb_io_ptr->mbfp, 0, SEEK_SET);
   mb_io_ptr->file_pos = ftell(mb_io_ptr->mbfp);
+
+  /* end of the last datagram that was found */
+  long dgm_end = 0;
 
   /* set status */
   int status = MB_SUCCESS;
@@ -4330,70 +4386,50 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
     /* find the next valid datagram header */
     memset(&buffer, 0, sizeof(buffer));
     read_len = (size_t)MBSYS_KMBES_HEADER_SIZE;
-    skip = 0;
     status = mb_fileio_get(verbose, mbio_ptr, (void *)&buffer[0], &read_len, error);
-    status = mbr_kemkmall_rd_hdr(verbose, buffer, (void *)&header, (void *)&emdgm_type, error);
+    if (status == MB_SUCCESS) {
+      status = mbr_kemkmall_rd_hdr(verbose, buffer, (void *)&header, (void *)&emdgm_type, error);
+    }
     while (status == MB_SUCCESS && emdgm_type == UNKNOWN) {
       for (int i=0;i<MBSYS_KMBES_HEADER_SIZE-1;i++) {
         buffer[i] = buffer[i+1];
       }
       read_len = 1;
       status = mb_fileio_get(verbose, mbio_ptr, (void *)&buffer[MBSYS_KMBES_HEADER_SIZE-1], &read_len, error);
-      skip++;
       if (status == MB_SUCCESS) {
         status = mbr_kemkmall_rd_hdr(verbose, buffer, (void *)&header, (void *)&emdgm_type, error);
       }
     }
 
-    /* report problem */
-    if (status == MB_SUCCESS && skip > 0 && verbose >= 0) {
-      fprintf(stderr, "\nThe MBF_KEMKMALL module skipped data between identified\n"
-              "data records. Something is broken, most likely the data...\n"
-              "However, the data may include a data record type that we\n"
-              "haven't seen yet, or there could be an error in the code.\n"
-              "If skipped data are reported multiple times, we recommend \n"
-              "you post a problem description through the discussion list \n"
-              "available at https://listserver.mbari.org/sympa/arc/mbsystem \n"
-              "and make a data sample available. \n"
-              "Have a nice day...\n");
-      fprintf(stderr, "MBF_KEMKMALL skipped %d bytes before record %.4s at file pos %ld\n",
-                      skip, header.dgmType, ftell(mb_io_ptr->mbfp));
-    }
-
     /* now parse the header and index the datagram */
     if (status == MB_SUCCESS && emdgm_type != UNKNOWN) {
 
-      /* verify datagram is intact - seek to end of the datagram and read last int
+      /* verify datagram is intact
          - make survey mb_io_ptr->file_pos records the position of the start of the datagram */
       mb_io_ptr->file_pos = ftell(mb_io_ptr->mbfp) - MBSYS_KMBES_HEADER_SIZE;
-      offset = (header.numBytesDgm - MBSYS_KMBES_HEADER_SIZE - sizeof(int));
-      fseek(mb_io_ptr->mbfp, offset, SEEK_CUR);
-
-      read_len = sizeof(int);
-      status = mb_fileio_get(verbose, mbio_ptr, (void *)&buffer[0], &read_len, error);
-
-      if (status == MB_SUCCESS) {
-        /* Confirm that that byte count in the last int matches start int */
-        mb_get_binary_int(true, &buffer[0], &num_bytes_dgm_end);
-
-        if (header.numBytesDgm != num_bytes_dgm_end) {
-          /* No match. Assume packet header was really corrupt, so reset
-            file pointer past corrupted packet header and set datagram type to unknown. */
+      if (!mbr_kemkmall_size_valid(verbose, mbio_ptr, &header, file_size)) {
+        /* No match. Assume packet header was really corrupt, so reset
+          file pointer past corrupted packet header and set datagram type to unknown. */
 #ifdef MBR_KEMKMALL_DEBUG
-          fprintf(stderr, "\nError in record %.4s at file pointer position %ld.\n"
-                "Expected a dgm with %u bytes, but dgm closing byte indicated %u.\n"
-                "Skipping past the corrupted packet header and setting datagram type to unknown.\n",
-                header.dgmType, mb_io_ptr->file_pos, header.numBytesDgm, num_bytes_dgm_end);
+        fprintf(stderr, "\nError in record %.4s at file pointer position %ld: no datagram with %u bytes there.\n"
+              "Skipping past the corrupted packet header and setting datagram type to unknown.\n",
+              header.dgmType, mb_io_ptr->file_pos, header.numBytesDgm);
 #endif
-          mb_io_ptr->file_pos += HEADER_SKIP;
-          fseek(mb_io_ptr->mbfp, mb_io_ptr->file_pos, SEEK_SET);
-          emdgm_type = UNKNOWN;
-          // valid_id = false;
-        }
+        mb_io_ptr->file_pos += HEADER_SKIP;
+        fseek(mb_io_ptr->mbfp, mb_io_ptr->file_pos, SEEK_SET);
+        emdgm_type = UNKNOWN;
       }
 
       /* handle a valid datagram */
       if (status == MB_SUCCESS && emdgm_type != UNKNOWN) {
+
+        /* report problem */
+        if (mb_io_ptr->file_pos > dgm_end && verbose >= 0) {
+          mbr_kemkmall_report_skipped(&skip_reported);
+          fprintf(stderr, "MBF_KEMKMALL skipped %ld bytes before record %.4s at file pos %ld\n",
+                          mb_io_ptr->file_pos - dgm_end, header.dgmType, mb_io_ptr->file_pos);
+        }
+        dgm_end = mb_io_ptr->file_pos + (long)header.numBytesDgm;
 
         /* #XMT and #XMS datagrams are only written by MB-System, so the #MRZ soundings include
             MB-System beamflags - this matters if there is no #XMB datagram, which is only written
@@ -4590,17 +4626,15 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
             /* parse the dgm to get additional info about ping. */
             /* this is necessary to insure multi-TX/RX and dual-swath modes are handled correctly. */
 
-            /* get ping info */
-            /* skip past the header and the 2 shorts that make up the dgm partition part */
-            offset = (mb_io_ptr->file_pos + MBSYS_KMBES_HEADER_SIZE + sizeof(int));
+            /* get the ping number, which follows the header */
+            offset = (mb_io_ptr->file_pos + MBSYS_KMBES_HEADER_SIZE);
             fseek(mb_io_ptr->mbfp, offset, SEEK_SET);
 
-            read_len = 12;
+            read_len = sizeof(pingCnt);
             status = mb_fileio_get(verbose, mbio_ptr, (void *)&buffer[0], &read_len, error);
 
             if (status == MB_SUCCESS) {
 
-              /* EMdgmMbody - information of transmitter and receiver used to find data in datagram */
               index = 0;
               mb_get_binary_short(true, &buffer[index], &(pingCnt));
 
@@ -4610,19 +4644,16 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
               dgm_index.emdgm_type = emdgm_type;
               memcpy(&dgm_index.header, &header, sizeof(struct mbsys_kmbes_header));
               dgm_index.file_pos = mb_io_ptr->file_pos;
-              dgm_index.ping_num = cmnPart.pingCnt;
+              dgm_index.ping_num = pingCnt;
               dgm_index.rx_per_ping = 0;
               dgm_index.rx_index = 0;
               dgm_index.swaths_per_ping = 0;
 #ifdef MBR_KEMKMALL_DEBUG
               int time_i[7];
               mb_get_date(verbose, dgm_index.time_d, time_i);
-              fprintf(stderr,"%.4s:%2d pos:%10ld nbytes:%6u %4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d.%6.6d Cnt:%6d rxFans:%d:%d swaths:%d along:%d tx:%d rx:%d numrx:%d alg:%d\n",
+              fprintf(stderr,"%.4s:%2d pos:%10ld nbytes:%6u %4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d.%6.6d Cnt:%6d\n",
                       header.dgmType,emdgm_type,dgm_index.file_pos,header.numBytesDgm,
-                      time_i[0],time_i[1],time_i[2],time_i[3],time_i[4],time_i[5],time_i[6],
-                      cmnPart.pingCnt, cmnPart.rxFansPerPing, cmnPart.rxFanIndex,
-                      cmnPart.swathsPerPing, cmnPart.swathAlongPosition, cmnPart.txTransducerInd,
-                      cmnPart.rxTransducerInd, cmnPart.numRxTransducers, cmnPart.algorithmType);
+                      time_i[0],time_i[1],time_i[2],time_i[3],time_i[4],time_i[5],time_i[6], pingCnt);
 #endif
 
               status = mbr_kemkmall_add_dgm_to_dgm_index_table(verbose, dgm_index_table, &dgm_index, error);
@@ -4676,6 +4707,12 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
         mb_io_ptr->file_pos = ftell(mb_io_ptr->mbfp);
       }
     }
+  }
+
+  /* report data behind the last datagram, e.g. of a file that was cut off */
+  if (dgm_end < file_size && verbose >= 0) {
+    mbr_kemkmall_report_skipped(&skip_reported);
+    fprintf(stderr, "MBF_KEMKMALL skipped %ld bytes at the end of the file\n", file_size - dgm_end);
   }
 
   /* set indexed flag */

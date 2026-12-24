@@ -2,13 +2,15 @@
 
 # See README file for copying and redistribution conditions.
 
-"""Tests of whole KMALL files (format 261): the datagrams must be the same behind mbcopy and mbpreprocess.
+"""Tests of whole KMALL files (format 261): the datagrams must be the same behind mbcopy and mbpreprocess, and damage to
+one datagram must not cost any other one.
 
 The survey data are two pings of an EM 304 with two swaths each (NOAA Ship Okeanos Explorer, cruise EX2101, whole
 datagrams copied from the raw file). No water column data (#MWC) that can be redistributed exist, so they are made
 here: each datagram belongs to a real swath and holds numbers that make misplaced samples visible.
 """
 
+import datetime
 import lzma
 import os
 import struct
@@ -67,6 +69,12 @@ def with_version(datagram, version):
   return datagram[:8] + bytes([version]) + datagram[9:]
 
 
+def with_bytes(datagram, position, new):
+  """A datagram with other bytes at a position, which counts from the end if it is negative."""
+  start = position % len(datagram)
+  return datagram[:start] + new + datagram[start + len(new):]
+
+
 class KmallFilesTest(unittest.TestCase):
 
   @classmethod
@@ -94,6 +102,22 @@ class KmallFilesTest(unittest.TestCase):
       for output in 'copy.mb261', name.replace('.kmall', '') + '.mb261':
         with open(os.path.join(directory, output), 'rb') as f:
           yield output, f.read()
+
+  def messages(self, data):
+    """What a program that reads a file writes to the standard error output."""
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+        f.write(data)
+      return self.run_program(directory, 'mbinfo', '-F261', '-Iline.kmall')[1]
+
+  def assert_datagrams(self, written, expected):
+    """A written file has to hold the expected datagrams: position (#SPO) and clock (#SCL) byte for byte, motion (#SKM)
+    and survey data (#MRZ) by their headers, as mbpreprocess changes values in them."""
+    for name in '#SPO', '#SCL':
+      self.assertEqual(sorted(select(written, name)), sorted(datagram for datagram in expected if kind(datagram) == name))
+    for name, size in ('#SKM', 20), ('#MRZ', 36):
+      self.assertEqual(sorted(datagram[:size] for datagram in select(written, name)),
+                       sorted(datagram[:size] for datagram in expected if kind(datagram) == name))
 
   def testWaterColumnFile(self):
     for phase in 0, 1, 2:
@@ -124,6 +148,36 @@ class KmallFilesTest(unittest.TestCase):
         with self.subTest(output=output, water=water):
           self.assertEqual(select(written, '#MWC'), select(data, '#MWC'))
 
+  def testClosingSizes(self):
+    """Each datagram ends with its size. It is 0 in the motion datagrams that are made of the navigation of the HISAS
+    sonar of HUGIN AUVs."""
+    original = list(datagrams(self.kmall))
+    data = b''.join(with_bytes(datagram, -4, bytes(4)) if kind(datagram) in ('#SKM', '#SCL') else datagram
+                    for datagram in original)
+    for output, written in self.outputs(data):
+      with self.subTest(output=output):
+        self.assert_datagrams(written, original)
+        for datagram in datagrams(written):
+          self.assertEqual(datagram[:4], datagram[-4:])
+    self.assertNotIn('skipped', self.messages(data))
+
+  def testWrongSize(self):
+    """A datagram with a wrong size at its start cannot be read, but all other ones can."""
+    original = list(datagrams(self.kmall))
+    for name in '#SPO', '#SKM', '#MRZ':
+      wrong = [kind(datagram) for datagram in original].index(name)
+      size = len(original[wrong])
+      for new in 0, size + 5, len(self.kmall), 0xffffffff:
+        changed = list(original)
+        changed[wrong] = with_bytes(original[wrong], 0, struct.pack('<I', new))
+        data = b''.join(changed)
+        for output, written in self.outputs(data):
+          with self.subTest(name=name, new=new, output=output):
+            self.assert_datagrams(written, [d for d in original[:wrong] + original[wrong + 1:]
+                                            if name != '#MRZ' or kind(d) != name] +
+                                  (select(written, '#MRZ') if name == '#MRZ' else []))
+        with self.subTest(name=name, new=new):
+          self.assertIn('skipped %d bytes before record' % size, self.messages(data))
 
 if __name__ == '__main__':
   unittest.main()
