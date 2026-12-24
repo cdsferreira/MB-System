@@ -1217,8 +1217,11 @@ less than the specified threshold value for some data formats. The relevant
 formats are 3D at Depth lidar (232 and 233).
 .TP
 .B --ignore-water-column
-This option leaves the water column records of Reson 7k (format 88) and Teledyne 7k3
-(format 89) data out of the output file.
+This option leaves the water column records of Reson 7k (format 88), Teledyne 7k3
+(format 89) and Kongsberg kmall (format 261) data out of the output file. Kmall files can hold
+the water column of each ping, if the sonar was set to record it and not to put it in separate
+files (.kmwcd). This makes them, and the output files of \fBmbpreprocess\fP and
+\fBmbprocess\fP, several times larger.
 .TP
 .B --head1-offsets\fP=\fIX/Y/Z/HEADING/ROLL/PITCH\fP
 This option specifies the positional and angular offsets of optical head 1 relative

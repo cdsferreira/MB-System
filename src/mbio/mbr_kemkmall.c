@@ -9850,6 +9850,27 @@ int mbr_kemkmall_wr_unknown(int verbose, size_t *bufferalloc, char **bufferptr, 
 
 };
 /*--------------------------------------------------------------------*/
+/* Write the #MWC datagrams of the current ping. Those of some swaths may be missing, and there are
+   none after mbsys_kmbes_preprocess() has been told to leave them out. */
+static int mbr_kemkmall_wr_water_column(int verbose, size_t *bufferalloc, char **bufferptr, void *mbio_ptr, void *store_ptr, int *error) {
+  const struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
+  size_t size = 0;
+  int status = MB_SUCCESS;
+
+  if (store->n_mwc_read <= 0)
+    return (status);
+  for (int imwc = 0; imwc < store->n_mwc_needed && status == MB_SUCCESS; imwc++) {
+    if (store->mwc[imwc].cmnPart.rxFansPerPing == 0 || store->mwc[imwc].cmnPart.pingCnt != store->mwc_pingCnt)
+      continue;
+    status = mbr_kemkmall_wr_mwc(verbose, bufferalloc, bufferptr, store_ptr, imwc, &size, error);
+    if (status == MB_SUCCESS)
+      status = mb_fileio_put(verbose, mbio_ptr, (char *)(*bufferptr), &size, error);
+  }
+  return (status);
+}
+
+/*--------------------------------------------------------------------*/
+
 int mbr_kemkmall_wr_data(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
@@ -10009,6 +10030,9 @@ int mbr_kemkmall_wr_data(int verbose, void *mbio_ptr, void *store_ptr, int *erro
         if (status == MB_SUCCESS)
           status = mb_fileio_put(verbose, mbio_ptr, (char *)(*bufferptr), &size, error);
       }
+      /* #MWC - water column data, if there are any for this ping */
+      if (status == MB_SUCCESS)
+        status = mbr_kemkmall_wr_water_column(verbose, bufferalloc, bufferptr, mbio_ptr, store_ptr, error);
       /* #XMT - multibeam corrected beam angles and travel times (MB-System only) */
       for (int ixmt=0;ixmt<store->n_mrz_read;ixmt++) {
         status = mbr_kemkmall_wr_xmt(verbose, bufferalloc, bufferptr, store_ptr, ixmt, &size, error);
@@ -10022,16 +10046,8 @@ int mbr_kemkmall_wr_data(int verbose, void *mbio_ptr, void *store_ptr, int *erro
       break;
 
     case MB_DATA_WATER_COLUMN:
-      /* #MWC - multibeam water column datagram - write only the datagrams of the current
-         ping (a fan may be missing at the start or end of a file) */
-      for (int imwc=0;imwc< store->n_mwc_needed;imwc++) {
-        if (store->mwc[imwc].cmnPart.rxFansPerPing == 0
-            || store->mwc[imwc].cmnPart.pingCnt != store->mwc_pingCnt)
-          continue;
-        status = mbr_kemkmall_wr_mwc(verbose, bufferalloc, bufferptr, store_ptr, imwc, &size, error);
-        if (status == MB_SUCCESS)
-          status = mb_fileio_put(verbose, mbio_ptr, (char *)(*bufferptr), &size, error);
-      }
+      /* #MWC - multibeam water column datagrams of a ping without #MRZ datagrams */
+      status = mbr_kemkmall_wr_water_column(verbose, bufferalloc, bufferptr, mbio_ptr, store_ptr, error);
       break;
 
     case MB_DATA_NAV3:

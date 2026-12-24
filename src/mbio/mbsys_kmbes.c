@@ -1162,6 +1162,20 @@ struct mbsys_kmbes_stored_swath {
 static bool mbsys_kmbes_soundspeed_possible(double soundspeed) { return soundspeed > 1000.0 && soundspeed < 2000.0; }
 
 /*--------------------------------------------------------------------*/
+/* Change the times of the water column datagrams of a ping by the same amount as those of its swaths (s):
+    the reader puts the datagrams of a file in order by their times. */
+static void mbsys_kmbes_change_wc_time(struct mbsys_kmbes_struct *store, double time_change) {
+  for (int imwc = 0; imwc < MBSYS_KMBES_MAX_NUM_MWC_DGMS; imwc++) {
+    struct mbsys_kmbes_mwc *mwc = &store->mwc[imwc];
+    if (mwc->cmnPart.rxFansPerPing > 0 && mwc->cmnPart.pingCnt == store->mwc_pingCnt) {
+      const double time_d = (double)mwc->header.time_sec + MBSYS_KMBES_NANO * mwc->header.time_nanosec + time_change;
+      mwc->header.time_sec = (unsigned int)floor(time_d);
+      mwc->header.time_nanosec = (unsigned int)((time_d - (double)mwc->header.time_sec) * 1.0e9);
+    }
+  }
+}
+
+/*--------------------------------------------------------------------*/
 /* Get the sound speed profile of the file for mb_rt(). Like in mbprocess it goes from the surface
     to 12000 m, and points that are not deeper than the one before are left out. Return NULL if
     there is none. */
@@ -1672,6 +1686,10 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
   double soundspeed;
   double soundspeednew;
 
+  /* if requested ignore water column data (will not be included in any output file) */
+  if (store_ptr != NULL && pars->ignore_water_column)
+    store->n_mwc_read = 0;
+
   /* if called with store_ptr == NULL then called after mb_read_init() but before
       any data are read - for some formats this allows kluge options to set special
       reading conditions/behaviors */
@@ -1705,6 +1723,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
               time_i_old[0], time_i_old[1], time_i_old[2], time_i_old[3], time_i_old[4], time_i_old[5], time_i_old[6],
               time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5], time_i[6],
               store->mrz[0].cmnPart.pingCnt);
+      if (store->n_mwc_read > 0)
+        mbsys_kmbes_change_wc_time(store, time_change);
     }
 
     /*--------------------------------------------------------------*/
@@ -4429,6 +4449,8 @@ int mbsys_kmbes_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int tim
       store->time_d = time_d;
       xms->header.time_sec = (unsigned int)floor(time_d);
       xms->header.time_nanosec = (unsigned int)((time_d - (double)xms->header.time_sec) * 1.0e9);
+      if (store->n_mwc_read > 0)
+        mbsys_kmbes_change_wc_time(store, time_d - time_d_ref);
     }
 
     /* loop over all sub-pings */

@@ -96,6 +96,12 @@ def with_samples(swath, total):
   return struct.pack('<I', size) + swath[4:-4] + bytes(2 * more) + struct.pack('<I', size)
 
 
+def seconds(datagram):
+  """The time of a datagram."""
+  time, nanoseconds = struct.unpack_from('<2I', datagram, 12)
+  return time + 1.0e-9 * nanoseconds
+
+
 class KmallFilesTest(unittest.TestCase):
 
   @classmethod
@@ -147,6 +153,38 @@ class KmallFilesTest(unittest.TestCase):
       for output, written in self.outputs(data, 'line.kmwcd'):
         with self.subTest(output=output, phase=phase):
           self.assertEqual(select(written, '#MWC'), water)
+
+  def testWaterColumnOfPings(self):
+    """The water column can be in the survey file, and pings without it are possible. It stays through all programs, unless
+    it is left out with an option of mbpreprocess."""
+    swaths = select(self.kmall, '#MRZ')
+    for having in (0, 1, 2, 3), (2, 3), (1,), (0, 3):
+      water = [water_column(swaths[i]) for i in having]
+      data = self.kmall + b''.join(water)
+      for output, written in self.outputs(data):
+        with self.subTest(having=having, output=output):
+          self.assertEqual(select(written, '#MWC'), water)
+          self.assert_datagrams(written, list(datagrams(self.kmall)))
+      without = dict(self.outputs(data, options=['--ignore-water-column']))['line.mb261']
+      with self.subTest(having=having, output='without water column'):
+        self.assertEqual(select(without, '#MWC'), [])
+        self.assert_datagrams(without, list(datagrams(self.kmall)))
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.mb261'), 'wb') as f:
+        f.write(written)
+      self.run_program(directory, 'mbset', '-F261', '-Iline.mb261', '-PDRAFTMODE:1', '-PDRAFTOFFSET:0.0')
+      self.run_program(directory, 'mbprocess', '-F261', '-Iline.mb261')
+      with open(os.path.join(directory, 'linep.mb261'), 'rb') as f:
+        self.assertEqual(select(f.read(), '#MWC'), water)
+    # with a new time of the pings the water column gets it as well, and stays with its ping
+    data = self.kmall + b''.join(water_column(swath) for swath in swaths)
+    later = dict(self.outputs(data, options=['--time-latency-constant=-60.0', '--time-latency-apply-survey']))['line.mb261']
+    for output, written in ('line.mb261', later), ('copy.mb261', dict(self.outputs(later))['copy.mb261']):
+      with self.subTest(output=output, time='changed'):
+        self.assertEqual([kind(datagram) for datagram in select(written, '#MRZ', '#MWC')], 2 * ['#MRZ', '#MRZ', '#MWC', '#MWC'])
+        for name in '#MRZ', '#MWC':
+          for swath, datagram in zip(swaths, select(written, name)):
+            self.assertAlmostEqual(seconds(datagram) - seconds(swath), 60.0, delta=0.00001)
 
   def testVersions(self):
     """The versions have to stay: a clock deviation (#SCL) is in nanoseconds in version 0 and in microseconds in version 1,
