@@ -313,6 +313,28 @@ class MbcopyTest(unittest.TestCase):
           self.assertIn('Output format 71', messages)
           self.assertFalse(os.path.exists(os.path.join(folder, 'other')))
 
+  def testStandardOutput(self):
+    # Without -O the output goes to the standard output, or is refused if a library writes the files.
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    for file_format, name in ((58, 'mb58/0008_20111219_210356_METEOR_EM122.snipped.all'),
+                              (71, 'mb71/TN136HS.309.snipped.mb71'),
+                              (261, 'mb261/0367_20240503_073513_EX2401_MB.snipped.kmall'),
+                              (160, 'mb160/TN136HS.309.snipped.mb160')):
+      with self.subTest(format=file_format), tempfile.TemporaryDirectory() as folder:
+        source = os.path.join(testdata, name)
+        code, messages = self.copy(folder, source, 'copy', '-N', '-F%d/%d' % (file_format, file_format))
+        self.assertEqual(0, code, messages)
+        result = subprocess.run([os.path.abspath(self.cmd), '-N', '-F%d/%d' % (file_format, file_format), '-I' + source],
+                                cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual(['copy'], os.listdir(folder))
+        if file_format == 160:
+          self.assertEqual(2, result.returncode)
+          self.assertIn(b'Multibeam File <stdout> not initialized for writing', result.stderr)
+        else:
+          self.assertEqual(0, result.returncode)
+          with open(os.path.join(folder, 'copy'), 'rb') as copy:
+            self.assertTrue(result.stdout == copy.read())
+
 
 if __name__ == '__main__':
   unittest.main()

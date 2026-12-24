@@ -41,6 +41,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "mb_define.h"
 #include "mb_io.h"
 #include "mb_status.h"
@@ -74,7 +79,13 @@ int mb_fileio_open(int verbose, void *mbio_ptr, int *error) {
     }
   }
   else if (mb_io_ptr->filemode == MB_FILEMODE_WRITE) {
-    if ((mb_io_ptr->mbfp = fopen(mb_io_ptr->file, "wb")) == NULL) {
+    if (strcmp(mb_io_ptr->file, "stdout") == 0) {
+#ifdef _WIN32
+      _setmode(_fileno(stdout), _O_BINARY);
+#endif
+      mb_io_ptr->mbfp = stdout;
+    }
+    else if ((mb_io_ptr->mbfp = fopen(mb_io_ptr->file, "wb")) == NULL) {
       *error = MB_ERROR_OPEN_FAIL;
       status = MB_FAILURE;
     }

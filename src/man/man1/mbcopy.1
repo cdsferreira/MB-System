@@ -200,7 +200,9 @@ of its operation and then exit immediately.
 .B \-\-input=infile \-Iinfile
 Data file from which the input data will be read. If
 no input file is specified, the input will be read
-from stdin. Default: \fIinfilename\fP = stdin.
+from stdin. This is not possible for formats 58, 59, 75, 76, 88, 89, 121, 160,
+167, 181, 221, 222, 241, 251, and 261, which need an input file.
+Default: \fIinfilename\fP = stdin.
 .TP
 .B \-\-lonflip=lonflip \-Llonflip
 Sets the range of the longitude values returned.
@@ -240,7 +242,8 @@ exit immediately.
 .B \-\-output=outfile \-Ooutfile
 Data file to which the output data will be written. If
 no output file is specified, the output will be written to
-stdout. Default: \fIoutfilename\fP = stdout.
+stdout. This is not possible for formats 75, 76, 121, 160, 167, and 181, which
+need an output file. Default: \fIoutfilename\fP = stdout.
 .TP
 .B \-\-ping\-average=pings \-Ppings
 Sets the ping averaging of the input data. If \fIpings\fP = 1, then

@@ -45,6 +45,8 @@
 #include "gsf.h"
 #endif
 #ifdef _WIN32
+#	include <fcntl.h>
+#	include <io.h>
 /* Windows lacks SunRPC/TIRPC, so use the mb_xdr_win32 replacement */
 #	include <mb_xdr_win32.h>
 #endif
@@ -293,13 +295,25 @@ int mb_write_init(int verbose, char *file, int format, void **mbio_ptr, int *bea
 		return (status);
 	}
 
+	/* the libraries that write these files cannot write to the standard output */
+	if (strcmp(file, "stdout") == 0 &&
+	    (mb_io_ptr->filetype == MB_FILETYPE_GSF || mb_io_ptr->filetype == MB_FILETYPE_NETCDF ||
+	     mb_io_ptr->filetype == MB_FILETYPE_SURF || mb_io_ptr->filetype == MB_FILETYPE_SEGY)) {
+		*error = MB_ERROR_OPEN_FAIL;
+		status = MB_FAILURE;
+	}
+
 	/* handle normal or xdr files to be opened
 	   directly with fopen */
-	if (mb_io_ptr->filetype == MB_FILETYPE_NORMAL || mb_io_ptr->filetype == MB_FILETYPE_XDR) {
+	else if (mb_io_ptr->filetype == MB_FILETYPE_NORMAL || mb_io_ptr->filetype == MB_FILETYPE_XDR) {
 		/* open the first file */
 		const char stdout_string[] = "stdout";
-		if (strncmp(file, stdout_string, 6) == 0)
+		if (strncmp(file, stdout_string, 6) == 0) {
+#ifdef _WIN32
+			_setmode(_fileno(stdout), _O_BINARY);
+#endif
 			mb_io_ptr->mbfp = stdout;
+		}
 		else if ((mb_io_ptr->mbfp = fopen(mb_io_ptr->file, "wb")) == NULL) {
 			*error = MB_ERROR_OPEN_FAIL;
 			status = MB_FAILURE;
