@@ -38,7 +38,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#include "levitus.h"
+#include <levitus.h>  // made in the build folder; not a copy that an older build left beside this file
 
 #include "mb_define.h"
 #include "mb_format.h"

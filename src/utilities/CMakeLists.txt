@@ -83,10 +83,12 @@ foreach(executable ${executables})
   target_link_libraries(${executable} PRIVATE mbio mbbsio mbaux mbsapi mbgsf)
 endforeach()
 
-add_executable(mblevitus mblevitus.cc levitus.h)
+add_executable(mblevitus mblevitus.cc ${CMAKE_CURRENT_BINARY_DIR}/levitus.h)
+target_include_directories(mblevitus BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(mblevitus PRIVATE mbio mbbsio mbaux mbsapi mbgsf)
 
-add_executable(mbconfig mbconfig.cc levitus.h)
+add_executable(mbconfig mbconfig.cc ${CMAKE_CURRENT_BINARY_DIR}/levitus.h)
+target_include_directories(mbconfig BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(mbconfig PRIVATE mbio mbbsio mbaux mbsapi mbgsf)
 
 # Escape backslashes (e.g. from a Windows path like C:\otps) so that
@@ -95,7 +97,8 @@ target_link_libraries(mbconfig PRIVATE mbio mbbsio mbaux mbsapi mbgsf)
 # escape sequences such as \t or \n.
 string(REPLACE "\\" "\\\\" otpsDir_escaped "${otpsDir}")
 
-file(WRITE levitus.h
+# in the build folder, as it holds the install folder of this build
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/levitus.h
   "const char *levitusfile = \"${CMAKE_INSTALL_PREFIX}/${levitusDir}/LevitusAnnual82.dat\";\nconst char *otps_location = \"${otpsDir_escaped}\";\n")
 
 target_link_libraries(mbsvpselect PRIVATE LibPROJ::LibPROJ)

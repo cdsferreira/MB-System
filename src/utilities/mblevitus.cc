@@ -54,7 +54,7 @@
 #include "mb_status.h"
 
 #ifndef _WIN32
-#include "levitus.h"
+#include <levitus.h>  // made in the build folder; not a copy that an older build left beside this file
 #endif
 
 #ifdef _WIN32
