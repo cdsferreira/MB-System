@@ -972,6 +972,10 @@ int mbr_em710mba_rd_start(int verbose, void *mbio_ptr, int swap, struct mbsys_si
 				mb_get_double(&(store->par_dso), &line[4], len - 5);
 			else if (strncmp("DSF=", line, 4) == 0)
 				mb_get_double(&(store->par_dsf), &line[4], len - 5);
+			/* older versions of this program library wrote an empty DSH entry without the
+			   comma after it, so that the next entry follows directly (DSH=APS=2,) */
+			else if (strncmp("DSH=APS=", line, 8) == 0)
+				mb_get_int(&(store->par_aps), &line[8], len - 9);
 			else if (strncmp("DSH=", line, 4) == 0) {
 				store->par_dsh[0] = line[4];
 				store->par_dsh[1] = line[5];
@@ -5996,62 +6000,64 @@ int mbr_em710mba_wr_start(int verbose, void *mbio_ptr, int swap, struct mbsys_si
 	sprintf(&buff[buff_len], "APS=%d,", store->par_aps);
 	buff_len = strlen(buff);
 
+	/* the values of the position systems are written also if there is no quality entry
+	    (P1Q, P2Q, P3Q), which the files of older SIS and MB-System versions do not have */
 	if (store->par_p1q) {
 		sprintf(&buff[buff_len], "P1Q=%d,", store->par_p1q);
 		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1M=%d,", store->par_p1m);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1T=%d,", store->par_p1t);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1Z=%.3f,", store->par_p1z);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1X=%.3f,", store->par_p1x);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1Y=%.3f,", store->par_p1y);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1D=%.1f,", store->par_p1d);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P1G=%s,", store->par_p1g);
-		buff_len = strlen(buff);
 	}
+	sprintf(&buff[buff_len], "P1M=%d,", store->par_p1m);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1T=%d,", store->par_p1t);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1Z=%.3f,", store->par_p1z);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1X=%.3f,", store->par_p1x);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1Y=%.3f,", store->par_p1y);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1D=%.1f,", store->par_p1d);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P1G=%s,", store->par_p1g);
+	buff_len = strlen(buff);
 	if (store->par_p2q) {
 		sprintf(&buff[buff_len], "P2Q=%d,", store->par_p2q);
 		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2M=%d,", store->par_p2m);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2T=%d,", store->par_p2t);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2Z=%.3f,", store->par_p2z);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2X=%.3f,", store->par_p2x);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2Y=%.3f,", store->par_p2y);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2D=%.3f,", store->par_p2d);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P2G=%s,", store->par_p2g);
-		buff_len = strlen(buff);
 	}
+	sprintf(&buff[buff_len], "P2M=%d,", store->par_p2m);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2T=%d,", store->par_p2t);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2Z=%.3f,", store->par_p2z);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2X=%.3f,", store->par_p2x);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2Y=%.3f,", store->par_p2y);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2D=%.3f,", store->par_p2d);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P2G=%s,", store->par_p2g);
+	buff_len = strlen(buff);
 	if (store->par_p3q) {
 		sprintf(&buff[buff_len], "P3Q=%d,", store->par_p3q);
 		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3M=%d,", store->par_p3m);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3T=%d,", store->par_p3t);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3Z=%.3f,", store->par_p3z);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3X=%.3f,", store->par_p3x);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3Y=%.3f,", store->par_p3y);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3D=%.3f,", store->par_p3d);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3G=%s,", store->par_p3g);
-		buff_len = strlen(buff);
-		sprintf(&buff[buff_len], "P3S=%d,", store->par_p3s);
-		buff_len = strlen(buff);
 	}
+	sprintf(&buff[buff_len], "P3M=%d,", store->par_p3m);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3T=%d,", store->par_p3t);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3Z=%.3f,", store->par_p3z);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3X=%.3f,", store->par_p3x);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3Y=%.3f,", store->par_p3y);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3D=%.3f,", store->par_p3d);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3G=%s,", store->par_p3g);
+	buff_len = strlen(buff);
+	sprintf(&buff[buff_len], "P3S=%d,", store->par_p3s);
+	buff_len = strlen(buff);
 
 	sprintf(&buff[buff_len], "MSZ=%.3f,", store->par_msz);
 	buff_len = strlen(buff);

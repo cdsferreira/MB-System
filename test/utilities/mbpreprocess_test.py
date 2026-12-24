@@ -302,6 +302,39 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
       self.assertNotEqual(unchanged, expected)
       self.assertEqual(expected, self.recalculated(self.preprocess(first, 59, *options)))
 
+  def sensors(self, active, *changes):
+    # the EM122 file with the active position sensor (1 to 3) 5 m forward, and other changes of its installation text
+    content = self.raw[58]
+    for old, new in ((b'P%dX=0.00' % active, b'P%dX=5.00' % active), (b'APS=0', b'APS=%d' % (active - 1))) + changes:
+      self.assertEqual(1, content.count(old), old)
+      content = content.replace(old, new)
+    return content
+
+  def testPositionSensors(self):
+    # The offsets of the position sensors are written also if the quality check of a position is off (P1Q=0) or
+    # if the installation text has no such entry.
+    for active in (1, 2, 3):
+      self.write('a.mb58', self.sensors(active))
+      first = self.preprocess('a.mb58', 58)
+      expected = self.soundings(first, 59)
+      for name, entry in (('off.mb58', b'P%dQ=0'), ('none.mb58', b'Q%dP=1')):
+        self.write(name, self.sensors(active, *[(b'P%dQ=1' % n, entry % n) for n in (1, 2, 3)]))
+        output = self.preprocess(name, 58)
+        self.assertEqual(expected, self.soundings(output, 59))
+        self.run_program('mbcopy', '-F59/59', '-I' + output, '-Ocopy.mb59')
+        self.assertEqual(expected, self.soundings('copy.mb59', 59))
+
+  def testOldDepthSensorEntry(self):
+    # Older versions wrote an empty DSH entry without the comma after it.
+    self.write('a.mb58', self.sensors(3))
+    first = self.preprocess('a.mb58', 58)
+    content = self.read(first)
+    self.assertIn(b',DSH=NI,APS=2,', content)
+    old = content.replace(b',DSO=0.000000,', b',DSO=0.000000000,').replace(b',DSH=NI,APS=2,', b',DSH=APS=2,')
+    self.assertEqual(len(content), len(old))
+    self.write('old.mb59', old)
+    self.assertEqual(self.soundings(first, 59), self.soundings('old.mb59', 59))
+
 
 if __name__ == '__main__':
   unittest.main()
