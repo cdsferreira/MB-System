@@ -150,6 +150,28 @@ systems, then only the time stamp, navigation, and beam values will
 be copied.  The use of ping averaging also causes a partial data stream
 to be passed, even when compatible or identical input and output formats
 are specified (see the \fB\-P\fP option).
+
+Format 71 (MBF_MBLDEOIH) can hold the values of a partial data stream from
+all formats and is the recommended output format for such copies. The files of
+many other formats need data records of their own sonar system, which a partial
+data stream does not contain: without them the files could not be read again, or
+would have no soundings, or wrong times or positions. These formats are 17, 21,
+26, 32, 33, 41, 51, 53, 54, 56, 58, 59, 61 to 64, 75, 76, 81 to 84, 88, 89, 91 to
+94, 101, 102, 111, 112, 121, 131 to 133, 141, 142, 151, 160, 170, 173, 177, 181 to
+183, 191, 192, 201, 211, 212, 221, 222, 231 to 234, 241, 261, 271, and 272.
+\fBmbcopy\fP refuses partial copies to them and makes no output file, unless there
+are no survey pings to copy, for example in the time window, but only comments.
+
+If a ping has more beams than the output format can hold, only the beams around the
+nadir are part of a partial data stream, and \fBmbcopy\fP gives a warning: the good
+sounding nearest to the sonar is the middle one of the copied beams. For example
+formats 42 and 43 hold at most 151 beams and format 57 at most 255 beams of a ping.
+The formats of single beam echosounders get the depth of this one sounding.
+
+Values that an output format has no place for are lost. For example formats 11 to 25
+hold no sidescan, alongtrack distances, or sonar depths; formats 42 and 43 hold no
+sonar depths; formats 42, 43, and 57 get no sidescan from Kmall files; and formats 72
+and 251 hold no amplitudes or sidescan.
 Default: \fIinformat\fP = 11; \fIoutformat\fP = 11.
 .TP
 .B \-\-frequency\-range=fmin/fmax \-Kfmin/fmax
@@ -226,7 +248,8 @@ that number of input pings will be averaged to produce one output
 ping.  If \fIpings\fP = 0, then the ping averaging will automatically
 be done so that the along-track ping spacing is equal to the across-track
 beam spacing. If ping averaging is used (\fIpings\fP != 1), then
-only a partial data stream can be copied (see the \fB\-F\fP option).
+only a partial data stream can be copied, which many output formats
+do not allow (see the \fB\-F\fP option); format 71 can always be used.
 Default: \fIpings\fP = 1 (no ping averaging).
 .TP
 .B \-\-sleep\-factor=sleep_factor \-Qsleep_factor

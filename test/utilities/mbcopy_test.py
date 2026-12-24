@@ -6,7 +6,10 @@
 
 """Tests for mbcopy command line app."""
 
+import lzma
+import math
 import os
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -77,7 +80,155 @@ class MbcopyTest(unittest.TestCase):
           start += struct.unpack_from('>I', data, start + 4)[0]
         self.assertGreater(records, 17)
 
-  # TODO(schwehr): Add tests of actual usage.
+  def copy(self, folder, source, target, *options):
+    """Run mbcopy in a folder and return the exit code and the messages."""
+    result = subprocess.run([os.path.abspath(self.cmd)] + list(options) + ['-I' + source, '-O' + target], cwd=folder,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+    return result.returncode, result.stdout.decode(errors='replace')
+
+  def values(self, folder, file_format, name, *options):
+    """The values that mblist gives for a file, as lists of numbers."""
+    output = subprocess.check_output([os.path.abspath('../../src/utilities/mblist'), '-F%d' % file_format, '-I' + name] +
+                                     list(options), cwd=folder, stderr=subprocess.DEVNULL, timeout=120)
+    return [[float(value) for value in line.split()] for line in output.decode().splitlines()]
+
+  def soundings(self, folder, file_format, name):
+    """The good soundings of a file as lists of time, beam number, depth, acrosstrack and alongtrack distance."""
+    return self.values(folder, file_format, name, '-MA', '-OM#zDE')
+
+  def pings(self, folder, file_format, name, fields='zDE'):
+    """The good soundings of each ping: beam number and list of depth, acrosstrack and alongtrack distance."""
+    pings = []
+    for beam, *values in self.values(folder, file_format, name, '-MA', '-O#' + fields):
+      if not pings or beam <= max(pings[-1]):
+        pings.append({})
+      pings[-1][int(beam)] = values
+    return pings
+
+  def nadir(self, ping):
+    """The beam number of the good sounding nearest to the sonar."""
+    return min(ping, key=lambda beam: math.hypot(ping[beam][1], ping[beam][2]))
+
+  def kmall(self, folder):
+    """Two KMALL files: a ping with 800 beams, and two pings with two swaths each."""
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata/mb261')
+    shutil.copyfile(os.path.join(testdata, '0367_20240503_073513_EX2401_MB.snipped.kmall'),
+                    os.path.join(folder, 'one.kmall'))
+    with lzma.open(os.path.join(testdata, 'EX2101_0351_cut.kmall.xz')) as source:
+      with open(os.path.join(folder, 'two.kmall'), 'wb') as target:
+        target.write(source.read())
+    return 'one.kmall', 'two.kmall'
+
+  def testCopyToOtherSonarSystem(self):
+    # All good soundings must be the same in formats without a largest number of beams. The copy in format 71 starts with
+    # comments.
+    with tempfile.TemporaryDirectory() as folder:
+      for name in self.kmall(folder):
+        source = self.soundings(folder, 261, name)
+        self.assertGreater(len(source), 700)
+        self.assertEqual(0, self.copy(folder, name, 'copy.mb71', '-F261/71')[0])
+        for source_format, source_name, target_format in ((261, name, 71), (261, name, 251), (71, 'copy.mb71', 251)):
+          with self.subTest(name=name, source=source_format, target=target_format):
+            code, messages = self.copy(folder, source_name, 'other', '-F%d/%d' % (source_format, target_format))
+            self.assertEqual(0, code, messages)
+            target = self.soundings(folder, target_format, 'other')
+            self.assertEqual(len(source), len(target))
+            for before, after in zip(source, target):
+              for i, tolerance in (0, 0.001), (2, 0.5), (3, 0.5), (4, 0.5):
+                self.assertAlmostEqual(before[i], after[i], delta=tolerance)
+
+  def testCopyToFewerBeams(self):
+    # Formats 43 and 57 hold at most 151 and 255 beams: only the ones around the nadir are copied, and mbcopy says so.
+    with tempfile.TemporaryDirectory() as folder:
+      for name, beams_source in zip(self.kmall(folder), (800, 1600)):
+        source = self.pings(folder, 261, name)
+        for target_format, beams, tolerance in (43, 151, 0.01), (57, 255, 0.3):
+          with self.subTest(name=name, target=target_format):
+            code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format)
+            self.assertEqual(0, code, messages)
+            self.assertIn('format %d holds at most %d beams of a ping, so of the %d beams only those around the nadir are copied'
+                          % (target_format, beams, beams_source), messages)
+            target = self.pings(folder, target_format, 'other')
+            self.assertEqual(len(source), len(target))
+            for before, after in zip(source, target):
+              first = self.nadir(before) - beams // 2
+              self.assertEqual({beam - first for beam in before if first <= beam < first + beams}, set(after))
+              for beam, values in after.items():
+                for value_before, value in zip(before[beam + first], values):
+                  self.assertAlmostEqual(value_before, value, delta=tolerance)
+
+  def testPingAveraging(self):
+    with tempfile.TemporaryDirectory() as folder:
+      name = self.kmall(folder)[1]
+      times = sorted({values[0] for values in self.soundings(folder, 261, name)})
+      self.assertEqual(2, len(times))
+      # the second file starts with comments
+      self.assertEqual(0, self.copy(folder, name, 'copy.mb71', '-F261/71')[0])
+      for source_format, source_name in (261, name), (71, 'copy.mb71'):
+        with self.subTest(source=source_format):
+          code, messages = self.copy(folder, source_name, 'average.mb71', '-F%d/71' % source_format, '-P2')
+          self.assertEqual(0, code, messages)
+          target = sorted({values[0] for values in self.soundings(folder, 71, 'average.mb71')})
+          self.assertEqual(1, len(target))
+          self.assertAlmostEqual(0.5 * sum(times), target[0], delta=0.002)
+          # each depth is the mean of the good soundings of the beam
+          depths = {}
+          for ping in self.pings(folder, 261, name):
+            for beam, values in ping.items():
+              depths.setdefault(beam, []).append(values[0])
+          average = self.pings(folder, 71, 'average.mb71')[0]
+          self.assertEqual(set(depths), set(average))
+          for beam, values in depths.items():
+            self.assertAlmostEqual(sum(values) / len(values), average[beam][0], delta=0.1)
+
+  def testPingAveragingOfOddNumber(self):
+    # The last ping of a file with three pings is an average of its own.
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata/mb56/nbp1403-filtered-em120.mb56')
+    with tempfile.TemporaryDirectory() as folder:
+      pings = self.values(folder, 56, source, '-OMXYc')
+      self.assertEqual(3, len(pings))
+      code, messages = self.copy(folder, source, 'average.mb71', '-F56/71', '-P2')
+      self.assertEqual(0, code, messages)
+      averages = self.values(folder, 71, 'average.mb71', '-OMXYc')
+      self.assertEqual(2, len(averages))
+      expected = [[0.5 * (first + second) for first, second in zip(*pings[:2])], pings[2]]
+      for average, values in zip(averages, expected):
+        for a, b, delta in zip(average, values, (0.002, 0.000001, 0.000001, 0.002)):
+          self.assertAlmostEqual(a, b, delta=delta)
+
+  def testCopyOfCommentsOnly(self):
+    # Without survey pings, here in the time window, mbcopy copies the comments also to the formats that it refuses otherwise.
+    with tempfile.TemporaryDirectory() as folder:
+      name = self.kmall(folder)[0]
+      with open(os.path.join(folder, 'notes.txt'), 'w') as notes:
+        notes.write('Survey note\n')
+      copies = [(target, []) for target in (17, 21, 56, 58, 59, 88, 94, 132, 142, 151, 183, 191, 222, 241, 272)]
+      copies.append((261, ['-P2']))
+      for target_format, options in copies:
+        with self.subTest(target=target_format):
+          code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format, '-Cnotes.txt', '-B2030/1/1/0/0/0',
+                                     '-E2031/1/1/0/0/0', *options)
+          self.assertEqual(0, code, messages)
+          comments = subprocess.check_output([os.path.abspath('../../src/utilities/mbinfo'), '-C', '-F%d' % target_format,
+                                              '-Iother'], cwd=folder, stderr=subprocess.DEVNULL, timeout=120)
+          self.assertIn(b'  Survey note\n', comments)
+          self.assertIn(b'  Output MBIO format: %d\n' % target_format, comments)
+
+  def testUnsupportedCopy(self):
+    # Files of these formats need more than the values of the pings: no output file may be made that cannot be read.
+    with tempfile.TemporaryDirectory() as folder:
+      name = self.kmall(folder)[0]
+      self.assertEqual(0, self.copy(folder, name, 'copy.mb71', '-F261/71')[0])
+      copies = [(261, name, target, []) for target in (17, 21, 41, 56, 58, 59, 75, 88, 89, 132, 142, 160, 173, 182, 201, 233,
+                                                       241, 271)]
+      copies += [(71, 'copy.mb71', 261, []), (261, name, 261, ['-P2'])]
+      for source_format, source_name, target_format, options in copies:
+        with self.subTest(source=source_format, target=target_format, options=options):
+          code, messages = self.copy(folder, source_name, 'other', '-F%d/%d' % (source_format, target_format), *options)
+          self.assertEqual(9, code, messages)
+          self.assertIn('Requested copy from format %d to format %d' % (source_format, target_format), messages)
+          self.assertIn('Output format 71', messages)
+          self.assertFalse(os.path.exists(os.path.join(folder, 'other')))
 
 
 if __name__ == '__main__':

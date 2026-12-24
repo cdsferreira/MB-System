@@ -642,7 +642,8 @@ int mbr_alm_sb2100bi(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->structure_size = sizeof(struct mbsys_sb2100_struct);
 	mb_io_ptr->data_structure_size = 0;
 	int status = mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_sb2100_struct), &mb_io_ptr->store_data, error);
-	status &= mb_mallocd(verbose, __FILE__, __LINE__, 4 * MBSYS_SB2100_PIXELS, &mb_io_ptr->saveptr1, error);
+	/* the buffer holds the largest record, that of all sidescan pixels, with its checksum and end of record */
+	status &= mb_mallocd(verbose, __FILE__, __LINE__, MBF_SB2100BI_SR_WRITE_LEN * MBSYS_SB2100_PIXELS + 6, &mb_io_ptr->saveptr1, error);
 
 	/* get store structure pointer */
 	struct mbsys_sb2100_struct *store = (struct mbsys_sb2100_struct *)mb_io_ptr->store_data;

@@ -106,6 +106,142 @@ constexpr char usage_message[] =
     "\t--verbose {-V}\n";
 
 /*--------------------------------------------------------------------*/
+/* Between the formats of two sonar systems, and with ping averaging, only the time, navigation, soundings,
+    amplitudes and sidescan of each ping are copied. Files of the following formats need more than that, namely
+    data records of their own sonar system: without them the files have no survey pings that can be read again,
+    no soundings, or wrong times or positions. */
+bool needs_full_copy(int format) {
+  switch (format) {
+  case MBF_SBIFREMR:
+  case MBF_HSATLRAW:
+  case MBF_HSUNKNWN:
+  case MBF_SB2000SB:
+  case MBF_SB2000SS:
+  case MBF_SB2100RW:
+  case MBF_EMOLDRAW:
+  case MBF_EM12IFRM:
+  case MBF_EM12DARW:
+  case MBF_EM300RAW:
+  case MBF_EM710RAW:
+  case MBF_EM710MBA:
+  case MBF_MR1PRHIG:
+  case MBF_MR1ALDEO:
+  case MBF_MR1BLDEO:
+  case MBF_MR1PRVR2:
+  case MBF_MBNETCDF:
+  case MBF_MBNCDFXT:
+  case MBF_CBAT9001:
+  case MBF_CBAT8101:
+  case MBF_HYPC8101:
+  case MBF_XTFR8101:
+  case MBF_RESON7KR:
+  case MBF_RESON7K3:
+  case MBF_BCHRTUNB:
+  case MBF_ELMK2UNB:
+  case MBF_BCHRXUNB:
+  case MBF_L3XSERAW:
+  case MBF_HSMDARAW:
+  case MBF_HSMDLDIH:
+  case MBF_DSL120PF:
+  case MBF_DSL120SF:
+  case MBF_GSFGENMB:
+  case MBF_MSTIFFSS:
+  case MBF_EDGJSTAR:
+  case MBF_EDGJSTR2:
+  case MBF_OICGEODA:
+  case MBF_OICMBARI:
+  case MBF_OMGHDCSJ:
+  case MBF_MBARROV2:
+  case MBF_SIMEKRAW:
+  case MBF_SAMESURF:
+  case MBF_HSDS2RAW:
+  case MBF_HSDS2LAM:
+  case MBF_IMAGE83P:
+  case MBF_IMAGEMBA:
+  case MBF_HYSWEEP1:
+  case MBF_XTFB1624:
+  case MBF_HISASALL:
+  case MBF_SWPLSSXI:
+  case MBF_SWPLSSXP:
+  case MBF_3DDEPTHP:
+  case MBF_3DWISSLR:
+  case MBF_3DWISSLP:
+  case MBF_3DWISSL2:
+  case MBF_WASSPENL:
+  case MBF_SEGYSEGY:
+  case MBF_MGD77TXT:
+  case MBF_KEMKMALL:
+  case MBF_R2SONICR:
+  case MBF_R2SONICP:
+    return true;
+  default:
+    return false;
+  }
+}
+/*--------------------------------------------------------------------*/
+/* Tell if a file has a survey ping within the time window and the bounds. */
+bool has_survey_pings(int verbose, char *file, int format, int lonflip, double bounds[4], int btime_i[7], int etime_i[7],
+                      double speedmin, double timegap) {
+  /* data from the standard input can be read only once */
+  if (strcmp(file, "stdin") == 0)
+    return true;
+
+  void *mbio_ptr = nullptr;
+  double btime_d;
+  double etime_d;
+  int beams_bath;
+  int beams_amp;
+  int pixels_ss;
+  int error = MB_ERROR_NO_ERROR;
+  if (mb_read_init(verbose, file, format, 1, lonflip, bounds, btime_i, etime_i, speedmin, timegap, &mbio_ptr, &btime_d,
+                   &etime_d, &beams_bath, &beams_amp, &pixels_ss, &error) != MB_SUCCESS)
+    return true;
+
+  char *beamflag = nullptr;
+  double *bath = nullptr;
+  double *bathacrosstrack = nullptr;
+  double *bathalongtrack = nullptr;
+  double *amp = nullptr;
+  double *ss = nullptr;
+  double *ssacrosstrack = nullptr;
+  double *ssalongtrack = nullptr;
+  int status = mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(char), (void **)&beamflag, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&bath, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&bathacrosstrack, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_BATHYMETRY, sizeof(double), (void **)&bathalongtrack, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_AMPLITUDE, sizeof(double), (void **)&amp, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_SIDESCAN, sizeof(double), (void **)&ss, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_SIDESCAN, sizeof(double), (void **)&ssacrosstrack, &error);
+  status &= mb_register_array(verbose, mbio_ptr, MB_MEM_TYPE_SIDESCAN, sizeof(double), (void **)&ssalongtrack, &error);
+
+  bool found = status != MB_SUCCESS;
+  while (!found && error <= MB_ERROR_NO_ERROR) {
+    int kind = MB_DATA_NONE;
+    int pings;
+    int time_i[7];
+    double time_d;
+    double navlon;
+    double navlat;
+    double speed;
+    double heading;
+    double distance;
+    double altitude;
+    double sensordepth;
+    int nbath;
+    int namp;
+    int nss;
+    char comment[MB_COMMENT_MAXLINE];
+    error = MB_ERROR_NO_ERROR;
+    mb_get(verbose, mbio_ptr, &kind, &pings, time_i, &time_d, &navlon, &navlat, &speed, &heading, &distance, &altitude,
+           &sensordepth, &nbath, &namp, &nss, beamflag, bath, amp, bathacrosstrack, bathalongtrack, ss, ssacrosstrack,
+           ssalongtrack, comment, &error);
+    found = kind == MB_DATA_DATA && (error == MB_ERROR_NO_ERROR || error == MB_ERROR_TIME_GAP);
+  }
+  mb_close(verbose, &mbio_ptr, &error);
+
+  return found;
+}
+/*--------------------------------------------------------------------*/
 int setup_transfer_rules(int verbose, int ibeams, int obeams, int *istart, int *iend, int *offset, int *error) {
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  MBcopy function <%s> called\n", __func__);
@@ -148,6 +284,28 @@ int setup_transfer_rules(int verbose, int ibeams, int obeams, int *istart, int *
   }
 
   return (status);
+}
+/*--------------------------------------------------------------------*/
+/* If the output format holds fewer beams than the input data have, the beams around the good sounding nearest to the
+    sonar are copied, because in a ping with two swaths the middle beams are outer ones, and because some formats take
+    their middle beam as the one below the sonar. */
+void center_transfer_rules(int ibeams, int obeams, const char *beamflag, const double *acrosstrack, const double *alongtrack,
+                           int *istart, int *iend, int *offset) {
+  int icenter = -1;
+  double distance_min = 0.0;
+  for (int i = 0; i < ibeams; i++) {
+    const double distance = hypot(acrosstrack[i], alongtrack[i]);
+    if (mb_beam_ok(beamflag[i]) && (icenter < 0 || distance < distance_min)) {
+      icenter = i;
+      distance_min = distance;
+    }
+  }
+  if (icenter < 0)
+    icenter = ibeams / 2;
+
+  *istart = std::max(0, std::min(icenter - obeams / 2, ibeams - obeams));
+  *iend = *istart + obeams;
+  *offset = -*istart;
 }
 /*--------------------------------------------------------------------*/
 int mbcopy_elacmk2_to_xse(int verbose, struct mbsys_elacmk2_struct *istore, struct mbsys_xse_struct *ostore, int *error) {
@@ -1323,8 +1481,8 @@ int main(int argc, char **argv) {
   /* MBIO read and write values */
   struct mb_io_struct *omb_io_ptr;
   struct mb_io_struct *imb_io_ptr;
-  void *istore_ptr;
-  void *ostore_ptr;
+  void *istore_ptr = nullptr;
+  void *ostore_ptr = nullptr;
   int kind;
   int time_i[7];
   double time_d;
@@ -1462,6 +1620,61 @@ int main(int argc, char **argv) {
     exit(error);
   }
 
+  /* the frequency range needs the sonar settings of each ping, and no ping averaging */
+  if (use_frequency && imb_io_ptr->mb_io_sonarsettings == nullptr) {
+    fprintf(stderr, "\nInput format %d does not provide the sonar frequency of its pings:\n", imb_io_ptr->format);
+    fprintf(stderr, "the --frequency-range (-K) option cannot be used with it\n");
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
+  }
+  if (use_frequency && !(frequency_min <= frequency_max)) {
+    fprintf(stderr, "\nThe --frequency-range (-K) minimum %f kHz is above the maximum %f kHz\n", frequency_min, frequency_max);
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
+  }
+  if (use_frequency && pings != 1) {
+    fprintf(stderr, "\nThe --frequency-range (-K) option cannot be used with ping averaging (-P%d)\n", pings);
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
+  }
+
+  /* get the sonar system of the output format */
+  int osystem = MB_SYS_NONE;
+  mb_format_system(verbose, &oformat, &osystem, &error);
+
+  /* determine if full or partial copies will be made */
+  if (pings == 1 && imb_io_ptr->system != MB_SYS_NONE && imb_io_ptr->system == osystem)
+    copymode = MBCOPY_FULL;
+  else if (pings == 1 && imb_io_ptr->system == MB_SYS_ELACMK2 && osystem == MB_SYS_XSE)
+    copymode = MBCOPY_ELACMK2_TO_XSE;
+  else if (pings == 1 && imb_io_ptr->system == MB_SYS_XSE && osystem == MB_SYS_ELACMK2)
+    copymode = MBCOPY_XSE_TO_ELACMK2;
+  else if (pings == 1 && imb_io_ptr->system == MB_SYS_SIMRAD && oformat == MBF_EM300MBA)
+    copymode = MBCOPY_SIMRAD_TO_SIMRAD2;
+  else if (pings == 1 && oformat == MBF_MBLDEOIH)
+    copymode = MBCOPY_ANY_TO_MBLDEOIH;
+#ifdef ENABLE_GSF
+  else if (pings == 1 && imb_io_ptr->format == MBF_XTFR8101 && oformat == MBF_GSFGENMB)
+    copymode = MBCOPY_RESON8K_TO_GSF;
+#endif
+  else
+    copymode = MBCOPY_PARTIAL;
+
+  /* quit before the output file is made if a partial copy is not enough for its format
+      - without survey pings, e.g. in the time window, the comments can still be copied */
+  if (copymode == MBCOPY_PARTIAL && needs_full_copy(oformat) &&
+      has_survey_pings(verbose, ifile, iformat, lonflip, bounds, btime_i, etime_i, speedmin, timegap)) {
+    fprintf(stderr, "\nRequested copy from format %d to format %d%s is unsupported:\n", iformat, oformat,
+            pings != 1 ? " with ping averaging" : "");
+    fprintf(stderr, "only the time, navigation, soundings, amplitudes and sidescan of each ping can be copied,\n");
+    fprintf(stderr, "and files of format %d need more data of their own sonar system.\n", oformat);
+    fprintf(stderr, "Output format %d takes these values from data of every format.\n", MBF_MBLDEOIH);
+    fprintf(stderr, "Please consider writing the necessary translation code for mbcopy.cc\n");
+    fprintf(stderr, "\tand contributing it to the MB-System community\n");
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
+  }
+
   /* initialize writing the output swath sonar file */
   if ((status = mb_write_init(verbose, ofile, oformat, &ombio_ptr, &obeams_bath, &obeams_amp, &opixels_ss, &error)) !=
       MB_SUCCESS) {
@@ -1473,6 +1686,12 @@ int main(int argc, char **argv) {
     exit(error);
   }
   omb_io_ptr = (struct mb_io_struct *)ombio_ptr;
+
+  /* a format with a variable number of beams can still have a largest number, 0 means that there is none
+      - the records of format 57 hold the number of beams in one byte */
+  const int obeams_bath_max = oformat == MBF_EM300MBA ? 255 : obeams_bath;
+  const int obeams_amp_max = oformat == MBF_EM300MBA ? 255 : obeams_amp;
+  const int opixels_ss_max = opixels_ss;
 
   /* bathonly mode works only if output format is mbldeoih */
   if (bathonly && oformat != MBF_MBLDEOIH) {
@@ -1496,42 +1715,6 @@ int main(int argc, char **argv) {
         omb_io_ptr->save15 = true;
     }
 
-  /* determine if full or partial copies will be made */
-  if (pings == 1 && imb_io_ptr->system != MB_SYS_NONE && imb_io_ptr->system == omb_io_ptr->system)
-    copymode = MBCOPY_FULL;
-  else if (pings == 1 && imb_io_ptr->system == MB_SYS_ELACMK2 && omb_io_ptr->system == MB_SYS_XSE)
-    copymode = MBCOPY_ELACMK2_TO_XSE;
-  else if (pings == 1 && imb_io_ptr->system == MB_SYS_XSE && omb_io_ptr->system == MB_SYS_ELACMK2)
-    copymode = MBCOPY_XSE_TO_ELACMK2;
-  else if (pings == 1 && imb_io_ptr->system == MB_SYS_SIMRAD && omb_io_ptr->format == MBF_EM300MBA)
-    copymode = MBCOPY_SIMRAD_TO_SIMRAD2;
-  else if (pings == 1 && omb_io_ptr->format == MBF_MBLDEOIH)
-    copymode = MBCOPY_ANY_TO_MBLDEOIH;
-#ifdef ENABLE_GSF
-  else if (pings == 1 && imb_io_ptr->format == MBF_XTFR8101 && omb_io_ptr->format == MBF_GSFGENMB)
-    copymode = MBCOPY_RESON8K_TO_GSF;
-#endif
-  else
-    copymode = MBCOPY_PARTIAL;
-
-  /* the frequency range needs the sonar settings of each ping, and no ping averaging */
-  if (use_frequency && imb_io_ptr->mb_io_sonarsettings == nullptr) {
-    fprintf(stderr, "\nInput format %d does not provide the sonar frequency of its pings:\n", imb_io_ptr->format);
-    fprintf(stderr, "the --frequency-range (-K) option cannot be used with it\n");
-    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-    exit(MB_ERROR_BAD_USAGE);
-  }
-  if (use_frequency && !(frequency_min <= frequency_max)) {
-    fprintf(stderr, "\nThe --frequency-range (-K) minimum %f kHz is above the maximum %f kHz\n", frequency_min, frequency_max);
-    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-    exit(MB_ERROR_BAD_USAGE);
-  }
-  if (use_frequency && pings != 1) {
-    fprintf(stderr, "\nThe --frequency-range (-K) option cannot be used with ping averaging (-P%d)\n", pings);
-    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-    exit(MB_ERROR_BAD_USAGE);
-  }
-
   /* the conversion of beam amplitudes to dB is made in GSF files only */
 #ifdef ENABLE_GSF
   if (amplitude_to_db && (imb_io_ptr->format != MBF_GSFGENMB || omb_io_ptr->format != MBF_GSFGENMB || merge)) {
@@ -1542,17 +1725,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
     exit(MB_ERROR_BAD_USAGE);
   }
-
-#ifdef ENABLE_GSF
-  /* quit if an unsupported copy to GSF is requested */
-  if (omb_io_ptr->format == MBF_GSFGENMB && copymode == MBCOPY_PARTIAL) {
-    fprintf(stderr, "Requested copy from format %d to GSF format %d is unsupported\n", imb_io_ptr->format,
-            omb_io_ptr->format);
-    fprintf(stderr, "Please consider writing the necessary translation code for mbcopy.c \n");
-    fprintf(stderr, "\tand contributing it to the MB-System community\n");
-    exit(error);
-  }
-#endif
 
   if (verbose >= 2) {
     fprintf(stderr, "\ndbg2  Copy mode set in program <%s>\n", program_name);
@@ -1632,15 +1804,18 @@ int main(int argc, char **argv) {
   }
 
   /* set up transfer rules */
-  if (omb_io_ptr->variable_beams && obeams_bath != ibeams_bath)
-    obeams_bath = ibeams_bath;
-  if (omb_io_ptr->variable_beams && obeams_amp != ibeams_amp)
-    obeams_amp = ibeams_amp;
-  if (omb_io_ptr->variable_beams && opixels_ss != ipixels_ss)
-    opixels_ss = ipixels_ss;
+  if (omb_io_ptr->variable_beams) {
+    obeams_bath = obeams_bath_max > 0 ? std::min(ibeams_bath, obeams_bath_max) : ibeams_bath;
+    obeams_amp = obeams_bath_max > 0 ? std::min(ibeams_amp, obeams_amp_max) : ibeams_amp;
+    opixels_ss = obeams_bath_max > 0 ? std::min(ipixels_ss, opixels_ss_max) : ipixels_ss;
+  }
   setup_transfer_rules(verbose, ibeams_bath, obeams_bath, &istart_bath, &iend_bath, &offset_bath, &error);
   setup_transfer_rules(verbose, ibeams_amp, obeams_amp, &istart_amp, &iend_amp, &offset_amp, &error);
   setup_transfer_rules(verbose, ipixels_ss, opixels_ss, &istart_ss, &iend_ss, &offset_ss, &error);
+
+  /* the data can start with a comment, which is written from the output data structure */
+  istore_ptr = imb_io_ptr->store_data;
+  ostore_ptr = omb_io_ptr->store_data;
 
   /* insert comments from file into output */
   if (insertcomments) {
@@ -1788,6 +1963,15 @@ int main(int argc, char **argv) {
   /* start expecting data to be in time and space bounds */
   bool inbounds = true;
 
+  /* kind of the last data put into the output data structure of a partial copy */
+  int okind = MB_DATA_NONE;
+
+  /* number of pings read for an average, fewer than pings e.g. at the end of the file */
+  int pings_read = 1;
+
+  /* say once that the output format has fewer beams than the data */
+  bool beams_left_out = false;
+
   /* read and write */
   while (error <= MB_ERROR_NO_ERROR) {
 
@@ -1801,14 +1985,14 @@ int main(int argc, char **argv) {
                           ibathalongtrack, iss, issacrosstrack, issalongtrack, comment, &error);
     }
     else {
-      status = mb_get(verbose, imbio_ptr, &kind, &pings, time_i, &time_d, &navlon, &navlat, &speed, &heading, &distance,
+      status = mb_get(verbose, imbio_ptr, &kind, &pings_read, time_i, &time_d, &navlon, &navlat, &speed, &heading, &distance,
                       &altitude, &sensordepth, &nbath, &namp, &nss, ibeamflag, ibath, iamp, ibathacrosstrack,
                       ibathalongtrack, iss, issacrosstrack, issalongtrack, comment, &error);
     }
 
     /* increment counters and clear errors associated */
     if (error <= MB_ERROR_NO_ERROR && kind == MB_DATA_DATA)
-      idata = idata + pings;
+      idata = idata + pings_read;
     else if (error <= MB_ERROR_NO_ERROR && kind == MB_DATA_COMMENT)
       icomment++;
 
@@ -1867,21 +2051,32 @@ int main(int argc, char **argv) {
     if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR && nbath != ibeams_bath) {
       ibeams_bath = nbath;
       if (omb_io_ptr->variable_beams)
-        obeams_bath = ibeams_bath;
+        obeams_bath = obeams_bath_max > 0 ? std::min(ibeams_bath, obeams_bath_max) : ibeams_bath;
       setup_transfer_rules(verbose, ibeams_bath, obeams_bath, &istart_bath, &iend_bath, &offset_bath, &error);
     }
     if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR && namp != ibeams_amp) {
       ibeams_amp = namp;
       if (omb_io_ptr->variable_beams)
-        obeams_amp = ibeams_amp;
+        obeams_amp = obeams_bath_max > 0 ? std::min(ibeams_amp, obeams_amp_max) : ibeams_amp;
       setup_transfer_rules(verbose, ibeams_amp, obeams_amp, &istart_amp, &iend_amp, &offset_amp, &error);
     }
     if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR && nss != ipixels_ss) {
       ipixels_ss = nss;
       if (omb_io_ptr->variable_beams)
-        opixels_ss = ipixels_ss;
+        opixels_ss = obeams_bath_max > 0 ? std::min(ipixels_ss, opixels_ss_max) : ipixels_ss;
       setup_transfer_rules(verbose, ipixels_ss, opixels_ss, &istart_ss, &iend_ss, &offset_ss, &error);
     }
+
+    if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR && !beams_left_out
+        && obeams_bath > 1 && obeams_bath < ibeams_bath) {
+      fprintf(stderr, "\nWarning: format %d holds at most %d beams of a ping, so of the %d beams only those around the nadir are copied\n",
+              oformat, obeams_bath, ibeams_bath);
+      beams_left_out = true;
+    }
+
+    /* the output arrays must be large enough before they are filled */
+    if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR)
+      status = mb_update_arrays(verbose, ombio_ptr, obeams_bath, obeams_amp, opixels_ss, &error);
 
     /* output error messages */
     if (verbose >= 1) {
@@ -1926,6 +2121,21 @@ int main(int argc, char **argv) {
 
     /* process some data */
     if (copymode == MBCOPY_PARTIAL && kind == MB_DATA_DATA && error == MB_ERROR_NO_ERROR) {
+      /* the copied beams must be around the nadir */
+      if (obeams_bath > 0 && obeams_bath < ibeams_bath) {
+        if (merge)
+          center_transfer_rules(ibeams_bath, obeams_bath, mbeamflag, mbathacrosstrack, mbathalongtrack, &istart_bath, &iend_bath,
+                                &offset_bath);
+        else
+          center_transfer_rules(ibeams_bath, obeams_bath, ibeamflag, ibathacrosstrack, ibathalongtrack, &istart_bath, &iend_bath,
+                                &offset_bath);
+        if (ibeams_amp == ibeams_bath && obeams_amp == obeams_bath) {
+          istart_amp = istart_bath;
+          iend_amp = iend_bath;
+          offset_amp = offset_bath;
+        }
+      }
+
       /* zero bathymetry */
       for (int j = 0; j < offset_bath; j++) {
         obeamflag[j] = MB_FLAG_NULL;
@@ -2053,17 +2263,37 @@ int main(int argc, char **argv) {
         error = MB_ERROR_OTHER;
     }
     else if (copymode == MBCOPY_PARTIAL && error == MB_ERROR_NO_ERROR) {
+      /* the data structure of format 57 holds a list of the beams and the scales of the values, which are made for
+          a new data structure only, so every ping needs one */
+      if (kind == MB_DATA_DATA && oformat == MBF_EM300MBA) {
+        mb_deall(verbose, ombio_ptr, &omb_io_ptr->store_data, &error);
+        mb_alloc(verbose, ombio_ptr, &omb_io_ptr->store_data, &error);
+        okind = MB_DATA_NONE;
+      }
+
       istore_ptr = imb_io_ptr->store_data;
       ostore_ptr = omb_io_ptr->store_data;
+      /* the navigation can be inserted only if the output data structure holds a survey ping */
+      if (kind == MB_DATA_DATA && okind != MB_DATA_DATA)
+        mb_insert(verbose, ombio_ptr, ostore_ptr, kind, time_i, time_d, navlon, navlat, speed, heading, obeams_bath,
+                  obeams_amp, opixels_ss, obeamflag, obath, oamp, obathacrosstrack, obathalongtrack, oss,
+                  ossacrosstrack, ossalongtrack, comment, &error);
+      okind = kind;
       if (pings == 1 && (kind == MB_DATA_DATA
                           || kind == MB_DATA_NAV ||kind == MB_DATA_NAV1
                           || kind == MB_DATA_NAV2 ||kind == MB_DATA_NAV3)) {
         mb_extract_nav(verbose, imbio_ptr, istore_ptr, &kind, time_i, &time_d, &navlon, &navlat, &speed, &heading, &draft,
                        &roll, &pitch, &heave, &error);
+        /* format 57 stores the sum of draft and heave as sonar depth, and has no function to set the sonar depth itself */
+        if (kind == MB_DATA_DATA && oformat == MBF_EM300MBA)
+          draft = sensordepth - heave;
         mb_insert_nav(verbose, ombio_ptr, ostore_ptr, time_i, time_d, navlon, navlat, speed, heading, draft, roll, pitch,
                       heave, &error);
       }
       if (kind == MB_DATA_DATA) {
+        /* the sonar depth that belongs to the soundings */
+        int altitude_error = MB_ERROR_NO_ERROR;
+        mb_insert_altitude(verbose, ombio_ptr, ostore_ptr, sensordepth, altitude, &altitude_error);
         status = mb_insert(verbose, ombio_ptr, ostore_ptr, kind, time_i, time_d, navlon, navlat, speed, heading, obeams_bath,
                          obeams_amp, opixels_ss, obeamflag, obath, oamp, obathacrosstrack, obathalongtrack, oss,
                          ossacrosstrack, ossalongtrack, comment, &error);
@@ -2109,7 +2339,11 @@ int main(int argc, char **argv) {
     if ((kind != MB_DATA_COMMENT && error == MB_ERROR_NO_ERROR && inbounds) ||
         (kind == MB_DATA_COMMENT && stripmode == MBCOPY_STRIPMODE_NONE)) {
       error = MB_ERROR_NO_ERROR;
-      status = mb_put_all(verbose, ombio_ptr, ostore_ptr, false, kind, time_i, time_d, navlon, navlat, speed, heading,
+      /* a comment is not in the output data structure yet if only values are copied */
+      const bool usevalues = copymode == MBCOPY_PARTIAL && kind == MB_DATA_COMMENT;
+      if (usevalues)
+        okind = kind;
+      status = mb_put_all(verbose, ombio_ptr, ostore_ptr, usevalues, kind, time_i, time_d, navlon, navlat, speed, heading,
                           obeams_bath, obeams_amp, opixels_ss, obeamflag, obath, oamp, obathacrosstrack, obathalongtrack,
                           oss, ossacrosstrack, ossalongtrack, comment, &error);
       if (status == MB_SUCCESS) {

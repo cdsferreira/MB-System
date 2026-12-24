@@ -2888,8 +2888,9 @@ int mbsys_simrad2_extract(int verbose, void *mbio_ptr, void *store_ptr, int *kin
 static void mbsys_simrad2_insert_beams(struct mbsys_simrad2_ping_struct *ping, int nbeams, double depthoffset, double depthscale,
                                        double distancescale, double reflscale, const char *beamflag, const double *bath,
                                        const double *amp, const double *acrosstrack, const double *alongtrack) {
-	/* make beams if there are none */
+	/* make beams if there are none - the data records hold the number of beams in one byte */
 	if (ping->png_nbeams == 0) {
+		nbeams = MIN(nbeams, 255);
 		for (int i = 0; i < nbeams; i++) {
 			if (beamflag[i] != MB_FLAG_NULL) {
 				ping->png_beam_num[ping->png_nbeams] = i + 1;
