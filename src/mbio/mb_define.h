@@ -179,8 +179,8 @@ typedef char mb_command[MB_COMMAND_LENGTH];
 /* maximum number of asynchronous data saved */
 #define MB_ASYNCH_SAVE_MAX 10000
 
-/* maximum size of SVP profiles */
-#define MB_SVP_MAX 1024
+/* maximum size of SVP profiles returned by mb_extract_svp() - some formats have 16 bit counts */
+#define MB_SVP_MAX 65536
 
 /* maximum number of CTD samples per record */
 #define MB_CTD_MAX 256

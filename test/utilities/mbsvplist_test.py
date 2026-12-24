@@ -6,8 +6,12 @@
 
 """Tests for mbsvplist command line app."""
 
+import lzma
 import os
+import shutil
+import struct
 import subprocess
+import tempfile
 import unittest
 
 
@@ -47,7 +51,147 @@ class MbsvplistTest(unittest.TestCase):
     self.assertIn('lonflip', output)
     self.assertIn('ssv_bounds_set:', output)
 
-  # TODO(schwehr): Add tests of actual usage.
+
+class MbsvplistKmallTest(unittest.TestCase):
+  """Sound velocity profiles (#SVP datagrams) of a real EM304 file with two pings and one profile."""
+
+  def setUp(self):
+    self.cmd = os.path.abspath('../../src/utilities/mbsvplist')
+    self.testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    tmpdir = tempfile.TemporaryDirectory()
+    self.addCleanup(tmpdir.cleanup)
+    self.dir = tmpdir.name
+    with lzma.open(os.path.join(self.testdata, 'mb261', 'EX2101_0351_cut.kmall.xz')) as f:
+      self.data = f.read()
+    self.start = self.data.index(b'#SVP') - 4
+    self.size, = struct.unpack_from('<I', self.data, self.start)
+    self.time, = struct.unpack_from('<I', self.data, self.start + 12)
+    common, points = struct.unpack_from('<HH', self.data, self.start + 20)
+    first = self.start + 20 + common
+    self.points = [struct.unpack_from('<2fI2f', self.data, first + 20 * i) for i in range(points)]
+    self.head = self.data[self.start:first]
+
+  def svp(self, points, time=0):
+    # the #SVP datagram of the file with other points and another time (seconds later)
+    head = bytearray(self.head)
+    size = len(head) + 20 * len(points) + 4
+    struct.pack_into('<I', head, 0, size)
+    struct.pack_into('<I', head, 12, self.time + time)
+    struct.pack_into('<H', head, 22, len(points))
+    return bytes(head) + b''.join(struct.pack('<2fI2f', *point) for point in points) + struct.pack('<I', size)
+
+  def write(self, name, *svps):
+    # the file with these datagrams instead of its own #SVP datagram
+    with open(os.path.join(self.dir, name), 'wb') as f:
+      f.write(self.data[:self.start] + b''.join(svps) + self.data[self.start + self.size:])
+
+  def svplist(self, *args):
+    return subprocess.run([self.cmd] + list(args), cwd=self.dir, check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE).stdout.decode()
+
+  def heads(self, *args):
+    # date, time, longitude and latitude of the profiles
+    return [line.split()[2:] for line in self.svplist(*args).splitlines() if line.startswith('## MB-SVP')]
+
+  def pings(self, name, iformat):
+    output = subprocess.check_output([os.path.join(os.path.dirname(self.cmd), 'mblist'), '-F%d' % iformat, '-I' + name,
+                                      '-OtXY'], cwd=self.dir, stderr=subprocess.DEVNULL).decode()
+    return [line.split() for line in output.splitlines()]
+
+  def slower(self, first):
+    # the profile of the file, 10 m/s slower from a point on
+    return [point if i < first else (point[0], point[1] - 10.0) + point[2:] for i, point in enumerate(self.points)]
+
+  def testTimeAndPosition(self):
+    # Each profile has the time of its datagram and the position of the last ping before it. The pings are at
+    # 00:13:36 and 00:13:40.
+    datagrams = [self.svp(self.points), self.svp(self.slower(0)), self.svp(self.slower(1))]
+    times = (1619914410, 1619914418, 1619914425)
+    datagrams = [d[:12] + struct.pack('<2I', time, 500000000) + d[20:] for d, time in zip(datagrams, times)]
+    self.write('a.kmall', *datagrams)
+    heads = self.heads('-F261', '-Ia.kmall')
+    self.assertEqual(['00:13:30.500000', '00:13:38.500000', '00:13:45.500000'], [head[1] for head in heads])
+    self.assertEqual(['2021/05/02'] * 3, [head[0] for head in heads])
+    pings = self.pings('a.kmall', 261)
+    self.assertEqual(2, len(pings))
+    self.assertNotEqual(pings[0][6:], pings[1][6:])
+    for head, ping in zip(heads, (pings[0], pings[0], pings[1])):
+      self.assertAlmostEqual(float(ping[6]), float(head[2]), places=8)
+      self.assertAlmostEqual(float(ping[7]), float(head[3]), places=8)
+
+  def testDifferentProfiles(self):
+    # A profile that differs in its last point only is another profile. Four profiles: a, b, a, a.
+    last = self.slower(len(self.points) - 1)
+    self.write('a.kmall', self.svp(self.points), self.svp(last, 1), self.svp(self.points, 2), self.svp(self.points, 3))
+    self.assertEqual('2', self.svplist('-F261', '-Ia.kmall', '-C').strip())
+    # each change, each different profile, all
+    self.assertEqual(3, len(self.heads('-F261', '-Ia.kmall')))
+    self.assertEqual(2, len(self.heads('-F261', '-Ia.kmall', '-M1')))
+    self.assertEqual(4, len(self.heads('-F261', '-Ia.kmall', '-M2')))
+    table = self.svplist('-F261', '-Ia.kmall', '-T').splitlines()
+    self.assertEqual(3, len([line for line in table if not line.startswith('#')]))
+    # the number in the name of a file is that of the profile in the swath file
+    self.svplist('-F261', '-Ia.kmall', '-O')
+    self.assertEqual(['a.kmall_000.svp', 'a.kmall_001.svp', 'a.kmall_002.svp'],
+                     sorted(name for name in os.listdir(self.dir) if name.endswith('.svp')))
+
+  def testManyPoints(self):
+    # kmall profiles can have up to 2000 points.
+    step = (self.points[-1][0] - self.points[0][0]) / 1999
+    points = [(self.points[0][0] + step * i, 1500.0 + 0.01 * i, 0, 0.0, 0.0) for i in range(2000)]
+    self.write('a.kmall', self.svp(points))
+    self.svplist('-F261', '-Ia.kmall', '-O')
+    with open(os.path.join(self.dir, 'a.kmall_000.svp')) as f:
+      lines = f.read().splitlines()
+    self.assertIn('## Number of SVP Points: 2000', lines)
+    values = [[float(value) for value in line.split()] for line in lines if not line.startswith('#')]
+    self.assertEqual(2000, len(values))
+    for value, point in zip(values, points):
+      self.assertAlmostEqual(point[0], value[0], delta=0.006)
+      self.assertAlmostEqual(point[1], value[1], delta=0.006)
+
+  def testZeroDepth(self):
+    # -Z sets the first depth to zero and says so.
+    self.write('a.kmall', self.svp([(0.5,) + self.points[0][1:]] + self.points[1:]))
+    comment = '## Initial depth reset from 0.500000 to 0.0 meters'
+    output = self.svplist('-F261', '-Ia.kmall')
+    self.assertNotIn(comment, output)
+    self.assertRegex(output, r'\n +0\.50\t')
+    output = self.svplist('-F261', '-Ia.kmall', '-Z')
+    self.assertIn(comment, output)
+    self.assertRegex(output, r'\n +0\.00\t')
+
+  def testDatalist(self):
+    # The first profile of a file gets the time and position of the first ping of this file, not those of the
+    # last ping of the file before it.
+    name = '0008_20111219_210356_METEOR_EM122.snipped.all'
+    shutil.copyfile(os.path.join(self.testdata, 'mb58', name), os.path.join(self.dir, name))
+    self.write('a.kmall', self.svp(self.points))
+    self.write('b.kmall', self.svp(self.points), self.svp(self.slower(5), 1))
+    with open(os.path.join(self.dir, 'list.mb-1'), 'w') as f:
+      f.write('a.kmall 261\n%s 58\nb.kmall 261\n' % name)
+    heads = self.heads('-F-1', '-Ilist.mb-1')
+    self.assertEqual(4, len(heads))
+    ping = self.pings(name, 58)[0]
+    self.assertEqual('/'.join(ping[:3]) + ' ' + ':'.join(ping[3:6]), ' '.join(heads[1][:2]))
+    self.assertAlmostEqual(float(ping[6]), float(heads[1][2]), places=8)
+    self.assertAlmostEqual(float(ping[7]), float(heads[1][3]), places=8)
+    # each different profile of all files once
+    self.assertEqual(3, len(self.heads('-F-1', '-Ilist.mb-1', '-M1')))
+
+  def testProfileToProcess(self):
+    # -P sets the first profile of each file, also with -M1 if the file before it has the same one
+    self.write('a.kmall', self.svp(self.points), self.svp(self.slower(len(self.points) // 2), 1))
+    self.write('b.kmall', self.svp(self.points))
+    with open(os.path.join(self.dir, 'list.mb-1'), 'w') as f:
+      f.write('a.kmall 261\nb.kmall 261\n')
+    for mode in '-M0', '-M1', '-M2':
+      with self.subTest(mode=mode):
+        self.svplist('-F-1', '-Ilist.mb-1', mode, '-P')
+        for name in 'a.kmall', 'b.kmall':
+          with open(os.path.join(self.dir, name + '.par')) as f:
+            self.assertIn('SVPFILE ' + name + '_000.svp\n', f.read())
+          os.remove(os.path.join(self.dir, name + '.par'))
 
 
 if __name__ == '__main__':

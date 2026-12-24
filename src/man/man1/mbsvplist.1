@@ -53,7 +53,11 @@ where FILE is the swath data filename and XXX is the
 SVP count within the file. The SVP files output by \fBmbsvplist\fP
 include a header line starting with "## MB-SVP" and including the
 timestamp and location of the SVP record as inferred from its
-location in the file. This header record is recognized by the program
+location in the file: those of the last ping before it, or of the first
+ping if there is none before it. If the record has a time of its own, as in
+Kongsberg kmall data (format 261), the header line gives this time, from which
+on the sonar used the SVP, and the location of the last ping before it.
+This header record is recognized by the program
 \fBmbsvpselect\fP which uses the information to select the best
 SVP models to apply to swath data files for bathymetry recalculation.
 Some files contain SVPs at
@@ -103,6 +107,7 @@ to specify use of SVP records, and \fB\-A\fP\fIC\fP to specify use of CTD record
 .B \-\-counts \-C
 .br
 Causes \fBmbsvplist\fP to output the number of unique SVPs in each file to the shell (standard out).
+If the input is a datalist, the sum of the numbers of all files is output.
 .TP
 .B \-\-duplicates \-D
 .br
@@ -168,7 +173,8 @@ SVP count within the file.
 This option implies the output option \fB\-O\fP. Additionally,
 this option sets the first SVP output for each swathfile to be used for
 recalculating the bathymetry in that swathfile by \fBmbprocess\fP
-by modifying the associated parameter file.
+by modifying the associated parameter file. With \fImode\fP=1 the first SVP of
+each file is then output too, even if it is the same as that of another file.
 \fBmbprocess\fP then uses the beam angles as they are in the data (ANGLEMODE 0).
 For Kongsberg kmall data (format 261) it corrects them for the difference between
 the sound speed measured at the sonar and that of the SVP (ANGLEMODE 1), because

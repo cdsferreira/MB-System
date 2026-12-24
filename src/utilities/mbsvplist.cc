@@ -48,13 +48,13 @@
 #include <ctime>
 #include <getopt.h>
 #include <unistd.h>
+#include <vector>
 
 #include "mb_status.h"
 #include "mb_format.h"
 #include "mb_define.h"
 #include "mb_process.h"
 
-constexpr int MBSVPLIST_SVP_NUM_ALLOC = 24;
 typedef enum {
     MBSVPLIST_PRINTMODE_CHANGE = 0,
     MBSVPLIST_PRINTMODE_UNIQUE = 1,
@@ -72,8 +72,8 @@ struct mbsvplist_svp_struct {
   double latitude;
   double depthzero;
   int n;
-  double depth[MB_SVP_MAX];
-  double velocity[MB_SVP_MAX];
+  std::vector<double> depth;
+  std::vector<double> velocity;
 };
 
 constexpr char program_name[] = "mbsvplist";
@@ -112,6 +112,11 @@ constexpr char usage_message[] =
     "\t--verbose {-V}\n"
     "\t--zero-depth {-Z}\n";
 
+/*--------------------------------------------------------------------*/
+/* true if two SVPs have the same points */
+static bool same_svp(const struct mbsvplist_svp_struct &a, const struct mbsvplist_svp_struct &b) {
+  return a.depth == b.depth && a.velocity == b.velocity;
+}
 /*--------------------------------------------------------------------*/
 
 int main(int argc, char **argv) {
@@ -434,11 +439,6 @@ int main(int argc, char **argv) {
   double *ssalongtrack = nullptr;
   char comment[MB_COMMENT_MAXLINE];
 
-  /* save time stamp and position of last survey data */
-  double last_time_d = 0.0;
-  double last_navlon = 0.0;
-  double last_navlat = 0.0;
-
   /* data record source types */
   int platform_source;
   int nav_source;
@@ -450,15 +450,16 @@ int main(int argc, char **argv) {
   /* output mode settings */
 
   /* SVP values */
+  std::vector<double> svp_depth(MB_SVP_MAX);
+  std::vector<double> svp_velocity(MB_SVP_MAX);
   struct mbsvplist_svp_struct svp;
   struct mbsvplist_svp_struct svp_last;
   svp_last.n = 0;
-  int svp_save_alloc = 0;
-  struct mbsvplist_svp_struct *svp_save = nullptr;
+  std::vector<struct mbsvplist_svp_struct> svp_save;
+  std::vector<struct mbsvplist_svp_struct> svp_output; /* SVPs output so far, for MBSVPLIST_PRINTMODE_UNIQUE */
   mb_pathplus svp_file;
   int svp_read_tot = 0;
   int svp_written_tot = 0;
-  int svp_repeat_in_file;
   int out_cnt = 0;
   int svp_time_i[7];
 
@@ -472,7 +473,6 @@ int main(int argc, char **argv) {
   double *alongtrack_offset = nullptr;
   double ssv;
 
-  bool svp_match_last = false;
   int svp_unique_tot = 0;
 
   /* loop over all files to be read */
@@ -554,9 +554,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "\nSearching %s for SVP records\n", file);
     }
 
+    /* save time stamp and position of last survey data */
+    double last_time_d = 0.0;
+    double last_navlon = 0.0;
+    double last_navlat = 0.0;
+
     /* read and print data */
     bool svp_loaded = false;
     svp.n = 0;
+    svp_save.clear();
     int svp_save_count = 0;
     int svp_read = 0;
     int svp_written = 0;
@@ -577,13 +583,29 @@ int main(int argc, char **argv) {
       /* if svp then extract data */
       if (error <= MB_ERROR_NO_ERROR && kind == svp_source && svp_source != MB_DATA_NONE) {
         /* extract svp */
-        status = mb_extract_svp(verbose, mbio_ptr, store_ptr, &kind, &svp.n, svp.depth, svp.velocity, &error);
+        status = mb_extract_svp(verbose, mbio_ptr, store_ptr, &kind, &svp.n, svp_depth.data(), svp_velocity.data(),
+                                &error);
         if (status == MB_SUCCESS) {
           svp_read++;
           svp_loaded = true;
+          svp.depth.assign(svp_depth.begin(), svp_depth.begin() + svp.n);
+          svp.velocity.assign(svp_velocity.begin(), svp_velocity.begin() + svp.n);
           svp.match_last = false;
           svp.repeat_in_file = false;
-          if (last_time_d != 0.0) {
+
+          /* use the time of the record if the format gives it, else that of the ping before it */
+          if (kind != MB_DATA_DATA) {
+            int extract_error = MB_ERROR_NO_ERROR;
+            time_d = 0.0;
+            mb_extract(verbose, mbio_ptr, store_ptr, &kind, time_i, &time_d, &navlon, &navlat, &speed, &heading, &beams_bath,
+                       &beams_amp, &pixels_ss, beamflag, bath, amp, bathacrosstrack, bathalongtrack, ss, ssacrosstrack,
+                       ssalongtrack, comment, &extract_error);
+          }
+          if (time_d != 0.0) {
+            svp.time_set = true;
+            svp.time_d = time_d;
+          }
+          else if (last_time_d != 0.0) {
             svp.time_set = true;
             svp.time_d = last_time_d;
           }
@@ -620,71 +642,25 @@ int main(int argc, char **argv) {
           svp.depthzero_reset = true;
         }
 
-        /* check if the svp is a duplicate to a previous svp
-            in the same file */
         if (svp_loaded) {
-          svp_match_last = false;
-          for (int j = 0; j < svp_save_count && svp_match_last; j++) {
-            if (svp.n == svp_save[j].n && memcmp(svp.depth, svp_save[j].depth, svp.n) == 0 &&
-                memcmp(svp.velocity, svp_save[j].velocity, svp.n) == 0) {
-              svp_match_last = true;
-            }
+          /* check if the svp is a duplicate to a previous svp
+              in the same file */
+          for (int j = 0; j < svp_save_count && !svp.repeat_in_file; j++) {
+            svp.repeat_in_file = same_svp(svp, svp_save[j]);
           }
-          svp.match_last = svp_match_last;
-        // }
 
-        /* check if the svp is a duplicate to the previous svp
-            whether from the same file or a previous file */
-        // if (svp_loaded) {
-          /* check if svp is the same as the previous */
-          if (svp.n == svp_last.n && memcmp(svp.depth, svp_last.depth, svp.n) == 0 &&
-              memcmp(svp.velocity, svp_last.velocity, svp.n) == 0) {
-            svp_repeat_in_file = true;
-          }
-          else {
-            svp_repeat_in_file = false;
-          }
-          svp.repeat_in_file = svp_repeat_in_file;
-
-          /* save the svp */
-          svp_last.time_set = false;
-          svp_last.position_set = false;
-          svp_last.n = svp.n;
-          for (int i = 0; i < svp.n; i++) {
-            svp_last.depth[i] = svp.depth[i];
-            svp_last.velocity[i] = svp.velocity[i];
-          }
+          /* check if the svp is a duplicate to the previous svp
+              whether from the same file or a previous file */
+          svp.match_last = same_svp(svp, svp_last);
+          svp_last = svp;
         }
 
-        /* if the svp is unique so far, save it in memory */
-        if (svp_loaded && !svp_match_last && svp.n >= min_num_pairs) {
-          /* allocate memory as needed */
-          if (svp_save_count >= svp_save_alloc) {
-            svp_save_alloc += MBSVPLIST_SVP_NUM_ALLOC;
-            status = mb_reallocd(verbose, __FILE__, __LINE__, svp_save_alloc * sizeof(struct mbsvplist_svp_struct),
-                                 (void **)&svp_save, &error);
-            if (status != MB_SUCCESS) {
-              fprintf(stderr, "\nUnable to allocate SVP save array\n");
-              fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-              exit(MB_ERROR_MEMORY_FAIL);
-            }
-          }
-
-          /* save the svp */
-          svp_save[svp_save_count].time_set = svp.time_set;
-          svp_save[svp_save_count].position_set = svp.position_set;
-          svp_save[svp_save_count].repeat_in_file = svp.repeat_in_file;
-          svp_save[svp_save_count].match_last = svp.match_last;
-          svp_save[svp_save_count].time_d = svp.time_d;
-          svp_save[svp_save_count].longitude = svp.longitude;
-          svp_save[svp_save_count].latitude = svp.latitude;
-          svp_save[svp_save_count].n = svp.n;
-          for (int i = 0; i < svp.n; i++) {
-            svp_save[svp_save_count].depth[i] = svp.depth[i];
-            svp_save[svp_save_count].velocity[i] = svp.velocity[i];
-          }
+        /* save the svp in memory */
+        if (svp_loaded && svp.n >= min_num_pairs) {
+          svp_save.push_back(svp);
           svp_save_count++;
-          svp_unique++;
+          if (!svp.repeat_in_file)
+            svp_unique++;
         }
       }
 
@@ -696,14 +672,15 @@ int main(int argc, char **argv) {
         last_navlon = navlon;
         last_navlat = navlat;
 
-        /* check if any saved svps need time tags and position */
+        /* check if any saved svps need time tags and position - the position is that of the
+            last ping before the svp, also if all svps are read before the pings (kmall data) */
         if (time_d != 0.0 && (navlon != 0.0 || navlat != 0.0)) {
           for (int isvp = 0; isvp < svp_save_count; isvp++) {
             if (!svp_save[isvp].time_set) {
               svp_save[isvp].time_set = true;
               svp_save[isvp].time_d = time_d;
             }
-            if (!svp_save[isvp].position_set) {
+            if (!svp_save[isvp].position_set || time_d < svp_save[isvp].time_d) {
               svp_save[isvp].position_set = true;
               svp_save[isvp].longitude = navlon;
               svp_save[isvp].latitude = navlat;
@@ -732,11 +709,20 @@ int main(int argc, char **argv) {
     /* output svps from this file if there are any and ssv_output and output_counts are false */
     if (svp_save_count > 0 && !ssv_output && !output_counts) {
       for (int isvp = 0; isvp < svp_save_count; isvp++) {
-        if (svp_save[isvp].n >= min_num_pairs &&
-            ((svp_printmode == MBSVPLIST_PRINTMODE_CHANGE &&
-              (svp_written == 0 || !svp_save[isvp].repeat_in_file)) ||
-             (svp_printmode == MBSVPLIST_PRINTMODE_UNIQUE && !svp_save[isvp].match_last) ||
-             (svp_printmode == MBSVPLIST_PRINTMODE_ALL))) {
+        /* check if the svp was already output, from this or a previous file */
+        bool svp_repeat = false;
+        if (svp_printmode == MBSVPLIST_PRINTMODE_UNIQUE) {
+          for (size_t j = 0; j < svp_output.size() && !svp_repeat; j++)
+            svp_repeat = same_svp(svp_save[isvp], svp_output[j]);
+          if (!svp_repeat)
+            svp_output.push_back(svp_save[isvp]);
+        }
+
+        /* with -P each file needs a svp of its own */
+        if ((svp_printmode == MBSVPLIST_PRINTMODE_CHANGE &&
+             (svp_written == 0 || !svp_save[isvp].match_last)) ||
+            (svp_printmode == MBSVPLIST_PRINTMODE_UNIQUE && (!svp_repeat || (svp_setprocess && svp_written == 0))) ||
+            (svp_printmode == MBSVPLIST_PRINTMODE_ALL)) {
           /* set the output */
           FILE *svp_fp = stdout;
           if (svp_file_output) {
@@ -759,6 +745,7 @@ int main(int argc, char **argv) {
             printf("%d,%4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d.%6.6d,%.6f,%.6f,%d\n", out_cnt, svp_time_i[0],
                    svp_time_i[1], svp_time_i[2], svp_time_i[3], svp_time_i[4], svp_time_i[5], svp_time_i[6],
                    svp_save[isvp].longitude, svp_save[isvp].latitude, svp_save[isvp].n);
+            svp_written++;
           }
           else if (svp_fp != nullptr) {
             /* output info */
@@ -805,7 +792,7 @@ int main(int argc, char **argv) {
             /* if desired, set first svp output to be used for recalculating
                 bathymetry - the beam angles in kmall data belong to the sound speed
                 measured at the sonar and are corrected if that of the svp differs */
-            if (svp_setprocess && svp_save_count >= 1) {
+            if (svp_setprocess && svp_written == 1) {
               const int angle_mode = format == MBF_KEMKMALL ? MBP_ANGLES_SNELL : MBP_ANGLES_OK;
               status = mb_pr_update_svp(verbose, file, true, svp_file, angle_mode, true, &error);
             }
@@ -846,9 +833,6 @@ int main(int argc, char **argv) {
   }
   if (output_counts)
     fprintf(stdout, "%d\n", svp_unique_tot);
-
-  /* deallocate memory */
-  status &= mb_freed(verbose, __FILE__, __LINE__, (void **)&svp_save, &error);
 
   /* check memory */
   if (verbose >= 4)

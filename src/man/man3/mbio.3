@@ -2574,6 +2574,8 @@ of different data record types are recognized by \fBMB-System\fP; the
 These data are returned only if the data record is a sound
 velocity profile record. These values are useful for
 calculating bathymetry from travel times and beam angles.
+The \fIdepth\fP and \fIvelocity\fP arrays must have room for
+MB_SVP_MAX values (\fBmb_define.h\fP).
 
 The return values are:
  	\fIkind\fP:		kind of data record read (error
