@@ -547,6 +547,8 @@
  *   KLUGE006                       # processing kluge 006
  *                                  #   changes sonar depth / draft values without
  *                                  #   changing bathymetry values
+ *                                  #   (a tide and the z offset of an adjusted
+ *                                  #   navigation change both)
  *   KLUGE007                       # processing kluge 007
  *            #   zeros alongtrack values greater than half
  *            #   the altitude

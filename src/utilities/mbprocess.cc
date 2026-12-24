@@ -962,7 +962,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double *nalon = nullptr;
   double *nalat = nullptr;
   double *naz = nullptr;
-  double zoffset;
+  double zoffset = 0.0;
   double *nlonspl = nullptr;
   double *nlatspl = nullptr;
   double *nalonspl = nullptr;
@@ -5260,9 +5260,10 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
         recalculate the bathymetry
         --------------------------------------------*/
 
-      /* apply kluge006 - resets draft without changing bathymetry */
+      /* apply kluge006 - resets draft without changing bathymetry, apart from the tide and the z offset of
+          the adjusted navigation, which move the sonar and the soundings */
       if (process->mbp_kluge006 && kind == MB_DATA_DATA) {
-        draft_org = draft;
+        draft_org = draft + tideval - zoffset;
       }
 
       /* if svp specified recalculate bathymetry

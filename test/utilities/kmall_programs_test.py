@@ -683,6 +683,29 @@ class KmallProgramsTest(unittest.TestCase):
           self.assertAlmostEqual(row[3], row_before[3] - 3.0, delta=0.003)
           self.assertAlmostEqual(row[4], row_before[4], delta=0.003)
 
+  def writeDepthChanges(self):
+    """Writes a tide of 3 m and a navigation that is adjusted by 3 m in depth."""
+    with open(os.path.join(self.dir, 'tide.txt'), 'w') as f:
+      f.write('1619910000 3.0\n1619920000 3.0\n')
+    with open(os.path.join(self.dir, 'moved.txt'), 'w') as f:
+      for time_d, longitude, latitude in self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXY'):
+        f.write('2021 05 02 00 00 0.0 %.6f %.9f %.9f 0 0 0 0 0 0 -3.0\n' % (time_d, longitude, latitude))
+
+  def testDraftWithoutDepths(self):
+    """KLUGE006 gives the sonar another draft and keeps the depths, but a tide and an adjusted navigation change both."""
+    self.writeDepthChanges()
+    for rotation in (), ('ROLLBIAS:1.0',):
+      before = self.processed('DRAFTOFFSET:0.0', *rotation, fields='zc')
+      for name, changes, change in (('draft', (), 0.0), ('tide', ('TIDEFILE:tide.txt', 'TIDEFORMAT:1'), -3.0),
+                                    ('adjusted navigation', ('NAVADJMODE:2', 'NAVADJFILE:moved.txt'), -3.0)):
+        with self.subTest(change=name, rotation=rotation):
+          after = self.processed('KLUGE006:1', 'DRAFTOFFSET:4.0', *rotation, *changes, fields='zc')
+          self.assertEqual(len(after), len(before))
+          self.assertGreater(len(after), 3000)
+          for (depth, sonar_depth), (depth_before, sonar_depth_before) in zip(after, before):
+            self.assertAlmostEqual(depth - depth_before, change, delta=0.004)
+            self.assertAlmostEqual(sonar_depth - sonar_depth_before, change + 4.0, delta=0.004)
+
   def testSpeedOfRawPings(self):
     """The speed of a ping in a raw file is that of the motion sensor, also if its position is corrected in a step."""
     ping = 1619914420.8908
