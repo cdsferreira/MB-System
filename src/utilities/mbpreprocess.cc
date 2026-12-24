@@ -298,7 +298,8 @@ constexpr char usage_message[] =
     "\t--verbose\n"
     "\t--help\n\n"
     "\t--input=datalist\n"
-    "\t--format=format_id\n\n"
+    "\t--format=format_id\n"
+    "\t--output-directory=directory\n\n"
     "\t--platform-file=platform_file\n"
     "\t--platform-target-sensor=sensor_id\n\n"
     "\t--output-sensor-fnv\n"
@@ -335,6 +336,7 @@ constexpr char usage_message[] =
     "\t--time-latency-apply-sensordepth\n"
     "\t--time-latency-apply-heading\n"
     "\t--time-latency-apply-attitude\n"
+    "\t--time-latency-apply-altitude\n"
     "\t--time-latency-apply-all-ancilliary\n"
     "\t--time-latency-apply-survey\n"
     "\t--time-latency-apply-all\n\n"
@@ -343,6 +345,7 @@ constexpr char usage_message[] =
     "\t--filter-apply-sensordepth\n"
     "\t--filter-apply-heading\n"
     "\t--filter-apply-attitude\n"
+    "\t--filter-apply-altitude\n"
     "\t--filter-apply-all-ancilliary\n\n"
     "\t--recalculate-bathymetry\n"
     "\t--no-change-survey\n"
@@ -374,7 +377,7 @@ constexpr char usage_message[] =
     "\t--kluge-xducer-depth-from-heave\n"
     "\t--kluge-xducer-depth-from-sensordepth\n"
     "\t--kluge-xducer-depth-from-heave-and-sensordepth\n"
-    "\t--kluge-rangescale\n"
+    "\t--kluge-rangescale=factor\n"
     "\t--kluge-fix-wissl2-ranges\n";
 /*--------------------------------------------------------------------*/
 

@@ -135,7 +135,7 @@ Version 5.0
 .br
 \fB--kluge-ancilliary-time-jumps\fP=\fISECONDS\fP
 .br
-\fB--kluge-mbaripressure-time-jumps\fP=\fITHRESHOLD\fP
+\fB--kluge-mbaripressure-time-jumps\fP=\fISECONDS\fP
 .br
 \fB--kluge-beam-tweak\fP=\fIFACTOR\fP
 .br
@@ -152,6 +152,8 @@ Version 5.0
 \fB--kluge-ignore-snippets\fP
 .br
 \fB--kluge-sensordepth-from-heave\fP
+.br
+\fB--kluge-early-MBARI-Mapping-AUV\fP
 .br
 \fB--kluge-flipsign-roll\fP
 .br
@@ -170,6 +172,10 @@ Version 5.0
 \fB--kluge-xducer-depth-from-sensordepth\fP
 .br
 \fB--kluge-xducer-depth-from-heave-and-sensordepth\fP
+.br
+\fB--kluge-rangescale\fP=\fIFACTOR\fP
+.br
+\fB--kluge-fix-wissl2-ranges\fP
 .br
 ]
 
@@ -306,7 +312,10 @@ is that of the vessel reference point. The datagrams written by \fBmbpreprocess\
 are version 1 #XMT datagrams; version 0 datagrams written by earlier versions of
 \fBMB-System\fP are still read and used, but do not contain the sonar lever arm.
 .br
-\fBmbpreprocess\fP does not recalculate the soundings of kmall data. Those logged by the sonar
+\fBmbpreprocess\fP does not recalculate the soundings of kmall data. Those of an underwater vehicle
+should be recalculated with \fBmbprocess\fP even if nothing else has to be corrected, because the
+sonars seen so far start their rays at the top of the sound speed profile and not at the depth of the
+vehicle. Soundings logged by the sonar
 move with the vessel if its position or heading, or the depth of the sonar, changes. Other values of
 roll, pitch and sound speed, other angular offsets of roll and pitch, and another position of the
 sonar on the vessel, change the directions of the beams only when \fBmbprocess\fP recalculates the
@@ -426,7 +435,8 @@ value are:
       The positions are read from the GLL sentences (format 6) or the GGA sentences
       (format 7) of the file, one sentence per line. Sentences without a valid position
       or with a wrong checksum are skipped. The file has to have the sentences of only
-      one receiver.
+      one receiver, and each line has to start with the "$" of a sentence: text that a
+      logging program put in front of it, such as its own time, has to be removed.
       These sentences have the time of the day. The date is read from the
       ZDA or UNX sentences (hhmmss.ss,dd,mm,yyyy) or the DAT sentences (yyyymmdd) of the
       file, at least one of which has to come before the first position. It also changes
@@ -589,7 +599,10 @@ kmall data, in which the multibeam is sensor 0:
           --nav-file=file.fnv --nav-file-format=9 --nav-sensor=0
 .br
 For kmall data the position is then that of the sonar reference point described with
-\fB--platform-file\fP. The ids of the other sensors are listed in the platform file that
+\fB--platform-file\fP. An "fnv" file has only one position for each ping, and the positions at the
+times of the second swath and of the echoes are interpolated between these. This can move soundings
+by one to two meters in deep water. The data have to be preprocessed without \fB--nav-file\fP, or with
+the kmall file itself as navigation file (format 13), to get the positions of the sonar back. The ids of the other sensors are listed in the platform file that
 \fBmbmakeplatform\fP writes with \fB--swath\fP=file.kmall and \fB--output\fP.
 .br
 .TP
@@ -786,7 +799,9 @@ Specifies an external time series file from which to merge altitude data,
 replacing altitude data included in the data stream.
 By default \fBmbpreprocess\fP attempts to use altitude values included in the
 input data. Typically altitude data are critical only for processing sidescan
-data in the absence of swath bathymetry.
+data in the absence of swath bathymetry. The altitude can be replaced only in formats that store
+one, for example the Edgetech Jstar formats 132 and 133. Multibeam formats such as 56 to 59, 88, 89,
+121 and 261 have none: their altitude follows from the soundings, and this option does not change it.
 .TP
 .B --altitude-file-format=\fIFORMATID\fP
 Specifies the format of an external altitude time series file from which altitude values
@@ -854,7 +869,9 @@ the attitude data do not cover, or cover only with samples more than 0.25 s apar
 these data is zero throughout, they are taken as data without heave: only roll and pitch are replaced.
 With two transmit arrays only the heave is replaced. With a depth sensor, as on an autonomous
 vehicle, no heave is used: the depth of the sonar is that of this sensor, moved to the transmit array
-with the roll and pitch of the file. Give all options in one run with the raw file: a second run with
+with the roll and pitch of the file. The soundings of pings that the motion samples in the kmall file
+do not cover, such as the first one, do not follow this change before \fBmbprocess\fP recalculates them.
+Give all options in one run with the raw file: a second run with
 one of these options also replaces a depth that came from \fB--sensordepth-file\fP in the first one.
 .TP
 .B --attitude-file-format=\fIFORMATID\fP
@@ -1141,6 +1158,10 @@ This option enables flagging soundings that have altitude values
 less than the specified threshold value for some data formats. The relevant
 formats are 3D at Depth lidar (232 and 233).
 .TP
+.B --ignore-water-column
+This option leaves the water column records of Reson 7k (format 88) and Teledyne 7k3
+(format 89) data out of the output file.
+.TP
 .B --head1-offsets\fP=\fIX/Y/Z/HEADING/ROLL/PITCH\fP
 This option specifies the positional and angular offsets of optical head 1 relative
 to the origin for a dual head lidar system. The only relevant formats are for
@@ -1152,6 +1173,10 @@ to the origin for a dual head lidar system. The only relevant formats are for
 3D at Depth lidars (232 and 233).
 .TP
 .B --kluge-time-jumps=\fISECONDS\fP
+This option corrects jumps in the time stamps of the pings. If the time between a ping and the
+one before differs from the average time between the pings so far by \fISECONDS\fP or more, the ping
+gets the time of the ping before plus this average. The following pings keep their time differences
+to this ping.
 .TP
 .B --kluge-fix-7k-timestamps=\fITARGETOFFSET\fP
 This option was created to fix some Teledyne Reson T50 multibeam data (format 89) collected
@@ -1164,19 +1189,35 @@ most recent ancillary records whenever the recorded offset magnitude is more tha
 times the target offset.
 .TP
 .B --kluge-ancilliary-time-jumps=\fISECONDS\fP
+This option corrects jumps in the time stamps of the navigation, sensor depth, heading, altitude
+and attitude data before they are merged with the survey data. If the time between a value and the
+one before differs from the usual time between two values by \fISECONDS\fP or more, the value gets the
+time of the value before plus this usual time.
 .TP
 .B --kluge-mbaripressure-time-jumps=\fISECONDS\fP
+This option corrects jumps in the time stamps of the sensor depth data in the same way. Values after
+a jump whose time stamps are earlier than that of the last value before the jump are deleted.
 .TP
 .B --kluge-beam-tweak=\fIFACTOR\fP
+This option multiplies the sine of the beam angles by \fIFACTOR\fP, which is how another sound speed at
+the sonar changes them (Snell's law). The sound speed itself does not change, except in Imagenex DeltaT
+data. The relevant formats are Reson 7k (88), Teledyne 7k3 (89), Imagenex DeltaT (191) and
+3D at Depth lidar (232 to 234).
 .TP
 .B --kluge-soundspeed-tweak=\fIFACTOR\fP
+This option multiplies the sound speed at the sonar by \fIFACTOR\fP and changes the beam angles with
+Snell's law. The relevant formats are Reson 7k (88), Teledyne 7k3 (89), Imagenex DeltaT (191) and
+Kongsberg kmall (261). The soundings of kmall data change when \fBmbprocess\fP recalculates them.
 .TP
 .B --kluge-zero-attitude-correction
+This option uses a roll and pitch of zero to calculate the bathymetry of Reson 7k data (format 88)
+and Imagenex DeltaT data (format 191).
 .TP
 .B --kluge-zero-alongtrack-angles
 This option zeroes alongtrack angles used to calculated bathymetry.
 .TP
 .B --kluge-fix-wissl-timestamps
+This option corrects the time stamps of 3D at Depth WiSSL lidar data in the original format (232).
 .TP
 .B --kluge-ignore-snippets
 This option was created to handle some Kongsberg EM122 data in *.all files (supported

@@ -8,6 +8,7 @@
 
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -48,6 +49,17 @@ class MbpreprocessTest(unittest.TestCase):
     self.assertIn('handles preprocessing of swath sonar data', output)
     self.assertIn('--platform-file=platform_file', output)
     self.assertIn('--kluge-fix-wissl-timestamps', output)
+
+  def testOptions(self):
+    # The usage text and the man page name the same options, and the man page describes each of them.
+    usage = subprocess.check_output([self.cmd, '--help'], stderr=subprocess.STDOUT).decode()
+    options = set(re.findall(r'^\t(--[\w-]+)', usage, re.M))
+    name = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'man', 'man1', 'mbpreprocess.1')
+    with open(name, encoding='latin-1') as f:
+      synopsis, _, text = f.read().replace('\\-', '-').partition('.SH DESCRIPTION')
+    self.assertEqual(options, set(re.findall(r'^\\fB(--[\w-]+)', synopsis, re.M)))
+    described = re.findall(r'^\.TP\n(?:\.B |\\fB)(--[\w-]+)[^\n]*\n(?:\.br\n)?(?!\.TP|\.SH|\.br)', text, re.M)
+    self.assertEqual(options, set(described))
 
   def CheckOldSimradToFormat57(self, src_dir, src_name, iformat, records, good_beams, flag_beams=(), flagged_beams=0):
     # Old Simrad formats (51, 53, 54) are written by mbpreprocess as format 57;
