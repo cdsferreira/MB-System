@@ -429,5 +429,24 @@ class KmallFilesTest(unittest.TestCase):
                            [name, '#MRZ', '#MRZ', name, '#MRZ', '#MRZ'])
           self.assertEqual(select(written, '#XMT')[:2], select(before[output], '#XMT')[:2])
 
+  def testChangedInstallation(self):
+    """mbpreprocess uses the installation parameters at the start of a file for all of it, and says so if they change."""
+    original = list(datagrams(self.kmall))
+    second = [i for i, datagram in enumerate(original) if kind(datagram) == '#MRZ'][2]
+    later = with_bytes(select(self.kmall, '#IIP')[0], 12, original[second][12:16] + struct.pack('<I', 250000000))
+    time = datetime.datetime.fromtimestamp(struct.unpack_from('<I', later, 12)[0] + 0.25, datetime.timezone.utc)
+    for changed in False, True:
+      if changed:
+        self.assertEqual(later.count(b'R=0.000;P=-0.020;'), 1)
+        later = later.replace(b'R=0.000;P=-0.020;', b'R=1.000;P=-0.020;')
+      with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+          f.write(b''.join(original[:second] + [later] + original[second:]))
+        messages = self.run_program(directory, 'mbpreprocess', '--input=line.kmall', '--format=261')[1]
+      with self.subTest(changed=changed):
+        (self.assertIn if changed else self.assertNotIn)(
+            'Warning: the installation parameters in line.kmall change at\n%s' % time.strftime('%Y/%m/%d %H:%M:%S.%f'),
+            messages)
+
 if __name__ == '__main__':
   unittest.main()

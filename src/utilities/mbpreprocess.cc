@@ -3321,6 +3321,7 @@ int main(int argc, char **argv) {
   /* without a platform file the platform model of each kmall file is taken from the file itself */
   const int target_sensor_option = target_sensor;
   std::vector<double> platform_values_prior;
+  std::vector<double> platform_values_installed;
   bool platform_arrays_checked = false;
   bool platform_depth_checked = false;
 
@@ -3735,6 +3736,8 @@ int main(int argc, char **argv) {
           int platform_error = MB_ERROR_NO_ERROR;
           if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&platform,
                                   &platform_error) == MB_SUCCESS && platform != nullptr) {
+            platform_values_installed = mbpreprocess_platform_values(platform);
+
             /* the model uses the angular offsets of the active motion system - if the user has
                chosen the system, use those of the sensor of that one */
             const auto set_motion_sensor = [&](merge_t mode_option, int async_kind, int *source) {
@@ -3759,6 +3762,29 @@ int main(int argc, char **argv) {
             mb_platform_deall(verbose, (void **)&platform, &platform_error);
             platform = nullptr;
           }
+        }
+
+        /* the installation parameters at the start of the file are used for all of it: say so if a later
+           #IIP datagram has other ones */
+        else if (status == MB_SUCCESS && kind == MB_DATA_INSTALLATION && platform != nullptr && !use_platform_file
+            && iformat == MBF_KEMKMALL) {
+          struct mb_platform_struct *later_platform = nullptr;
+          int platform_kind = kind;
+          int platform_error = MB_ERROR_NO_ERROR;
+          if (mb_extract_platform(verbose, imbio_ptr, istore_ptr, &platform_kind, (void **)&later_platform,
+                                  &platform_error) == MB_SUCCESS && later_platform != nullptr) {
+            const std::vector<double> platform_values = mbpreprocess_platform_values(later_platform);
+            if (platform_values != platform_values_installed) {
+              const int *later_time_i = static_cast<mbsys_kmbes_struct *>(istore_ptr)->time_i;
+              fprintf(stderr, "\nWarning: the installation parameters in %s change at\n"
+                      "%4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d.%6.6d. Those at the start of the file are used for all of its data.\n",
+                      ifile, later_time_i[0], later_time_i[1], later_time_i[2], later_time_i[3], later_time_i[4],
+                      later_time_i[5], later_time_i[6]);
+              platform_values_installed = platform_values;
+            }
+          }
+          if (later_platform != nullptr)
+            mb_platform_deall(verbose, (void **)&later_platform, &platform_error);
         }
 
         /* The offsets of the sonar in a platform file are those of its transmit and receive arrays. Say so
