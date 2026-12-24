@@ -2015,7 +2015,10 @@ int main(int argc, char **argv) {
 				sensordepth_async = MB_DATA_SENSORDEPTH;
 			}
 			if (heading_mode == MBPREPROCESS_MERGE_OFF) {
-				if (simrad_records || (iformat == MBF_EM710MBA && attitude_mode != MBPREPROCESS_MERGE_OFF)) {
+				/* the position records of format 51 have the course of the planned survey line, not the
+					 heading of the ship: its pings keep the heading logged with them */
+				if ((simrad_records && iformat != MBF_EMOLDRAW)
+				    || (iformat == MBF_EM710MBA && attitude_mode != MBPREPROCESS_MERGE_OFF)) {
 					heading_mode = MBPREPROCESS_MERGE_ASYNC;
 					heading_async = MB_DATA_NAV;
 				}

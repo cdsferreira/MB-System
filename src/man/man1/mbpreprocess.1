@@ -262,7 +262,8 @@ platform file already include its offsets.
 .br
 The files of format 57 hold roll, pitch and heave only in motion records, which \fBmbpreprocess\fP
 copies as they are, and not with the pings. Options that change these values or take them from a file
-therefore have no effect on formats 56 and 57.
+therefore have no effect on formats 56 and 57. Files made from the older Simrad formats 51, 53 and 54,
+which do not have such records, hold no roll, pitch and heave.
 .TP
 .B --format=\fIFORMATID\fP
 Sets the \fBMBIO\fP integer format identifier

@@ -109,6 +109,14 @@ class MbpreprocessTest(unittest.TestCase):
         self.assertAlmostEqual(src_beam[1], out_beam[1], delta=0.005)
         self.assertAlmostEqual(src_beam[2], out_beam[2], delta=0.005)
 
+      # the pings must keep their heading
+      def headings(filename, fmt):
+        cmd = [os.path.join(cmd_dir, 'mblist'), '-F%d' % fmt, '-I' + filename, '-OMH']
+        output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, cwd=tmpdir, env=env).decode()
+        return [line.split()[1] for line in output.splitlines()]
+      self.assertGreater(min(float(heading) for heading in headings(src_name, iformat)), 0.0)
+      self.assertEqual(headings(src_name, iformat), headings(ofile, 57))
+
   def testOldSimradFormat51(self):
     self.CheckOldSimradToFormat57('mb51', 'tahoe_98_134.0.em1000.mb51', 51, 2, 120)
 
