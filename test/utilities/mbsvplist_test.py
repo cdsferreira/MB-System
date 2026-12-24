@@ -201,18 +201,24 @@ class MbsvplistKmallTest(unittest.TestCase):
     for name, svps, warned in (('same.kmall', [self.points, self.points], False), ('probe.kmall', [self.points, probe], False),
                                ('other.kmall', [self.points, probe, self.slower(0)], True)):
       with self.subTest(name=name):
-        self.write(name, *[self.svp(points, i) for i, points in enumerate(svps)])
+        # both pings follow the profiles
+        self.write(name, *[self.svp(points, i - 10) for i, points in enumerate(svps)])
         messages = subprocess.run([self.cmd, '-F261', '-I' + name, '-P'], cwd=self.dir, check=True, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE).stderr.decode()
         self.assertEqual(warned, 'Warning: %s has different sound speed profiles' % name in messages, messages)
         if warned:
-          time = datetime.datetime.fromtimestamp(self.time + 2, datetime.timezone.utc)
+          time = datetime.datetime.fromtimestamp(self.time - 8, datetime.timezone.utc)
           self.assertIn('from %s on' % time.strftime('%Y/%m/%d %H:%M:%S'), messages)
-    # a profile that came after the last ping is not for this file
-    self.write('later.kmall', self.svp(self.points), self.svp(self.slower(0), 10))
-    messages = subprocess.run([self.cmd, '-F261', '-Ilater.kmall', '-P'], cwd=self.dir, check=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE).stderr.decode()
-    self.assertNotIn('different sound speed profiles', messages)
+          self.assertIn('divide the file after the\nfirst ping that follows this time', messages)
+    # The sonar can still have used the old profile for the first ping after a new one. So there is no warning if only this
+    # ping follows, as in the first part of a file that was divided behind it, and none for a profile that came after the
+    # last ping. The pings are at 00:13:36 and 00:13:40.
+    for name, time in ('last.kmall', 1619914418), ('later.kmall', 1619914421):
+      with self.subTest(name=name):
+        self.write(name, self.svp(self.points), self.svp(self.slower(0), time - self.time))
+        messages = subprocess.run([self.cmd, '-F261', '-I' + name, '-P'], cwd=self.dir, check=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE).stderr.decode()
+        self.assertNotIn('different sound speed profiles', messages)
 
 
 class MbsvplistKongsbergTest(unittest.TestCase):

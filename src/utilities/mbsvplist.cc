@@ -595,6 +595,7 @@ int main(int argc, char **argv) {
     double bath_sum = 0.0;
     int bath_num = 0;
     double last_ping_time_d = 0.0;
+    double prior_ping_time_d = 0.0;
     while (error <= MB_ERROR_NO_ERROR) {
       /* read a data record */
       status = mb_get_all(verbose, mbio_ptr, &store_ptr, &kind, time_i, &time_d, &navlon, &navlat, &speed, &heading,
@@ -702,7 +703,10 @@ int main(int argc, char **argv) {
 
         /* get the mean depth of the soundings */
         if (status == MB_SUCCESS) {
-          last_ping_time_d = time_d;
+          if (time_d > last_ping_time_d) {
+            prior_ping_time_d = last_ping_time_d;
+            last_ping_time_d = time_d;
+          }
           for (int i = 0; i < beams_bath; i++) {
             if (mb_beam_ok(beamflag[i])) {
               bath_sum += bath[i];
@@ -847,7 +851,8 @@ int main(int argc, char **argv) {
         int isvp_other = 0;
         double difference_max = 0.0;
         for (int isvp = 1; isvp < svp_save_count; isvp++) {
-          if (svp_save[isvp].time_d > last_ping_time_d)
+          /* the sonar can still use the old svp for the first ping after the time of a new one */
+          if (svp_save[isvp].time_d > prior_ping_time_d)
             continue; /* no soundings were recorded with it */
           const double difference = svp_difference(svp_save[0], svp_save[isvp], bath_sum / bath_num);
           if (difference > SVP_DIFFERENCE_MIN && isvp_other == 0)
@@ -858,8 +863,8 @@ int main(int argc, char **argv) {
           mb_get_date(verbose, svp_save[isvp_other].time_d, svp_time_i);
           fprintf(stderr, "\nWarning: %s has different sound speed profiles (%.1f m/s on average), but\n"
                   "mbprocess uses the first one for the whole file. It recalculates the soundings recorded with another one,\n"
-                  "from %4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d on, with the wrong profile. To avoid this, divide the file at that time\n"
-                  "(see option --process in the man page of %s)\n",
+                  "from %4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d on, with the wrong profile. To avoid this, divide the file after the\n"
+                  "first ping that follows this time (see option --process in the man page of %s)\n",
                   file, difference_max, svp_time_i[0], svp_time_i[1], svp_time_i[2], svp_time_i[3], svp_time_i[4],
                   svp_time_i[5], program_name);
         }

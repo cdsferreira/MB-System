@@ -184,12 +184,14 @@ difference between the sound speed measured at the sonar and that of the SVP
 file was recorded, the soundings recorded with this SVP are recalculated with the wrong one.
 \fBmbsvplist\fP prints a warning with the time of the new SVP if the two differ by more than
 0.2 m/s on average between the surface and the mean depth of the soundings. To give the
-soundings their own SVP, divide the file at that time, and set the second SVP for the second
-part. For example, for a new SVP at 12:38:46 on 28 September 2026:
+soundings their own SVP, divide the file and set the second SVP for the second part. The sonar can
+still have used the old SVP for the first ping after the time of the new one, so divide the file
+between this ping and the next one (\fBmblist\fP with \fB\-OT\fP gives the times of the pings).
+For example, for a new SVP at 12:38:46 on 28 September 2026 and pings at 12:38:51 and 12:39:06:
 .br
-	mbcopy -Iline.mb261 -Oline_1.mb261 -E2026/9/28/12/38/46
+	mbcopy -Iline.mb261 -Oline_1.mb261 -E2026/9/28/12/38/58
 .br
-	mbcopy -Iline.mb261 -Oline_2.mb261 -B2026/9/28/12/38/46
+	mbcopy -Iline.mb261 -Oline_2.mb261 -B2026/9/28/12/38/58
 .br
 	mbsvplist -P -Iline_1.mb261
 .br
