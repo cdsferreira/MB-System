@@ -3405,6 +3405,7 @@ int mbr_kemkmall_rd_iip(int verbose, char *buffer, void *store_ptr, void *header
   index += 2;
   size_t numBytesRawSensorData = iip->header.numBytesDgm - MBSYS_KMBES_IIP_VAR_OFFSET;
   memcpy(&iip->install_txt, &buffer[index], numBytesRawSensorData);
+  iip->install_txt[numBytesRawSensorData] = '\0';
 //fprintf(stderr, "\niip->install_txt:\n%s\n", iip->install_txt);
 
   /* populate store->active_attitude_system (MB_DATA_NAV1, MB_DATA_NAV2, or -1)
@@ -3488,6 +3489,7 @@ int mbr_kemkmall_rd_iop(int verbose, char *buffer, void *store_ptr, void *header
   mb_get_binary_short(true, &buffer[index], &iop->status);
   index += 2;
   memcpy(&iop->runtime_txt, &buffer[index], numBytesRawSensorData);
+  iop->runtime_txt[numBytesRawSensorData] = '\0';
 
   if (verbose >= 5) {
     fprintf(stderr, "\ndbg5  Values read in MBIO function <%s>\n", __func__);

@@ -299,5 +299,22 @@ class KmallFilesTest(unittest.TestCase):
         self.assertEqual([datagram[22:] for datagram in select(written, '#XMS')],
                          [datagram[22:] for datagram in select(before[output], '#XMS')])
 
+  def testLongTexts(self):
+    """The installation and runtime parameters are a text of any length."""
+    original = list(datagrams(self.kmall))
+    before = dict(self.outputs(self.kmall))
+    for name in '#IIP', '#IOP':
+      changed = [kind(datagram) for datagram in original].index(name)
+      datagram = original[changed]
+      text = datagram[26:-4].rstrip(b'\0') + b'REMARK=' + bytes(i % 26 + 65 for i in range(9000)) + b','
+      size = 26 + len(text) + 4
+      longer = (struct.pack('<I', size) + datagram[4:20] + struct.pack('<H', size - 24) + datagram[22:26] + text +
+                struct.pack('<I', size))
+      for output, written in self.outputs(b''.join(original[:changed] + [longer] + original[changed + 1:])):
+        with self.subTest(name=name, output=output):
+          self.assertEqual(select(written, name), [longer])
+          self.assert_datagrams(written, original)
+          self.assertEqual(select(written, '#XMT', '#XMS'), select(before[output], '#XMT', '#XMS'))
+
 if __name__ == '__main__':
   unittest.main()
