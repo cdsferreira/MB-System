@@ -6,6 +6,7 @@
 
 """Tests for mbsvplist command line app."""
 
+import datetime
 import lzma
 import os
 import shutil
@@ -192,6 +193,26 @@ class MbsvplistKmallTest(unittest.TestCase):
           with open(os.path.join(self.dir, name + '.par')) as f:
             self.assertIn('SVPFILE ' + name + '_000.svp\n', f.read())
           os.remove(os.path.join(self.dir, name + '.par'))
+
+  def testSeveralProfiles(self):
+    # mbprocess uses one profile for a whole file: -P warns of another one that really differs, with its time. One point
+    # with another speed near the sonar, as from its sound speed probe, hardly changes the depths.
+    probe = [point if i != 1 else (point[0], point[1] - 5.0) + point[2:] for i, point in enumerate(self.points)]
+    for name, svps, warned in (('same.kmall', [self.points, self.points], False), ('probe.kmall', [self.points, probe], False),
+                               ('other.kmall', [self.points, probe, self.slower(0)], True)):
+      with self.subTest(name=name):
+        self.write(name, *[self.svp(points, i) for i, points in enumerate(svps)])
+        messages = subprocess.run([self.cmd, '-F261', '-I' + name, '-P'], cwd=self.dir, check=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE).stderr.decode()
+        self.assertEqual(warned, 'Warning: %s has different sound speed profiles' % name in messages, messages)
+        if warned:
+          time = datetime.datetime.fromtimestamp(self.time + 2, datetime.timezone.utc)
+          self.assertIn('from %s on' % time.strftime('%Y/%m/%d %H:%M:%S'), messages)
+    # a profile that came after the last ping is not for this file
+    self.write('later.kmall', self.svp(self.points), self.svp(self.slower(0), 10))
+    messages = subprocess.run([self.cmd, '-F261', '-Ilater.kmall', '-P'], cwd=self.dir, check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE).stderr.decode()
+    self.assertNotIn('different sound speed profiles', messages)
 
 
 class MbsvplistKongsbergTest(unittest.TestCase):

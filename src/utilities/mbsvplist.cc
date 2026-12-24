@@ -41,6 +41,7 @@
  * Date:  January 3,  2001
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -60,6 +61,9 @@ typedef enum {
     MBSVPLIST_PRINTMODE_UNIQUE = 1,
     MBSVPLIST_PRINTMODE_ALL = 2,
 } printmode_t;
+
+/* smaller mean differences between two svps (m/s) hardly change the depths of the soundings, by about 0.01 % */
+constexpr double SVP_DIFFERENCE_MIN = 0.2;
 
 struct mbsvplist_svp_struct {
   bool time_set;        /* time stamp known */
@@ -116,6 +120,27 @@ constexpr char usage_message[] =
 /* true if two SVPs have the same points */
 static bool same_svp(const struct mbsvplist_svp_struct &a, const struct mbsvplist_svp_struct &b) {
   return a.depth == b.depth && a.velocity == b.velocity;
+}
+/*--------------------------------------------------------------------*/
+/* mean difference (m/s) between the sound speeds of two SVPs from the surface to a depth (m) */
+static double svp_difference(const struct mbsvplist_svp_struct &a, const struct mbsvplist_svp_struct &b, double depth_max) {
+  if (a.n < 2 || b.n < 2)
+    return 0.0;
+  const double top = std::max(a.depth[0], b.depth[0]);
+  const double bottom = std::min(depth_max, std::min(a.depth[a.n - 1], b.depth[b.n - 1]));
+  constexpr int num_steps = 1000;
+  double sum = 0.0;
+  for (int i = 0; i < num_steps && bottom > top; i++) {
+    const double depth = top + (i + 0.5) * (bottom - top) / num_steps;
+    double velocity_a = 0.0;
+    double velocity_b = 0.0;
+    int j = 0;
+    int error = MB_ERROR_NO_ERROR;
+    mb_linear_interp(0, a.depth.data() - 1, a.velocity.data() - 1, a.n, depth, &velocity_a, &j, &error);
+    mb_linear_interp(0, b.depth.data() - 1, b.velocity.data() - 1, b.n, depth, &velocity_b, &j, &error);
+    sum += std::fabs(velocity_a - velocity_b);
+  }
+  return sum / num_steps;
 }
 /*--------------------------------------------------------------------*/
 
@@ -567,6 +592,9 @@ int main(int argc, char **argv) {
     int svp_read = 0;
     int svp_written = 0;
     int svp_unique = 0;
+    double bath_sum = 0.0;
+    int bath_num = 0;
+    double last_ping_time_d = 0.0;
     while (error <= MB_ERROR_NO_ERROR) {
       /* read a data record */
       status = mb_get_all(verbose, mbio_ptr, &store_ptr, &kind, time_i, &time_d, &navlon, &navlat, &speed, &heading,
@@ -671,6 +699,17 @@ int main(int argc, char **argv) {
         last_time_d = time_d;
         last_navlon = navlon;
         last_navlat = navlat;
+
+        /* get the mean depth of the soundings */
+        if (status == MB_SUCCESS) {
+          last_ping_time_d = time_d;
+          for (int i = 0; i < beams_bath; i++) {
+            if (mb_beam_ok(beamflag[i])) {
+              bath_sum += bath[i];
+              bath_num++;
+            }
+          }
+        }
 
         /* check if any saved svps need time tags and position - the position is that of the
             last ping before the svp, also if all svps are read before the pings (kmall data) */
@@ -800,6 +839,29 @@ int main(int argc, char **argv) {
               status = mb_pr_update_svp(verbose, file, true, svp_file, angle_mode, true, &error);
             }
           }
+        }
+      }
+
+      /* mbprocess uses one svp for the whole file: warn if the file has others that really differ from it */
+      if (svp_setprocess && svp_written > 0 && bath_num > 0) {
+        int isvp_other = 0;
+        double difference_max = 0.0;
+        for (int isvp = 1; isvp < svp_save_count; isvp++) {
+          if (svp_save[isvp].time_d > last_ping_time_d)
+            continue; /* no soundings were recorded with it */
+          const double difference = svp_difference(svp_save[0], svp_save[isvp], bath_sum / bath_num);
+          if (difference > SVP_DIFFERENCE_MIN && isvp_other == 0)
+            isvp_other = isvp;
+          difference_max = std::max(difference_max, difference);
+        }
+        if (isvp_other > 0) {
+          mb_get_date(verbose, svp_save[isvp_other].time_d, svp_time_i);
+          fprintf(stderr, "\nWarning: %s has different sound speed profiles (%.1f m/s on average), but\n"
+                  "mbprocess uses the first one for the whole file. It recalculates the soundings recorded with another one,\n"
+                  "from %4.4d/%2.2d/%2.2d %2.2d:%2.2d:%2.2d on, with the wrong profile. To avoid this, divide the file at that time\n"
+                  "(see option --process in the man page of %s)\n",
+                  file, difference_max, svp_time_i[0], svp_time_i[1], svp_time_i[2], svp_time_i[3], svp_time_i[4],
+                  svp_time_i[5], program_name);
         }
       }
     }

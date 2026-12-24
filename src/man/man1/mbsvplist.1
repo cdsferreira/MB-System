@@ -179,6 +179,26 @@ each file is then output too, even if it is the same as that of another file.
 For Kongsberg data (formats 56, 57, 58, 59 and 261) it corrects them for the
 difference between the sound speed measured at the sonar and that of the SVP
 (ANGLEMODE 1), because the beams were formed with the measured sound speed.
+.br
+\fBmbprocess\fP uses one SVP for a whole swath file. If a new SVP was loaded while the
+file was recorded, the soundings recorded with this SVP are recalculated with the wrong one.
+\fBmbsvplist\fP prints a warning with the time of the new SVP if the two differ by more than
+0.2 m/s on average between the surface and the mean depth of the soundings. To give the
+soundings their own SVP, divide the file at that time, and set the second SVP for the second
+part. For example, for a new SVP at 12:38:46 on 28 September 2026:
+.br
+	mbcopy -Iline.mb261 -Oline_1.mb261 -E2026/9/28/12/38/46
+.br
+	mbcopy -Iline.mb261 -Oline_2.mb261 -B2026/9/28/12/38/46
+.br
+	mbsvplist -P -Iline_1.mb261
+.br
+	mbsvplist -P -Iline_2.mb261
+.br
+	mbset -Iline_2.mb261 -PSVPFILE:line_2.mb261_001.svp
+.br
+The second \fBmbsvplist\fP command prints the warning again, because the second part still holds
+all SVPs of the file, and the first one is set until \fBmbset\fP sets the second one.
 .TP
 .B \-\-bounds=west/east/south/north \-Rwest/east/south/north
 When the \fB\-S\fP option has been specified, this option sets the longitude
