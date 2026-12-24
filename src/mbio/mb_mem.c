@@ -1021,7 +1021,7 @@ int mb_update_arrays(int verbose, void *mbio_ptr, int nbath, int namp, int nss, 
       status = mb_realloc_ioarray(verbose, __LINE__, mb_io_ptr->beams_bath_alloc * sizeof(double),
                                   (void **)&mb_io_ptr->new_bath_alongtrack, error);
     if (status == MB_SUCCESS) {
-      for (int i = mb_io_ptr->beams_bath_max; i < mb_io_ptr->beams_bath_alloc; i++) {
+      for (int i = beams_bath_alloc_old; i < mb_io_ptr->beams_bath_alloc; i++) {
         mb_io_ptr->beamflag[i] = 0;
         mb_io_ptr->bath[i] = 0.0;
         mb_io_ptr->bath_acrosstrack[i] = 0.0;
@@ -1073,7 +1073,7 @@ int mb_update_arrays(int verbose, void *mbio_ptr, int nbath, int namp, int nss, 
       status = mb_realloc_ioarray(verbose, __LINE__, mb_io_ptr->beams_amp_alloc * sizeof(double),
                                   (void **)&mb_io_ptr->new_amp, error);
     if (status == MB_SUCCESS) {
-      for (int i = mb_io_ptr->beams_amp_max; i < mb_io_ptr->beams_amp_alloc; i++) {
+      for (int i = beams_amp_alloc_old; i < mb_io_ptr->beams_amp_alloc; i++) {
         mb_io_ptr->amp[i] = 0.0;
         mb_io_ptr->amp_num[i] = 0;
         mb_io_ptr->new_amp[i] = 0.0;
@@ -1131,7 +1131,7 @@ int mb_update_arrays(int verbose, void *mbio_ptr, int nbath, int namp, int nss, 
       status = mb_realloc_ioarray(verbose, __LINE__, mb_io_ptr->pixels_ss_alloc * sizeof(double),
                                   (void **)&mb_io_ptr->new_ss_alongtrack, error);
     if (status == MB_SUCCESS) {
-      for (int i = mb_io_ptr->pixels_ss_max; i < mb_io_ptr->pixels_ss_alloc; i++) {
+      for (int i = pixels_ss_alloc_old; i < mb_io_ptr->pixels_ss_alloc; i++) {
         mb_io_ptr->ss[i] = 0.0;
         mb_io_ptr->ss_acrosstrack[i] = 0.0;
         mb_io_ptr->ss_alongtrack[i] = 0.0;

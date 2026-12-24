@@ -80,10 +80,10 @@ class MbcopyTest(unittest.TestCase):
           start += struct.unpack_from('>I', data, start + 4)[0]
         self.assertGreater(records, 17)
 
-  def copy(self, folder, source, target, *options):
+  def copy(self, folder, source, target, *options, env=None):
     """Run mbcopy in a folder and return the exit code and the messages."""
     result = subprocess.run([os.path.abspath(self.cmd)] + list(options) + ['-I' + source, '-O' + target], cwd=folder,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+                            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     return result.returncode, result.stdout.decode(errors='replace')
 
   def values(self, folder, file_format, name, *options):
@@ -170,9 +170,11 @@ class MbcopyTest(unittest.TestCase):
       self.assertEqual(2, len(times))
       # the second file starts with comments
       self.assertEqual(0, self.copy(folder, name, 'copy.mb71', '-F261/71')[0])
-      for source_format, source_name in (261, name), (71, 'copy.mb71'):
-        with self.subTest(source=source_format):
-          code, messages = self.copy(folder, source_name, 'average.mb71', '-F%d/71' % source_format, '-P2')
+      # on Linux this fills new memory with a number, so that values that are not set cannot be zero by chance
+      filled = dict(os.environ, MALLOC_PERTURB_='190')
+      for source_format, source_name, env in (261, name, None), (71, 'copy.mb71', None), (71, 'copy.mb71', filled):
+        with self.subTest(source=source_format, filled=env is not None):
+          code, messages = self.copy(folder, source_name, 'average.mb71', '-F%d/71' % source_format, '-P2', env=env)
           self.assertEqual(0, code, messages)
           target = sorted({values[0] for values in self.soundings(folder, 71, 'average.mb71')})
           self.assertEqual(1, len(target))
