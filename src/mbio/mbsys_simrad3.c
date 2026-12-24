@@ -2692,7 +2692,7 @@ int mbsys_simrad3_extract(int verbose, void *mbio_ptr, void *store_ptr, int *kin
 		*heading = 0.01 * ping->png_heading;
 
 		/* get speed  */
-		if (ping->png_speed != EM3_INVALID_SHORT)
+		if (ping->png_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * ping->png_speed;
 		else
 			*speed = 0.0;
@@ -2807,7 +2807,7 @@ int mbsys_simrad3_extract(int verbose, void *mbio_ptr, void *store_ptr, int *kin
 		*heading = 0.01 * store->pos_heading;
 
 		/* get speed  */
-		if (store->pos_speed != EM3_INVALID_SHORT)
+		if (store->pos_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * store->pos_speed;
 		else
 			*speed = 0.0;
@@ -3155,6 +3155,7 @@ int mbsys_simrad3_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 
 		/* get travel times, angles */
 		*nbeams = ping->png_nbeams;
+		const double speed_mps = ping->png_speed < EM3_INVALID_SPEED ? 0.01 * ping->png_speed : 0.0;
 		// soundspeed = 0.1 * ((double)ping->png_ssv);
 		for (int i = 0; i < ping->png_nbeams; i++) {
 			ttimes[i] = ping->png_range[i];
@@ -3164,8 +3165,7 @@ int mbsys_simrad3_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 				angles_forward[i] += 360.0;
 			angles_null[i] = 0.0;
 			heave[i] = ping->png_bheave[i] + 0.01 * ping->png_heave;
-			alongtrack_offset[i] =
-			    (0.01 * ((double)ping->png_speed)) * ((double)ping->png_raw_txoffset[ping->png_raw_rxsector[i]]);
+			alongtrack_offset[i] = speed_mps * ((double)ping->png_raw_txoffset[ping->png_raw_rxsector[i]]);
 		}
 
 		/* set status */
@@ -3584,7 +3584,7 @@ int mbsys_simrad3_extract_nnav(int verbose, void *mbio_ptr, void *store_ptr, int
 		*heading = 0.01 * ping->png_heading;
 
 		/* get speed  */
-		if (ping->png_speed != EM3_INVALID_SHORT)
+		if (ping->png_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * ping->png_speed;
 		else
 			*speed = 0.0;
@@ -3636,7 +3636,7 @@ int mbsys_simrad3_extract_nnav(int verbose, void *mbio_ptr, void *store_ptr, int
 			*heading = 0.0;
 
 		/* get speed  */
-		if (store->pos_speed != EM3_INVALID_SHORT)
+		if (store->pos_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * store->pos_speed;
 		else
 			*speed = 0.0;
@@ -3844,7 +3844,7 @@ int mbsys_simrad3_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int 
 		*heading = 0.01 * ping->png_heading;
 
 		/* get speed  */
-		if (ping->png_speed != EM3_INVALID_SHORT)
+		if (ping->png_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * ping->png_speed;
 		else
 			*speed = 0.0;
@@ -3893,7 +3893,7 @@ int mbsys_simrad3_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int 
 			*heading = 0.0;
 
 		/* get speed  */
-		if (store->pos_speed != EM3_INVALID_SHORT)
+		if (store->pos_speed < EM3_INVALID_SPEED)
 			*speed = 0.036 * store->pos_speed;
 		else
 			*speed = 0.0;

@@ -5836,7 +5836,7 @@ int mbr_rt_em710raw(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		mb_get_time(verbose, time_i, &ptime_d);
 
 		/* interpolate from saved nav */
-		if (store->pos_speed == 0 || store->pos_speed == EM3_INVALID_SHORT)
+		if (store->pos_speed == 0 || store->pos_speed >= EM3_INVALID_SPEED)
 			rawspeed = 0.0;
 		else
 			rawspeed = 0.036 * store->pos_speed;

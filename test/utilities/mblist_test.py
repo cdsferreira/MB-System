@@ -7,7 +7,9 @@
 """Tests for mblist command line app."""
 
 import os
+import struct
 import subprocess
+import tempfile
 import unittest
 
 
@@ -46,6 +48,45 @@ class MblistTest(unittest.TestCase):
     self.assertIn('dbg2', output)
     self.assertIn('lonflip', output)
     self.assertIn('projection_pars:', output)
+
+  def testUnknownSpeed(self):
+    # The M3 sonar writes 65534 cm/s in the position records of .all files if it does not know the speed, others write
+    # 65535. In both cases the speed comes from the positions.
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       'testdata/mb58/0008_20111219_210356_METEOR_EM122.snipped.all')
+
+    def with_speed(data, kind, offset, speed):
+      # the data with this speed in all records of one kind
+      data = bytearray(data)
+      start = 0
+      while start < len(data):
+        if data[start + 5] == kind:
+          struct.pack_into('<H', data, start + offset, speed)
+        start += 4 + struct.unpack_from('<I', data, start)[0]
+      return data
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+      def pings(name, iformat, data):
+        with open(os.path.join(tmpdir, name), 'wb') as f:
+          f.write(data)
+        output = subprocess.check_output([self.cmd, '-F%d' % iformat, '-I' + os.path.join(tmpdir, name), '-OXYS'],
+                                         stderr=subprocess.DEVNULL).decode()
+        self.assertGreater(len(output.splitlines()), 0)
+        return output
+
+      with open(src, 'rb') as f:
+        data = f.read()
+      first = pings('m3.mb58', 58, with_speed(data, ord('P'), 30, 65534))
+      self.assertEqual(pings('other.mb58', 58, with_speed(data, ord('P'), 30, 65535)), first)
+      self.assertLess(max(float(line.split()[2]) for line in first.splitlines()), 40.0)
+
+      # files that mbpreprocess wrote before have this speed in the ping records
+      subprocess.check_output(['../../src/utilities/mbpreprocess', '--input=' + os.path.join(tmpdir, 'm3.mb58'),
+                               '--format=58'], stderr=subprocess.STDOUT)
+      with open(os.path.join(tmpdir, 'm3.mb59'), 'rb') as f:
+        data = f.read()
+      for line in pings('old.mb59', 59, with_speed(data, 0xE5, 36, 65534)).splitlines():
+        self.assertLess(float(line.split()[2]), 40.0)
 
   def testInvalidBeamRange(self):
     # An unparsable beam range used to leave the beam range uninitialized,
