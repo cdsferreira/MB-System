@@ -348,6 +348,14 @@ int get_corrtable(int verbose, double time_d, int ncorrtable, int ncorrangle, st
     }
   }
 
+  /* a table without any value, e.g. of pings without soundings, gives no correction: the same value for all angles */
+  if (ilast < 0) {
+    for (int i = 0; i < ncorrangle; i++)
+      corrtableuse->amplitude[i] = 1.0;
+    ifirst = 0;
+    ilast = ncorrangle - 1;
+  }
+
   int irecent = 0;
   int inext;
   for (int i = 0; i < ncorrangle; i++) {

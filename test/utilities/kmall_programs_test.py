@@ -519,6 +519,16 @@ class KmallProgramsTest(unittest.TestCase):
           for row, row_before in zip(after, before):
             self.assertAlmostEqual(row[4], 0.0 if inside(row[1], row[3]) else row_before[4], delta=0.001)
 
+  def testCorrectionTableWithoutValues(self):
+    """A correction table without any value, as mbbackangle writes it for pings without soundings, changes nothing."""
+    before = self.processed('DRAFTOFFSET:0.0', fields='M#zB')
+    for name, value in ('AMPCORRTYPE:0', 0.0), ('AMPCORRTYPE:1', 0.0), ('AMPCORRTYPE:0', 5.0):
+      with open(os.path.join(self.dir, 'empty.aga'), 'w') as f:
+        f.write('# table: 0\n# nangles: 3\n# time: 2021/05/02 00:13:36.000000 1619914416.000000\n'
+                '-90.0 0.0 0.0\n0.0 %.1f 0.0\n90.0 0.0 0.0\n' % value)
+      with self.subTest(name=name, value=value):
+        self.assertEqual(self.processed('AMPCORRFILE:empty.aga', name, fields='M#zB'), before)
+
   def testMbsetCommands(self):
     """The limits of a cut can be given in all ways, and commands that are not right are reported and not used."""
     before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')
