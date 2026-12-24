@@ -444,6 +444,10 @@ a platform structure by  extracting the sensor offset values from swath data fil
 In most cases the source of position data is set as the
 platform origin with zero positional and angular offset values.
 
+\fBMbmakeplatform\fP stops with a message and writes no platform file if the numbers of an option
+cannot be read (they are separated by /, with a point as the decimal mark), if a sensor or a set of
+offsets that is named does not exist, or if a sensor being added has no \fB--end-sensor\fP.
+
 No platform file is needed for preprocessing when the logged datastream includes
 a full platform description. Specifically, all datasets collected using Kongsberg multibeam 
 sonars do not require use of a platform file (the only exception to
@@ -1034,7 +1038,10 @@ has zero offsets and thus serves as the platform origin. For sensors with two el
 (e.g. bistatic multibeam sonars with separate transmit and receive arrays, or stereo
 camera rigs with two cameras), two \fB--sensor-offsets\fP calls are made. In the case
 of a multibeam the first set of offsets is for the transmit array, and in the case of a
-stereo camera rig the first offsets are for the left camera.
+stereo camera rig the first offsets are for the left camera. Each \fB--sensor-offsets\fP,
+\fB--sensor-offset-positions\fP or \fB--sensor-offset-angles\fP starts a new set of offsets, so
+that the position and the angles of the same element have to be given together with
+\fB--sensor-offsets\fP.
 .TP
 \fB--sensor-offset-positions\fP=\fIx/y/z\fP
 Used to set the positional (x, y, and z) offsets
@@ -1066,6 +1073,8 @@ Specifies a file containing a time latency model time series for the sensor curr
 being added. The file is in the form of two white-space delimited 
 columns with the first column being times in epoch seconds (seconds since the start of
 1970) and the second being the time latency in seconds.
+Lines that begin with # are comments. The program stops with a message if a line that begins with a
+number does not hold these two values, for example if the time is given as date and time.
 .TP
 \fB--sensor-flipsign-heading\fP
 Records that the heading values of the sensor currently being added have the wrong sign.
@@ -1191,6 +1200,8 @@ Ends the commands for adding or modifying a sensor.
 \fB--modify-offsets\fP=\fIioff/x/y/z/azimuth/roll/pitch\fP
 Used to set the positional (x, y, and z) and angular (azimuth, roll, and pitch) offsets
 for the sensor currently being modified. 
+\fIioff\fP is the number of the set of offsets, counted from 0 (for a multibeam 0 for the transmit
+and 1 for the receive array).
 To add offsets to a new sensor use \fB--sensor-offsets\fP.
 Here x is positive to starboard,
 y is positive forward, and z is positive up. Roll is positive starboard up, pitch is 
@@ -1204,6 +1215,8 @@ stereo camera rig the first offsets are for the left camera.
 \fB--modify-offset-positions\fP=\fIioff/x/y/z\fP
 Used to set the positional (x, y, and z) offsets
 for the sensor currently being modified. 
+\fIioff\fP is the number of the set of offsets, counted from 0 (for a multibeam 0 for the transmit
+and 1 for the receive array).
 To add positional offsets to a new sensor use \fB--sensor-offset-positions\fP.
 Here x is positive to starboard,
 y is positive forward, and z is positive up. Generally one sensor
@@ -1214,6 +1227,8 @@ offsets (e.g. sound speed, pressure, or CTD sensors).
 \fB--modify-offset-angles\fP=\fIioff/azimuth/roll/pitch\fP
 Used to set the angular (azimuth, roll, and pitch) offsets
 for the sensor currently being modified. 
+\fIioff\fP is the number of the set of offsets, counted from 0 (for a multibeam 0 for the transmit
+and 1 for the receive array).
 To add angular offsets to a new sensor use \fB--sensor-offset-angles\fP.
 Here roll is positive starboard up, pitch is 
 positive forward up, and azimuth is positive clockwise from forward. Generally one sensor
@@ -1231,6 +1246,8 @@ Specifies a file containing a time latency model time series for the sensor curr
 being modified. The file is in the form of two white-space delimited 
 columns with the first column being times in epoch seconds (seconds since the start of
 1970) and the second being the time latency in seconds.
+Lines that begin with # are comments. The program stops with a message if a line that begins with a
+number does not hold these two values, for example if the time is given as date and time.
 .TP
 \fB--set-source-bathymetry\fP=\fIsensorid\fP
 Set the specified sensor to be a source for bathymetry.
@@ -1432,7 +1449,7 @@ mbmakeplatform --output=20240829ROVVentana.plf \\
                     --sensor-capability-position \\
                     --sensor-capability-heading \\
                     --sensor-capability-rollpitch \\
-                    --sensor-offsets=--0.255900/0.231999/-0.004164/0.0/0.0/0.0 \\
+                    --sensor-offsets=-0.255900/0.231999/-0.004164/0.0/0.0/0.0 \\
                     --sensor-time-latency=0.0 \\
                     --sensor-source-position \\
                     --sensor-source-heading \\
@@ -1595,6 +1612,8 @@ has the following contents:
 .br
 	OFFSET_POSITION              1       0   -0.216469   -0.076170   -0.069085 ## Starboard, Forward, Up (meters)
 .br
+	OFFSET_ATTITUDE              1       0    0.000000    0.000000    0.000000 ## Heading, Roll, Pitch (degrees)
+.br
 	SENSOR_TIME_LATENCY_STATIC   1        0.000000  ## Seconds
 .br
 	##
@@ -1681,7 +1700,7 @@ has the following contents:
 .br
 	SENSOR_NUM_OFFSETS           5   1
 .br
-	OFFSET_POSITION              5       0    0.000000    0.000000    0.000000 ## Starboard, Forward, Up (meters)
+	OFFSET_POSITION              5       0   -0.255900    0.231999   -0.004164 ## Starboard, Forward, Up (meters)
 .br
 	OFFSET_ATTITUDE              5       0    0.000000    0.000000    0.000000 ## Heading, Roll, Pitch (degrees)
 .br
@@ -1976,6 +1995,8 @@ has the following contents:
 	SENSOR_NUM_OFFSETS           1   1
 .br
 	OFFSET_POSITION              1       0    0.000000   -0.600000    0.000000 ## Starboard, Forward, Up (meters)
+.br
+	OFFSET_ATTITUDE              1       0    0.000000    0.000000    0.000000 ## Heading, Roll, Pitch (degrees)
 .br
 	SENSOR_TIME_LATENCY_STATIC   1        0.000000  ## Seconds
 .br

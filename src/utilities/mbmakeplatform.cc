@@ -30,6 +30,7 @@
  *
  */
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -261,6 +262,54 @@ constexpr char usage_message[] =
 
 
 /*--------------------------------------------------------------------*/
+/* Stop with a message if an option cannot be used */
+static void bad_option(const char *name, const char *value, const char *reason) {
+  fprintf(stderr, "\nOption --%s%s%s: %s\n", name, value != nullptr ? "=" : "", value != nullptr ? value : "", reason);
+  fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+  exit(MB_ERROR_BAD_USAGE);
+}
+
+/* True if a text holds this number of values separated by / and nothing else */
+static bool has_values(const char *text, int num_values) {
+  for (int i = 0; i < num_values; i++) {
+    char *end = nullptr;
+    const double value = strtod(text, &end);
+    if (end == text || !std::isfinite(value))
+      return false;
+    while (isspace((unsigned char)*end))
+      end++;
+    if (*end != (i < num_values - 1 ? '/' : '\0'))
+      return false;
+    text = end + 1;
+  }
+  return true;
+}
+
+/* Read a time given as yyyy/mm/dd/hh/mm/ss.ssssss or as yyyy/mm/dd hh:mm:ss.ssssss */
+static bool read_time(const char *text, int time_i[7]) {
+  double seconds = 0.0;
+  if (sscanf(text, "%d/%d/%d%*[/ ]%d%*[/:]%d%*[/:]%lf", &time_i[0], &time_i[1], &time_i[2], &time_i[3], &time_i[4],
+             &seconds) != 6)
+    return false;
+  time_i[5] = (int)floor(seconds);
+  time_i[6] = (int)(1000000 * (seconds - floor(seconds)));
+  return true;
+}
+
+/* Stop if a line of a time latency file starts with a number but does not hold two values: the time in
+   seconds since 1970 and the latency */
+static void check_latency_line(const char *file, const char *line) {
+  double value;
+  char rest[2];
+  const int nscan = sscanf(line, "%lf %lf %1s", &value, &value, rest);
+  if (nscan == 1 || nscan == 3) {
+    fprintf(stderr, "\nA line of the time latency model file <%s> is not a time in seconds since 1970 and a latency:\n%s\n",
+            file, line);
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
+  }
+}
+
 int main(int argc, char **argv) {
   int verbose = 0;
   int input_swath_format = 0;
@@ -742,7 +791,6 @@ int main(int argc, char **argv) {
 
   int nscan;
   double d1, d2, d3, d4, d5, d6;
-  double seconds;
 
   bool read_data;
   option_id option_index;
@@ -750,6 +798,71 @@ int main(int argc, char **argv) {
   int c;
   while ((c = getopt_long(argc, argv, "", options, (int *)&option_index)) != -1) {
     if (c == 0) {
+      /* stop if the values of an option cannot be read */
+      int num_values = 0;
+      switch (option_index) {
+        case option_modify_offsets:
+          num_values = 7;
+          break;
+        case option_sensor_offsets:
+          num_values = 6;
+          break;
+        case option_modify_offset_positions:
+        case option_modify_offset_angles:
+          num_values = 4;
+          break;
+        case option_sensor_offset_positions:
+        case option_sensor_offset_angles:
+          num_values = 3;
+          break;
+        case option_swath_format:
+        case option_modify_sensor:
+        case option_sensor_capability1:
+        case option_sensor_capability2:
+        case option_sensor_time_latency:
+        case option_modify_time_latency:
+          num_values = 1;
+          break;
+        default:
+          if (option_index >= option_set_source_bathymetry && option_index <= option_set_source_heave3)
+            num_values = 1;
+          break;
+      }
+      if (num_values > 0 && !has_values(optarg, num_values)) {
+        char reason[MB_COMMENT_MAXLINE];
+        snprintf(reason, sizeof(reason), "needs %d number%s", num_values, num_values > 1 ? "s separated by /" : "");
+        bad_option(options[option_index].name, optarg, reason);
+      }
+
+      /* stop if an option does not fit the sensor being added or modified */
+      if (option_index >= option_add_sensor_sonar_echosounder && option_index <= option_modify_sensor_heave3) {
+        if (sensor_mode == SENSOR_ADD)
+          bad_option(options[option_index].name, nullptr, "the sensor added before has no --end-sensor");
+        sensor_mode = SENSOR_OFF;
+        if (option_index == option_modify_sensor && (atoi(optarg) < 0 || atoi(optarg) >= platform->num_sensors))
+          bad_option(options[option_index].name, optarg, "the platform has no sensor with this number (they count from 0)");
+      }
+      else if (option_index >= option_sensor_model && option_index <= option_sensor_flipsign_pitch) {
+        if (sensor_mode != SENSOR_ADD)
+          bad_option(options[option_index].name, optarg, "is only for a sensor being added (see the --modify options)");
+      }
+      else if (option_index >= option_sensor_source_bathymetry && option_index <= option_modify_time_latency_model) {
+        if (sensor_mode == SENSOR_OFF)
+          bad_option(options[option_index].name, optarg, "no sensor is being added or modified");
+      }
+      else if (option_index >= option_set_source_bathymetry && option_index <= option_set_source_heave3) {
+        if (sensor_mode == SENSOR_ADD)
+          bad_option(options[option_index].name, optarg, "has to come after the --end-sensor of the sensor being added");
+        if (atoi(optarg) < -1 || atoi(optarg) >= platform->num_sensors)
+          bad_option(options[option_index].name, optarg, "the platform has no sensor with this number (they count from 0)");
+      }
+      if (option_index >= option_modify_offsets && option_index <= option_modify_offset_angles) {
+        const int num_offsets = sensor_mode == SENSOR_MODIFY ? active_sensor->num_offsets : 0;
+        ioffset = atoi(optarg);
+        if (ioffset < 0 || ioffset >= num_offsets)
+          bad_option(options[option_index].name, optarg, "the sensor has no set of offsets with this number (they count from 0)");
+      }
+
       switch (option_index) {
         case option_verbose:
           verbose++;
@@ -1111,18 +1224,14 @@ int main(int argc, char **argv) {
           break;
 
         case option_platform_start_time:
-          sscanf(optarg, "%d/%d/%d %d:%d:%lf", &platform->start_time_i[0], &platform->start_time_i[1],
-                 &platform->start_time_i[2], &platform->start_time_i[3], &platform->start_time_i[4], &seconds);
-          platform->start_time_i[5] = (int)floor(seconds);
-          platform->start_time_i[6] = (int)(1000000 * (seconds - floor(seconds)));
+          if (!read_time(optarg, platform->start_time_i))
+            bad_option(options[option_index].name, optarg, "the time has to be given as yyyy/mm/dd/hh/mm/ss.ssssss");
           mb_get_time(verbose, platform->start_time_i, &platform->start_time_d);
           break;
 
         case option_platform_end_time:
-          sscanf(optarg, "%d/%d/%d %d:%d:%lf", &platform->end_time_i[0], &platform->end_time_i[1], &platform->end_time_i[2],
-                 &platform->end_time_i[3], &platform->end_time_i[4], &seconds);
-          platform->end_time_i[5] = (int)floor(seconds);
-          platform->end_time_i[6] = (int)(1000000 * (seconds - floor(seconds)));
+          if (!read_time(optarg, platform->end_time_i))
+            bad_option(options[option_index].name, optarg, "the time has to be given as yyyy/mm/dd/hh/mm/ss.ssssss");
           mb_get_time(verbose, platform->end_time_i, &platform->end_time_d);
           break;
 
@@ -2010,6 +2119,7 @@ int main(int argc, char **argv) {
           while ((result = fgets(buffer, MB_PATH_MAXLINE, tfp)) == buffer) {
             if (buffer[0] != '#') {
               /* read the time and time latency pair, skip values that are not a number */
+              check_latency_line(time_latency_model_file, buffer);
               if (sscanf(buffer, "%lf %lf", &tmp_sensor.time_latency_time_d[tmp_sensor.num_time_latency],
                          &tmp_sensor.time_latency_value[tmp_sensor.num_time_latency]) == 2
                   && std::isfinite(tmp_sensor.time_latency_time_d[tmp_sensor.num_time_latency])
@@ -2265,6 +2375,7 @@ int main(int argc, char **argv) {
             while ((result = fgets(buffer, MB_PATH_MAXLINE, tfp)) == buffer) {
               if (buffer[0] != '#') {
                 /* read the time and time latency pair, skip values that are not a number */
+                check_latency_line(time_latency_model_file, buffer);
                 if (sscanf(buffer, "%lf %lf", &active_sensor->time_latency_time_d[active_sensor->num_time_latency],
                            &active_sensor->time_latency_value[active_sensor->num_time_latency]) == 2
                     && std::isfinite(active_sensor->time_latency_time_d[active_sensor->num_time_latency])
@@ -2305,9 +2416,9 @@ int main(int argc, char **argv) {
             if (tmp_sensor.attitude_flipsign_pitch)
             	status &= mb_platform_set_sensor_flipsign_pitch(verbose, (void *)platform, sensor_id, &error);
 
-            sensor_mode = SENSOR_OFF;
-            sensor_id = -1;
           }
+          sensor_mode = SENSOR_OFF;
+          sensor_id = -1;
           break;
 
         case option_set_source_bathymetry:
@@ -2535,6 +2646,12 @@ int main(int argc, char **argv) {
         sensor_mode = SENSOR_OFF;
       }
     }
+  }
+
+  if (!errflg && sensor_mode == SENSOR_ADD) {
+    fprintf(stderr, "\nThe sensor added last has no --end-sensor\n");
+    fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+    exit(MB_ERROR_BAD_USAGE);
   }
 
   if (errflg) {
