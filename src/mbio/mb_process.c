@@ -4849,31 +4849,34 @@ int mb_pr_get_bathyslope(int verbose, int ndepths, double *depths, double *depth
 		fprintf(stderr, "dbg2       acrosstrack:     %f\n", acrosstrack);
 	}
 
+	/* the profile runs from port to starboard, or from starboard to port */
+	const double side = ndepths > 1 && depthacrosstrack[ndepths - 1] < depthacrosstrack[0] ? -1.0 : 1.0;
+
 	/* check if acrosstrack is in defined interval */
 	bool found_depth = false;
 	bool found_slope = false;
 	if (ndepths > 1) {
-		if (acrosstrack < depthacrosstrack[0]) {
+		if (side * acrosstrack < side * depthacrosstrack[0]) {
 			*depth = depths[0];
 			*slope = 0.0;
 			found_depth = true;
 			found_slope = true;
 		}
 
-		else if (acrosstrack > depthacrosstrack[ndepths - 1]) {
+		else if (side * acrosstrack > side * depthacrosstrack[ndepths - 1]) {
 			*depth = depths[ndepths - 1];
 			*slope = 0.0;
 			found_depth = true;
 			found_slope = true;
 		}
 
-		else if (acrosstrack >= depthacrosstrack[0] && acrosstrack <= depthacrosstrack[ndepths - 1]) {
+		else {
 
 			/* look for depth */
 			int idepth = -1;
 			while (!found_depth && idepth < ndepths - 2) {
 				idepth++;
-				if (acrosstrack >= depthacrosstrack[idepth] && acrosstrack <= depthacrosstrack[idepth + 1]) {
+				if (side * acrosstrack >= side * depthacrosstrack[idepth] && side * acrosstrack <= side * depthacrosstrack[idepth + 1]) {
 					*depth = depths[idepth] + (acrosstrack - depthacrosstrack[idepth]) /
 					                              (depthacrosstrack[idepth + 1] - depthacrosstrack[idepth]) *
 					                              (depths[idepth + 1] - depths[idepth]);
@@ -4886,7 +4889,7 @@ int mb_pr_get_bathyslope(int verbose, int ndepths, double *depths, double *depth
 			int islope = -1;
 			while (!found_slope && islope < nslopes - 2) {
 				islope++;
-				if (acrosstrack >= slopeacrosstrack[islope] && acrosstrack <= slopeacrosstrack[islope + 1]) {
+				if (side * acrosstrack >= side * slopeacrosstrack[islope] && side * acrosstrack <= side * slopeacrosstrack[islope + 1]) {
 					*slope = slopes[islope] + (acrosstrack - slopeacrosstrack[islope]) /
 					                              (slopeacrosstrack[islope + 1] - slopeacrosstrack[islope]) *
 					                              (slopes[islope + 1] - slopes[islope]);

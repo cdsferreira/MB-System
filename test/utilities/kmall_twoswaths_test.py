@@ -477,6 +477,24 @@ class KmallTwoSwathsTest(unittest.TestCase):
       self.assertAlmostEqual(flat, math.degrees(math.atan(distance / (depth - sonar))), delta=0.05)
       self.assertAlmostEqual(angle, flat + slope, delta=0.01)
 
+  def testSlopesOtherOrder(self):
+    """The slopes and the corrections by angle are the same if the beams run from starboard to port."""
+    self.make_other_order()
+    with open(os.path.join(self.dir, 'angles.aga'), 'w') as f:
+      f.write('# table: 0\n# nping: 2\n# time:  2021/05/02 00:13:38.674714    1619914418.674714\n# nangles: 179\n')
+      f.write(''.join('%.4f %.4f 0.0\n' % (angle, 0.1 * angle) for angle in range(-89, 90)) + '\n')
+    corrections = ['AMPCORR' + rest for rest in ('FILE:angles.aga', 'TYPE:0', 'SYMMETRY:0', 'ANGLE:0', 'SLOPE:1')]
+    values = []
+    for name in ('raw.mb261', 'other.mb261'):
+      slopes = {(row[0], row[1]): row[2] for row in self.beams(name, 'M#a')}
+      values.append((slopes, self.processed(name, corrections)[1]))
+    for kind, limit in enumerate((0.1, 0.02)):
+      differences = [abs(value - values[1][kind][time, beam // BEAMS * BEAMS + BEAMS - 1 - beam % BEAMS])
+                     for (time, beam), value in values[0][kind].items()]
+      self.assertEqual(len(differences), 3152)
+      # a few beams differ, where the distances do not grow from beam to beam
+      self.assertLess(len([difference for difference in differences if difference > limit]), 10)
+
 
 if __name__ == '__main__':
   unittest.main()
