@@ -256,7 +256,11 @@ However, on memory limited machines large buffer sizes
 can lead to poor performance due to memory swapping.
 The default value of \fIbuffersize\fP = 5000 is appropriate
 for most cases, but users can set the buffer size as required.
-The absolute maximum buffer size is 5000.
+The absolute maximum buffer size is 5000. A file with more data records
+is filtered in parts. The records that the filters need before and
+after each part stay in the buffer, so that the result does not depend
+on the buffer size. If \fIbuffersize\fP is too small for the filters, a
+larger buffer is used.
 Default: \fIbuffersize\fP = 5000.
 .TP
 .B \-\-bounds=west/east/south/north \-Rwest/east/south/north

@@ -68,6 +68,26 @@ class MbfilterTest(unittest.TestCase):
       self.assertEqual(0, result.returncode)
       self.assertIn(name + '.ffs', os.listdir(tmpdir))
 
+  def testBufferSize(self):
+    # the values do not depend on the number of pings in the buffer (EM120, RVIB Nathaniel B. Palmer, survey NBP1403)
+    name = 'nbp1403-filtered-em120.mb56'
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb56')
+    with open(os.path.join(testdata, name), 'rb') as f:
+      data = f.read()
+    with tempfile.TemporaryDirectory() as tmpdir:
+      with open(os.path.join(tmpdir, 'long.mb56'), 'wb') as f:
+        f.write(20 * data)
+      for options in (['-D1/5/5/1'], ['-S1/5/4/1'], ['-S1/3/3/3', '-D1/11/7/1']):
+        outputs = []
+        for size in ('-N5000', '-N10'):
+          subprocess.run([os.path.abspath(self.cmd), '-F56', '-Ilong.mb56', '-A1', size] + options, cwd=tmpdir,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+          outputs.append(subprocess.run([os.path.abspath('../../src/utilities/mblist'), '-F71', '-Ilong.mb56.ffa',
+                                         '-MA', '-OM#B'], cwd=tmpdir, stdout=subprocess.PIPE,
+                                        check=True).stdout.splitlines())
+        self.assertGreater(len(outputs[0]), 2000)
+        self.assertEqual(outputs[0], outputs[1], msg=str(options))
+
   # TODO(schwehr): Add tests of actual usage.
 
 

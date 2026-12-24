@@ -1145,6 +1145,13 @@ int main(int argc, char **argv) {
 		exit(MB_ERROR_BAD_USAGE);
 	}
 
+	/* the value of a ping needs this many pings before and after it, over all filters and iterations */
+	int nhalf = 0;
+	for (int i = 0; i < num_filters; i++)
+		nhalf += std::max(filters[i].iteration, 0) * std::max(filters[i].ldim / 2, 0);
+	nhalf = std::min(nhalf, MBFILTER_BUFFER_DEFAULT / 4);
+	n_buffer_max = std::max(n_buffer_max, 4 * nhalf);
+
 	/* MBIO read control parameters */
 	int system;
 	double btime_d;
@@ -1284,11 +1291,9 @@ int main(int argc, char **argv) {
 			}
 		}
 
-		/* get ideal number of ping records to hold */
-		int nhold_ping = 1;
+		/* get the largest number of values in a filter window */
 		int nweightmax = 1;
 		for (int i = 0; i < num_filters; i++) {
-			nhold_ping = std::max(nhold_ping, filters[i].ldim);
 			/* the actual window used below is (2*(xdim/2)+1) x (2*(ldim/2)+1), which
 			    is one larger per dimension than xdim/ldim itself when they are even */
 			const int actual_xdim = 2 * (filters[i].xdim / 2) + 1;
@@ -1497,25 +1502,41 @@ int main(int argc, char **argv) {
 				fprintf(stderr, "%d records held in buffer\n", ndata);
 			}
 
-			/* get start of ping output range */
-			const int jbeg = first ? 0 : std::min(nhold / 2 + 1, ndata);
-			if (first) { first = false; }
+			/* get start of ping output range, the held pings before it are written already */
+			const int jbeg = first ? 0 : nhold / 2;
+			first = false;
 
-			/* find number of pings to hold */
-			if (done)
-				nhold = 0;
-			else if (ndata > nhold_ping)
-				nhold = nhold_ping;
-			else
-				nhold = 0;
+			/* hold the pings before and after the next ping to be written */
+			nhold = done ? 0 : 2 * nhalf;
 
 			/* get end of ping output range */
-			int jend = done ? ndata - 1 : ndata - 1 - nhold / 2;
-
-			if (jend < jbeg)
-				jend = jbeg;
+			const int jend = ndata - 1 - nhold / 2;
 			if (verbose >= 1) {
 				fprintf(stderr, "%d survey records being processed\n\n", (jend - jbeg + 1));
+			}
+
+			/* filter a copy of the data, held pings are filtered again together with the next pings */
+			for (int j = 0; j < ndata; j++) {
+				const double *data = nullptr;
+				if (datakind == MBFILTER_BATH) {
+					ping[j].ndatapts = ping[j].beams_bath;
+					data = ping[j].bath;
+					ping[j].flag_ptr = ping[j].beamflag;
+				}
+				else if (datakind == MBFILTER_AMP) {
+					ping[j].ndatapts = ping[j].beams_amp;
+					data = ping[j].amp;
+					ping[j].flag_ptr = ping[j].beamflag;
+				}
+				else if (datakind == MBFILTER_SS) {
+					ping[j].ndatapts = ping[j].pixels_ss;
+					data = ping[j].ss;
+					ping[j].flag_ptr = ping[j].pixelflag;
+				}
+				for (int i = 0; i < ping[j].ndatapts; i++)
+					ping[j].datasave[i] = data[i];
+				ping[j].data_i_ptr = ping[j].datasave;
+				ping[j].data_f_ptr = ping[j].dataprocess;
 			}
 
 			/* loop over all filters */
@@ -1528,26 +1549,6 @@ int main(int argc, char **argv) {
 					if (verbose > 0)
 						fprintf(stderr, "Applying filter %d iteration %d of %d...\n", ifilter + 1, iteration + 1,
 						        filters[ifilter].iteration);
-
-					/* set in and out data arrays */
-					for (int j = 0; j < ndata; j++) {
-						if (datakind == MBFILTER_BATH) {
-							ping[j].ndatapts = ping[j].beams_bath;
-							ping[j].data_i_ptr = ping[j].bath;
-							ping[j].flag_ptr = ping[j].beamflag;
-						}
-						else if (datakind == MBFILTER_AMP) {
-							ping[j].ndatapts = ping[j].beams_amp;
-							ping[j].data_i_ptr = ping[j].amp;
-							ping[j].flag_ptr = ping[j].beamflag;
-						}
-						else if (datakind == MBFILTER_SS) {
-							ping[j].ndatapts = ping[j].pixels_ss;
-							ping[j].data_i_ptr = ping[j].ss;
-							ping[j].flag_ptr = ping[j].pixelflag;
-						}
-						ping[j].data_f_ptr = ping[j].dataprocess;
-					}
 
 					/* loop over all the data */
 					for (int j = 0; j < ndata; j++) {
@@ -1658,15 +1659,6 @@ int main(int argc, char **argv) {
             }
           }
 
-					/* save results if done with final iteration */
-					if (ndata > 0 && iteration == filters[ifilter].iteration - 1) {
-						for (int j = jbeg; j <= jend; j++) {
-							for (int i = 0; i < ping[j].ndatapts; i++) {
-								ping[j].datasave[i] = ping[j].data_i_ptr[i];
-              }
-            }
-					}
-
 					iteration++;
 				}
 			}
@@ -1712,7 +1704,7 @@ int main(int argc, char **argv) {
 					}
 				}
 
-			/* save processed data in buffer */
+			/* hold the unfiltered data of the last pings in the buffer */
 			if (ndata > nhold) {
 				for (int j = 0; j < nhold; j++) {
 					const int jj = ndata - nhold + j;
@@ -1750,8 +1742,6 @@ int main(int argc, char **argv) {
 						ping[j].ssacrosstrack[i] = ping[jj].ssacrosstrack[i];
 						ping[j].ssalongtrack[i] = ping[jj].ssalongtrack[i];
 					}
-					for (int i = 0; i < ping[jj].ndatapts; i++)
-						ping[j].datasave[i] = ping[jj].datasave[i];
 				}
 				ndata = nhold;
 			}
