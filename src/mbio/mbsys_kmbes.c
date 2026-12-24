@@ -5465,14 +5465,10 @@ int mbsys_kmbes_makess(
 				ssalongtrack[i] = 0.0;
 		}
 		
-		/* if not set get swath width from sonar settings */
-		if (!swath_width_set) {
-				*swath_width = MAX(fabs(store->mrz[0].pingInfo.portSectorEdge_deg),
-													fabs(store->mrz[0].pingInfo.starbSectorEdge_deg));
-		}
-		
-		/* get median altitude across all sub-pings for pixel size calculation */
+		/* get median altitude across all sub-pings for pixel size calculation, and the distance
+		   of the outermost seabed image sample */
 		if (!pixel_size_set) {
+				double sample_max = 0.0;
 				int nbathsort = 0;
 				size_t nbathsort_max = 0;
 				for (int imrz = 0; imrz < store->n_mrz_read; imrz++)
@@ -5486,6 +5482,13 @@ int mbsys_kmbes_makess(
 						for (int i = 0; i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections); i++) {
 								if (mb_beam_ok(mrz->sounding[i].beamflag)) {
 										bathsort[nbathsort++] = mrz->sounding[i].z_reRefPoint_m;
+										double acrosstrack, alongtrack, spacing_port, spacing_starboard;
+										int nport, nstarboard;
+										mbsys_kmbes_ss_position(store, imrz, i, &acrosstrack, &alongtrack);
+										mbsys_kmbes_ss_spacing(mrz, i, &spacing_port, &spacing_starboard);
+										mbsys_kmbes_ss_samples(&mrz->sounding[i], &nport, &nstarboard);
+										sample_max = MAX(sample_max, MAX(nport * spacing_port - acrosstrack,
+																			acrosstrack + nstarboard * spacing_starboard));
 								}
 						}
 				}
@@ -5494,15 +5497,15 @@ int mbsys_kmbes_makess(
 						qsort((char *)bathsort, nbathsort, sizeof(double), (void *)mb_double_compare);
 						double median_altitude = bathsort[nbathsort / 2];
 						double pixel_size_calc = 2 * tan(DTR * (*swath_width)) * median_altitude / pixels_per_swath;
+						/* if the swath width is not set the pixels reach to the outermost sample - from the
+						   sector edge and the median altitude the strip is too narrow on slopes */
+						if (!swath_width_set) {
+								*swath_width = RTD * atan2(sample_max, median_altitude);
+								pixel_size_calc = sample_max / (pixels_per_swath / 2 - 1);
+						}
 						pixel_size_calc = MAX(pixel_size_calc, median_altitude * tan(DTR * 0.1));
-						if ((*pixel_size) <= 0.0)
-								(*pixel_size) = pixel_size_calc;
-						else if (0.95 * (*pixel_size) > pixel_size_calc)
-								(*pixel_size) = 0.95 * (*pixel_size);
-						else if (1.05 * (*pixel_size) < pixel_size_calc)
-								(*pixel_size) = 1.05 * (*pixel_size);
-						else
-								(*pixel_size) = pixel_size_calc;
+						/* the strip gets wider at once, so that no sample is lost, but narrower slowly */
+						(*pixel_size) = MAX(0.95 * (*pixel_size), pixel_size_calc);
 				}
 				if (bathsort != NULL)
 						mb_freed(verbose, __FILE__, __LINE__, (void **)&bathsort, error);

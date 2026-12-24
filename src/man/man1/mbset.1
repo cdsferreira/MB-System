@@ -705,8 +705,13 @@ The \fBmbprocess\fP parameter file commands modified by \fBmbset\fP are:
           be recalculated for every data record
    SSSWATHWIDTH  constant
         sets sidescan swath width (degrees) [0.0]
+        \- this is the angle to each side
         \- a zero value causes the swath width
-          to be recalculated for every data record
+          to be recalculated for every data record;
+          the sidescan of Kongsberg KMALL data then
+          reaches to the outermost sample of the
+          good soundings, and the pixels get smaller
+          by at most 5% from one ping to the next
    SSINTERPOLATE  constant
         sets sidescan interpolation distance
         (number of pixels)

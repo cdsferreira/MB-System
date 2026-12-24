@@ -112,6 +112,56 @@ class KmallSidescanTest(unittest.TestCase):
     # the added swaths are copies of the others, so the averages in the pixels are the same
     self.assertEqual(self.pings('many.mb261', '-NA', '-OM#bD'), self.pings('raw.mb261', '-NA', '-OM#bD'))
 
+  def testPlaceOfTheSamples(self):
+    """The first, middle and last seabed image sample of a sounding: the samples run from the inside to the outside
+    of the swath, the middle one lies at the sounding, the others between it and the soundings next to it."""
+    data = bytearray(self.data)
+    distances = [{int(beam): distance for beam, distance in ping} for ping in self.pings('raw.mb261', '-MA', '-OM#D')]
+    expected = []
+    for number, (start, _) in enumerate(datagrams(data, b'#MRZ')):
+      swath = Swath(data, start)
+      ping, fan = divmod(number, 2)
+      struct.pack_into('<%dh' % sum(swath.counts), data, swath.samples, *[-400] * sum(swath.counts))
+      expected.append([])
+      for i in range(20, swath.main, 20):
+        if not all(swath.good[i - 1:i + 2]):
+          continue
+        left, here, right = [distances[ping][fan * BEAMS + j] for j in (i - 1, i, i + 1)]
+        inside, outside = (right, left) if here < 0.0 else (left, right)
+        sample, limits = [(0, (inside, here)), (swath.centers[i] - 1, (here, here)),
+                          (swath.counts[i] - 1, (here, outside))][i // 20 % 3]
+        struct.pack_into('<h', data, swath.samples + 2 * (sum(swath.counts[:i]) + sample), -100)
+        expected[-1].append(sorted(limits))
+      self.assertGreater(len(expected[-1]), 30)
+    self.preprocess('marked', data)
+    found = [[], [], [], []]
+    for ping, pixels in enumerate(self.pings('marked.mb261', '-NA', '-OM#bD')):
+      size = pixels[1][2] - pixels[0][2]
+      for pixel, level, distance in pixels:
+        if level > -39.99:
+          found[2 * ping + int(pixel) // PIXELS].append(distance)
+    for places, limits in zip(found, expected):
+      self.assertEqual(len(places), len(limits))
+      for distance, (low, high) in zip(places, sorted(limits)):
+        self.assertGreater(distance, low - 0.51 * size)
+        self.assertLess(distance, high + 0.51 * size)
+
+  def testStripReachesTheOutermostSounding(self):
+    """The sidescan of each swath reaches to its outermost good soundings, also where they lie at larger angles than
+    the sector edges in the file and the median depth give, as on a slope."""
+    data = bytearray(self.data)
+    for start, _ in datagrams(data, b'#MRZ'):
+      info = start + 24 + struct.unpack_from('<H', data, start + 24)[0]
+      struct.pack_into('<2f', data, info + 44, 60.0, -60.0)  # sector edges, port and starboard (degrees)
+    self.preprocess('edge', data)
+    for soundings, pixels in zip(self.pings('edge.mb261', '-MA', '-OM#D'), self.pings('edge.mb261', '-NA', '-OM#bD')):
+      for fan in 0, 1:
+        beams = [distance for beam, distance in soundings if beam // BEAMS == fan]
+        strip = [distance for pixel, _, distance in pixels if pixel // PIXELS == fan]
+        self.assertLess(min(beams), -2200.0)
+        self.assertLessEqual(min(strip), min(beams) + 5.0)
+        self.assertGreaterEqual(max(strip), max(beams) - 5.0)
+
   def testGapAroundNadir(self):
     """Without the soundings around nadir there is no sidescan: the samples of the soundings beside the gap are not
     spread over it."""
