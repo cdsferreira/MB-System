@@ -921,10 +921,11 @@ int mbsys_simrad3_hisas_ra123_angles(int verbose, struct mbsys_simrad3_struct *s
     sensor, in the heading-aligned frame (acrosstrack positive starboard, alongtrack positive
     forward), from the installation parameters and the roll and pitch of the ping. The
     displacement is zero if the installation parameters have not been read.
-    The position sensor is the active one, located by its installation offsets whether or not
-    its data are flagged as motion compensated, as the logged soundings are referenced to the
-    offset position. The transmit and receive
-    arrays are selected as in mbsys_simrad3_preprocess(). */
+    The position sensor is the active one, located by its installation offsets. If its data are
+    flagged as motion compensated the sonar has taken out the movement of the sensor by roll and
+    pitch: the logged position is then that of the point at the height of the water line
+    above or below the sensor, and the logged distances of the soundings are relative to this
+    point. The transmit and receive arrays are selected as in mbsys_simrad3_preprocess(). */
 static void mbsys_simrad3_sonar_lever(int verbose, struct mbsys_simrad3_struct *store,
                                       struct mbsys_simrad3_ping_struct *ping, double *lever_across, double *lever_along) {
   /* transmit and receive array offsets embedded in file - default to a single head at system 1 */
@@ -968,16 +969,21 @@ static void mbsys_simrad3_sonar_lever(int verbose, struct mbsys_simrad3_struct *
 
   /* active position sensor */
   double pos_x = store->par_p1x, pos_y = store->par_p1y, pos_z = store->par_p1z;
+  int motion_compensated = store->par_p1m;
   if (store->par_aps == 1) {
     pos_x = store->par_p2x;
     pos_y = store->par_p2y;
     pos_z = store->par_p2z;
+    motion_compensated = store->par_p2m;
   }
   else if (store->par_aps == 2) {
     pos_x = store->par_p3x;
     pos_y = store->par_p3y;
     pos_z = store->par_p3z;
+    motion_compensated = store->par_p3m;
   }
+  if (motion_compensated == 1)
+    pos_z = store->par_wlz;
 
   /* displacements from the position sensor to the arrays in the platform frame (starboard,
       forward, up), rotated by the roll and pitch of the ping */

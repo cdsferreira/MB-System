@@ -359,7 +359,10 @@ warning if this may be the depth of another point. If the sonar has only one set
 offsets are used for the transmit and the receive array. Data in the older Kongsberg formats have the
 positions of the sonar and of the sensors in their installation parameters: of the offsets in a platform file,
 only the angular offsets are used for formats 58 and 59, in place of those in the installation parameters, and
-none for formats 56 and 57.
+none for formats 56 and 57. If the installation parameters say that the positions of the sensor in use are
+motion compensated (P1M=1, P2M=1 or P3M=1), they are taken as those of a point at the height of the water line
+(WLZ), because the sonar has already removed the movement of the sensor by roll and pitch; if not, they
+are taken as those of the sensor at its own height.
 .br
 In cases where the sonar control and data logging software have a full platform
 description and apply that to fully correct the survey data in real time, no

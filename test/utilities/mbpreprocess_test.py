@@ -410,6 +410,23 @@ class MbpreprocessKongsbergTest(PreprocessTestCase):
         self.run_program('mbcopy', '-F59/59', '-I' + output, '-Ocopy.mb59')
         self.assertEqual(expected, self.soundings('copy.mb59', 59))
 
+  def testMotionCompensatedPositions(self):
+    # If the sonar has already taken the movement of the position sensor out of the positions (P1M=1), they are those
+    # of a point at the water line: the height of the sensor makes no difference, and the result is that of positions
+    # that are not compensated (P1M=0) of a sensor at the height of the water line (WLZ).
+    for iformat, height, waterline, high in ((56, b'P1Z=-3.20', b'P1Z=-7.20', b'P1Z=-19.2'),
+                                             (58, b'P1Z=0.00', b'P1Z=1.03', b'P1Z=-15.')):
+      results = []
+      for compensated, sensor in ((b'P1M=1', height), (b'P1M=1', high), (b'P1M=0', waterline), (b'P1M=0', high)):
+        self.assertIn(b'P1M=0', self.raw[iformat])
+        self.assertIn(height, self.raw[iformat])
+        self.write('a.mb%d' % iformat, self.raw[iformat].replace(b'P1M=0', compensated).replace(height, sensor))
+        output = self.preprocess('a.mb%d' % iformat, iformat)
+        results.append(self.soundings(output, iformat + 1))
+      self.assertEqual(results[0], results[1])
+      self.assertEqual(results[0], results[2])
+      self.assertNotEqual(results[0], results[3])
+
   def testOldDepthSensorEntry(self):
     # Older versions wrote an empty DSH entry without the comma after it.
     self.write('a.mb58', self.sensors(3))
