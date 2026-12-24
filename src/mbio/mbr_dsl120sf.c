@@ -864,7 +864,7 @@ int mbr_rt_dsl120sf(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 }
 /*--------------------------------------------------------------------*/
 int mbr_dsl120sf_wr_bathamp(int verbose, void *mbio_ptr, FILE *mbfp, int *error) {
-	char buffer[17000];
+	char buffer[17000] = {0};
 	int index;
 
 	if (verbose >= 2) {
@@ -1083,7 +1083,7 @@ int mbr_dsl120sf_wr_bathamp(int verbose, void *mbio_ptr, FILE *mbfp, int *error)
 }
 /*--------------------------------------------------------------------*/
 int mbr_dsl120sf_wr_comment(int verbose, void *mbio_ptr, FILE *mbfp, int *error) {
-	char buffer[10000];
+	char buffer[10000] = {0};
 	int index;
 
 	if (verbose >= 2) {

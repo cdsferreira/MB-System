@@ -1030,7 +1030,8 @@ int mbr_elmk2unb_rd_data(int verbose, void *mbio_ptr, int *error) {
 int mbr_rt_elmk2unb(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 	int time_i[7];
 	double time_d;
-	double lon, lat, heading, speed;
+	/* a ping before the first position record has the position 0, 0 */
+	double lon = 0.0, lat = 0.0, heading = 0.0, speed = 0.0;
 
 	if (verbose >= 2) {
 		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);

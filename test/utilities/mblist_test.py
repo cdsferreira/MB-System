@@ -185,6 +185,14 @@ class MblistTest(unittest.TestCase):
       self.assertIn(b'Backscatter radiometry is not available for format 21', e.output)
     self.assertTrue(raised)
 
+  def testPingsWithoutPosition(self):
+    # Pings of a format 92 file before its first position record have no position: 0, 0.
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata/mb92/TN136HS.309.snipped.mb92')
+    output = subprocess.check_output([self.cmd, '-F92', '-I' + src, '-OXYS'], stderr=subprocess.DEVNULL).decode()
+    self.assertGreater(len(output.splitlines()), 0)
+    for line in output.splitlines():
+      self.assertEqual([0.0, 0.0, 0.0], [float(value) for value in line.split()])
+
   # TODO(schwehr): Add tests of actual usage.
 
 
