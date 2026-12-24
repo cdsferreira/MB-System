@@ -632,6 +632,37 @@ class KmallProgramsTest(unittest.TestCase):
           self.assertAlmostEqual(values[1], expected[1], delta=1.0e-8)
           self.assertAlmostEqual(values[2], expected[2], delta=1.0e-8)
 
+  def testOutdatedFbtFile(self):
+    """mbgrid reads a .fbt file in place of the data only if it is not older than the data."""
+    with open(os.path.join(self.dir, 'tide.txt'), 'w') as f:
+      f.write('1400000000 -10.0\n1900000000 -10.0\n')
+    depths = [row[2] for row in self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')]
+    deeper = [row[2] for row in self.processed('TIDEFILE:tide.txt', 'TIDEFORMAT:1')]
+    self.assertAlmostEqual(sum(deeper) / len(deeper) - sum(depths) / len(depths), 10.0, delta=0.01)
+    positions = self.rows('mblist', '-F261', '-Iraw.mb261', '-OXY')
+    lon, lat = positions[0]
+    with open(os.path.join(self.dir, 'line.mb-1'), 'w') as f:
+      f.write('casep.mb261 261 1.0\n')
+
+    def grid():
+      run('mbgrid', '--input=line.mb-1', '--algorithm=1', '--output-format=4', '--spacing=0.001/0.001/degrees!',
+          '--bounds=%.6f/%.6f/%.6f/%.6f' % (lon - 0.05, lon + 0.05, lat - 0.05, lat + 0.05), '--output=grid', cwd=self.dir)
+      with open(os.path.join(self.dir, 'grid.asc')) as f:
+        values = [float(v) for line in f if not line[0].isalpha() for v in line.split()]
+      values = [v for v in values if 100.0 < v < 10000.0]
+      self.assertGreater(len(values), 30)
+      return sum(values) / len(values)
+
+    data = os.path.join(self.dir, 'casep.mb261')
+    right = grid()
+    # the .fbt file of the data before the tide: used if it is as new as the data, not used if it is older
+    shutil.copy(os.path.join(self.dir, 'raw.mb261.fbt'), data + '.fbt')
+    for age, difference in (0, -10.0), (10, 0.0):
+      with self.subTest(age=age):
+        times = os.stat(data).st_mtime - age
+        os.utime(data + '.fbt', (times, times))
+        self.assertAlmostEqual(grid() - right, difference, delta=0.05)
+
 
 if __name__ == '__main__':
   unittest.main()

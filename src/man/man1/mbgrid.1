@@ -703,7 +703,8 @@ and is thus quick to read. The "fbt" fine naming convention is to add the
 ".fbt" suffix to the original swath
 data filename. In the
 event that a bathymetry or topography grid is being generated, \fBmbgrid\fP
-will attempt to read an "fbt" file in lieu of the original data.
+will attempt to read an "fbt" file in lieu of the original data. An "fbt" file
+that is older than the data file is not used.
 Default: \fIdatalist\fP = datalist.mb-1
 .TP
 .B \-\-projection=projection \-Jprojection

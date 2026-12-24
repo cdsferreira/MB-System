@@ -240,7 +240,8 @@ are just ASCII lists of navigation generated using \fBmblist\fP
 with a \fB\-O\fP\fItMXYHSc\fP option. Programs such as \fBmbgrid\fP,
 \fBmbswath\fP, and \fBmbcontour\fP will try to read "fbt" and "fnv" files
 instead of the full data files whenever only bathymetry or
-navigation information are required.
+navigation information are required. An "fbt" or "fnv" file that is older
+than the data file is not used.
 .TP
 .B --update-ancilliary
 This argument causes \fBMBdatalist\fP to generate the three ancillary

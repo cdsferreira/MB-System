@@ -782,8 +782,8 @@ int mb_get_fbt(int verbose, char *file, int *format, int *error) {
 		fbtmodtime = file_status.st_mtime;
 	}
 
-	/* replace file with fbt file if fbt file exists */
-	if (datmodtime > 0 && fbtmodtime > 0) {
+	/* replace file with fbt file if fbt file exists and is not older than the file */
+	if (datmodtime > 0 && fbtmodtime >= datmodtime) {
 		strcpy(file, fbtfile);
 		*format = 71;
 	}
@@ -827,8 +827,8 @@ int mb_get_fnv(int verbose, char *file, int *format, int *error) {
 		fnvmodtime = file_status.st_mtime;
 	}
 
-	/* replace file with fnv file if fnv file exists */
-	if (datmodtime > 0 && fnvmodtime > 0) {
+	/* replace file with fnv file if fnv file exists and is not older than the file */
+	if (datmodtime > 0 && fnvmodtime >= datmodtime) {
 		strcpy(file, fnvfile);
 		*format = 166;
 	}
