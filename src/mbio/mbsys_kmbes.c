@@ -1210,6 +1210,16 @@ static void *mbsys_kmbes_stored_profile(int verbose, const struct mbsys_kmbes_sv
 }
 
 /*--------------------------------------------------------------------*/
+/* Get the transmit sector of a sounding, or NULL if the number of the sector is wrong: the ping has
+    no such sector. These soundings are read as null beams. */
+static const struct mbsys_kmbes_mrz_tx_sector_info *mbsys_kmbes_tx_sector(const struct mbsys_kmbes_mrz *mrz,
+                                                                          const struct mbsys_kmbes_mrz_sounding *sounding) {
+  if (sounding->txSectorNumb >= mrz->pingInfo.numTxSectors)
+    return NULL;
+  return &mrz->sectorInfo[sounding->txSectorNumb];
+}
+
+/*--------------------------------------------------------------------*/
 /* Find the ray from the sonar to a stored sounding: its angle from the vertical at the sonar (degrees)
     and its two way travel time (s). Return false if there is none. */
 static bool mbsys_kmbes_stored_ray(const struct mbsys_kmbes_stored_swath *stored,
@@ -1304,7 +1314,8 @@ static bool mbsys_kmbes_stored_attitude(int verbose, const struct mbsys_kmbes_st
                                         mb_3D_orientation tx_orientation, mb_3D_orientation rx_orientation,
                                         double *pitch_change, double *roll_change, double *ttime) {
   double angle;
-  if (!mbsys_kmbes_stored_ray(stored, sounding, &angle, ttime))
+  const struct mbsys_kmbes_mrz_tx_sector_info *sector = mbsys_kmbes_tx_sector(mrz, sounding);
+  if (sector == NULL || !mbsys_kmbes_stored_ray(stored, sounding, &angle, ttime))
     return false;
   const double azimuth = stored->orientation.heading
                          + RTD * atan2(sounding->y_reRefPoint_m - stored->lever_acrosstrack,
@@ -1317,7 +1328,7 @@ static bool mbsys_kmbes_stored_attitude(int verbose, const struct mbsys_kmbes_st
   /* the same angles and signs as for mb_beaudoin(), see mbsys_kmbes_preprocess() */
   const mb_3D_vector tx_axis = {1.0, 0.0, 0.0};
   const mb_3D_vector rx_axis = {0.0, 1.0, 0.0};
-  const double tx_steer = stored->tx_sign * mrz->sectorInfo[sounding->txSectorNumb].tiltAngleReTx_deg;
+  const double tx_steer = stored->tx_sign * sector->tiltAngleReTx_deg;
   const double rx_steer = stored->rx_sign * (sounding->beamAngleReRx_deg - sounding->beamAngleCorrection_deg);
   const double pitch = tx_orientation.pitch;
   const double roll = rx_orientation.roll;
@@ -1347,7 +1358,10 @@ static void mbsys_kmbes_stored_ping(int verbose, void *store_ptr, const struct m
     double pitch_step = 0.0;
     for (int i = 0; i < mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections; i++) {
       const struct mbsys_kmbes_mrz_sounding *sounding = &mrz->sounding[i];
-      const double pulse = mrz->sectorInfo[sounding->txSectorNumb].sectorTransmitDelay_sec;
+      const struct mbsys_kmbes_mrz_tx_sector_info *sector = mbsys_kmbes_tx_sector(mrz, sounding);
+      if (sector == NULL)
+        continue;
+      const double pulse = sector->sectorTransmitDelay_sec;
       const double echo = pulse + sounding->twoWayTravelTime_sec;
       double pitch;
       double roll;
@@ -2171,8 +2185,8 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             below must be interpolated at these sounding-specific times, not at
             the ping header time time_d, so that multi-sector (including dual
             swath) pings get the correct attitude per sector/beam. */
-        const double sector_transmit_delay =
-            mrz->sectorInfo[mrz->sounding[i].txSectorNumb].sectorTransmitDelay_sec;
+        const struct mbsys_kmbes_mrz_tx_sector_info *sector = mbsys_kmbes_tx_sector(mrz, &mrz->sounding[i]);
+        const double sector_transmit_delay = sector != NULL ? sector->sectorTransmitDelay_sec : 0.0;
         const double transmit_time_d = time_d + sector_transmit_delay;
         const double receive_time_delay = sector_transmit_delay + ttime;
         const double receive_time_d = time_d + receive_time_delay;
@@ -2242,7 +2256,7 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             3) flip the sign of the beam steering angle from that array
                 (reverse TX means flip sign of TX steer, reverse RX
                 means flip sign of RX steer) */
-        tx_steer = tx_sign * mrz->sectorInfo[mrz->sounding[i].txSectorNumb].tiltAngleReTx_deg;
+        tx_steer = sector != NULL ? tx_sign * sector->tiltAngleReTx_deg : 0.0;
         rx_steer = rx_sign * (mrz->sounding[i].beamAngleReRx_deg - mrz->sounding[i].beamAngleCorrection_deg);
         /* The beam azimuth has to be relative to the heading at the ping time, because the soundings
             are placed with that heading. The vessel may have turned until a late sector fires. */
@@ -3529,7 +3543,8 @@ int mbsys_kmbes_pulses(int verbose, void *mbio_ptr, void *store_ptr, int *kind, 
             i < (mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections);
             i++) {
         /* signalWaveForm: 0 = CW, 1 = FM upsweep, 2 = FM downsweep */
-        const int signalWaveForm = mrz->sectorInfo[mrz->sounding[i].txSectorNumb].signalWaveForm;
+        const struct mbsys_kmbes_mrz_tx_sector_info *sector = mbsys_kmbes_tx_sector(mrz, &mrz->sounding[i]);
+        const int signalWaveForm = sector != NULL ? sector->signalWaveForm : -1;
         if (signalWaveForm == 0) {
           pulses[numSoundings] = MB_PULSE_CW;
         } else if (signalWaveForm == 1) {

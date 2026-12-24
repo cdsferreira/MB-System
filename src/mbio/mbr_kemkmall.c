@@ -2273,6 +2273,7 @@ int mbr_kemkmall_rd_mrz(int verbose, char *buffer, void *store_ptr, void *header
 
     /* EMdgmMRZ_sounding - Data for each sounding */
     int numSidescanSamples = 0;
+    int num_wrong_sector = 0;
     int numSoundings = mrz->rxInfo.numSoundingsMaxMain + mrz->rxInfo.numExtraDetections;
     for (int i = 0; i<numSoundings; i++)
     {
@@ -2399,6 +2400,12 @@ int mbr_kemkmall_rd_mrz(int verbose, char *buffer, void *store_ptr, void *header
         mrz->sounding[i].beamflag_enabled = 1;
       }
 
+      /* a sounding of a transmit sector that the ping does not have is damaged */
+      if (mrz->sounding[i].txSectorNumb >= mrz->pingInfo.numTxSectors) {
+        mrz->sounding[i].beamflag = MB_FLAG_NULL;
+        num_wrong_sector++;
+      }
+
       if (verbose >= 5) {
         fprintf(stderr, "\ndbg5  Values read in MBIO function <%s>\n", __func__);
         fprintf(stderr, "dbg5       soundingIndex:                   %d\n", mrz->sounding[i].soundingIndex);
@@ -2445,6 +2452,10 @@ int mbr_kemkmall_rd_mrz(int verbose, char *buffer, void *store_ptr, void *header
         fprintf(stderr, "dbg5       SInumSamples:                    %d\n", mrz->sounding[i].SInumSamples);
       }
     }
+
+    if (num_wrong_sector > 0)
+      fprintf(stderr, "Dropping %d soundings with a wrong transmit sector number from MRZ datagram ping:%10d time_d:%.9f\n",
+              num_wrong_sector, cmnPart.pingCnt, ((double)header->time_sec + MBSYS_KMBES_NANO * header->time_nanosec));
 
     if (verbose >= 5) {
       fprintf(stderr, "\ndbg5  Values read in MBIO function <%s>\n", __func__);

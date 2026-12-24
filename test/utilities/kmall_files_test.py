@@ -354,5 +354,25 @@ class KmallFilesTest(unittest.TestCase):
           self.assert_datagrams(written, original)
           self.assertEqual(select(written, '#XMT', '#XMS'), select(before[output], '#XMT', '#XMS'))
 
+  def testWrongSector(self):
+    """A sounding with the number of a transmit sector that its ping does not have is a null beam. No other sounding
+    changes."""
+    def beams(data):
+      with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, 'line.mb261'), 'wb') as f:
+          f.write(data)
+        return self.run_program(directory, 'mblist', '-F261', '-Iline.mb261', '-MA', '-ON#zDE')[0].split('\n')
+    before = {output: beams(written) for output, written in self.outputs(self.kmall)}
+    for sector in 8, 200:  # the pings have the sectors 0 to 7
+      data = b''.join(with_bytes(datagram, sounding(datagram, 100) + 2, bytes([sector]))
+                      if kind(datagram) == '#MRZ' and datagram[29] == 0 else datagram  # the first swath of each ping
+                      for datagram in datagrams(self.kmall))
+      for output, written in self.outputs(data):
+        with self.subTest(sector=sector, output=output):
+          left = [line for line in before[output] if line.split()[1:2] != ['100']]
+          self.assertEqual(len(left), len(before[output]) - 2)
+          self.assertEqual(beams(written), left)
+      self.assertEqual(self.messages(data).count('Dropping 1 soundings with a wrong transmit sector number'), 2)
+
 if __name__ == '__main__':
   unittest.main()
