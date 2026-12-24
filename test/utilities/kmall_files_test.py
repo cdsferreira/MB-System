@@ -460,5 +460,22 @@ class KmallFilesTest(unittest.TestCase):
           self.run_program(directory, *command)
         self.assertIn(b'Unable to open file', raised.exception.stderr)
 
+  @unittest.skipIf(os.name == 'nt', 'programs find their libraries with PATH on Windows')
+  def testMissingMbinfo(self):
+    """mbpreprocess and mbprocess make the .inf file with mbinfo: they say so if that is not possible."""
+    with tempfile.TemporaryDirectory() as directory:
+      with open(os.path.join(directory, 'line.kmall'), 'wb') as f:
+        f.write(self.kmall)
+      preprocess = 'mbpreprocess', '--input=line.kmall', '--format=261'
+      self.assertNotIn('mbinfo failed', self.run_program(directory, *preprocess)[1])
+      self.run_program(directory, 'mbset', '-F261', '-Iline.mb261', '-PDRAFTMODE:1', '-PDRAFTOFFSET:0.0')
+      for command in preprocess, ('mbprocess', '-F261', '-Iline.mb261'):
+        result = subprocess.run([os.path.join(self.programs, command[0])] + list(command[1:]), cwd=directory, check=True,
+                                env=dict(os.environ, PATH=directory), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=60)
+        with self.subTest(command=command):
+          self.assertIn(b'the program mbinfo failed or was not found', result.stderr)
+
+
 if __name__ == '__main__':
   unittest.main()

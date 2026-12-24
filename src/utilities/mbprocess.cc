@@ -6459,7 +6459,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   snprintf(command, sizeof(command), "mbinfo -F %d -I %s -G -N -O -M10/10/%.9f/%.9f/%.9f/%.9f",
           process->mbp_format, shell_word(process->mbp_ofile, qfile, sizeof(qfile)),
           mask_bounds[0], mask_bounds[1], mask_bounds[2], mask_bounds[3]);
-  system(command);
+  if (system(command) != 0)
+    fprintf(stderr, "\nWarning: the program mbinfo failed or was not found: %s.inf is missing or not complete\n",
+            process->mbp_ofile);
 
   // close the *.resf file
   if (resf_fp != nullptr) {

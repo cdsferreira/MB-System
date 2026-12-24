@@ -4523,7 +4523,8 @@ int main(int argc, char **argv) {
       snprintf(command, sizeof(command), "mbinfo -F %d -I %s -G -N -O -M10/10/%.9f/%.9f/%.9f/%.9f",
               oformat, shell_word(ofile, qfile, sizeof(qfile)),
               mask_bounds[0], mask_bounds[1], mask_bounds[2], mask_bounds[3]);
-      system(command);
+      if (system(command) != 0)
+        fprintf(stderr, "\nWarning: the program mbinfo failed or was not found: %s.inf is missing or not complete\n", ofile);
 
       /* close the synchronous attitude file */
       fclose(afp);
