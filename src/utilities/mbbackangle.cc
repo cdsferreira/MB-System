@@ -191,7 +191,7 @@ int output_table(int verbose, FILE *tfp, int ntable, int nping, double time_d, i
 		double asigma = 0.0;
 		if (sumn > 0.0) {
 			amean = sum / sumn;
-			asigma = sqrt((sumsq / sumn) - amean * amean);
+			asigma = sqrt(MAX((sumsq / sumn) - amean * amean, 0.0));
 			/* linear averaging: the mean of the intensities, in dB; the standard
 			   deviation stays that of the dB values */
 			if (lin != nullptr && sumlin > 0.0)
@@ -262,7 +262,7 @@ int output_model(int verbose, FILE *tfp, double beamwidth, double depression, do
 	double asigma = 0.0;
 	if (sumn > 0.0) {
 		ref_amp = sum / sumn;
-		asigma = sqrt((sumsq / sumn) - ref_amp * ref_amp);
+		asigma = sqrt(MAX((sumsq / sumn) - ref_amp * ref_amp, 0.0));
 		if (lin != nullptr && sumlin > 0.0)
 			ref_amp = 10.0 * log10(sumlin / sumn);
 	}
