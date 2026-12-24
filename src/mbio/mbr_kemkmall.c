@@ -4622,11 +4622,13 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
         }
         dgm_end = mb_io_ptr->file_pos + (long)header.numBytesDgm;
 
-        /* #XMT and #XMS datagrams are only written by MB-System, so the #MRZ soundings include
-            MB-System beamflags - this matters if there is no #XMB datagram, which is only written
-            after an #IIP datagram */
+        /* #XMT and #XMS datagrams are only written by MB-System, so the navigation, attitude and
+            sidescan have to be taken from them and the #MRZ soundings include MB-System beamflags -
+            this matters if there is no #XMB datagram, which is only written after an #IIP datagram */
         if (emdgm_type == XMT || emdgm_type == XMS) {
           store->mbsystem_beamflags = true;
+          store->xmb.mbsystem_extensions = 1;
+          store->xmb.header.dgmVersion = MBSYS_KMBES_XMB_VERSION;
         }
 
         /* populate the index entry structure. */

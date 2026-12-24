@@ -374,5 +374,13 @@ class KmallFilesTest(unittest.TestCase):
           self.assertEqual(beams(written), left)
       self.assertEqual(self.messages(data).count('Dropping 1 soundings with a wrong transmit sector number'), 2)
 
+  def testMissingInstallation(self):
+    """In a file without installation parameters (#IIP) too, the corrections of mbpreprocess (#XMT, #XMS) are read back."""
+    data = b''.join(datagram for datagram in datagrams(self.kmall) if kind(datagram) != '#IIP')
+    preprocessed = dict(self.outputs(data))['line.mb261']
+    copy = dict(self.outputs(preprocessed))['copy.mb261']
+    self.assertEqual(len(select(copy, '#XMT')), 4)
+    self.assertEqual(select(copy, '#XMT', '#XMS'), select(preprocessed, '#XMT', '#XMS'))
+
 if __name__ == '__main__':
   unittest.main()
