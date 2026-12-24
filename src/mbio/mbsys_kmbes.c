@@ -5207,6 +5207,8 @@ int mbsys_kmbes_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_pt
   copy->num_backscatter_samples = store->num_backscatter_samples;
   copy->num_pixels = store->num_pixels;
   copy->spo = store->spo;
+  copy->spe = store->spe;
+  copy->spd = store->spd;
   copy->skm = store->skm;
   copy->svp = store->svp;
   copy->svt = store->svt;
@@ -5214,10 +5216,12 @@ int mbsys_kmbes_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_pt
   copy->sde = store->sde;
   copy->shi = store->shi;
   copy->sha = store->sha;
+  copy->ping_returned = store->ping_returned;
   copy->n_mrz_read = store->n_mrz_read;
   copy->n_mrz_needed = store->n_mrz_needed;
   for (int i = 0; i < MBSYS_KMBES_MAX_NUM_MRZ_DGMS; i++) {
     copy->mrz[i] = store->mrz[i];
+    copy->xmt[i] = store->xmt[i];
   }
   copy->xms = store->xms;
   copy->n_mwc_read = store->n_mwc_read;
@@ -5325,15 +5329,32 @@ int mbsys_kmbes_copy(int verbose, void *mbio_ptr, void *store_ptr, void *copy_pt
     }
   }
 
+  /* the bytes of the #MSC datagram have their own memory in each structure */
+  copy->msc_read = false;
+  copy->msc.header = store->msc.header;
+  copy->msc.num_rawbytes = 0;
+  if (status == MB_SUCCESS && store->msc.rawbytes != NULL && store->msc.num_rawbytes > 0) {
+    if (copy->msc.num_rawbytes_alloc < store->msc.num_rawbytes) {
+      status = mb_reallocd(verbose, __FILE__, __LINE__, store->msc.num_rawbytes, (void **)&copy->msc.rawbytes, error);
+      copy->msc.num_rawbytes_alloc = status == MB_SUCCESS ? store->msc.num_rawbytes : 0;
+    }
+    if (status == MB_SUCCESS) {
+      memcpy(copy->msc.rawbytes, store->msc.rawbytes, store->msc.num_rawbytes);
+      copy->msc.num_rawbytes = store->msc.num_rawbytes;
+      copy->msc_read = store->msc_read;
+    }
+  }
   copy->cpo = store->cpo;
   copy->che = store->che;
   copy->iip = store->iip;
+  copy->active_attitude_system = store->active_attitude_system;
   copy->iop = store->iop;
   copy->ibe = store->ibe;
   copy->ibr = store->ibr;
   copy->ibs = store->ibs;
   copy->fcf = store->fcf;
   copy->xmb = store->xmb;
+  copy->mbsystem_beamflags = store->mbsystem_beamflags;
   copy->xmc = store->xmc;
   copy->unknown = store->unknown;
 

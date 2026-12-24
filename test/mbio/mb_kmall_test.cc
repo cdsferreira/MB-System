@@ -4,12 +4,14 @@
 // an EM304 with FM pulses (NOAA Ship Okeanos Explorer, survey EX2401).
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "mbio/mb_define.h"
 #include "mbio/mb_format.h"
 #include "mbio/mb_status.h"
+#include "mbio/mbsys_kmbes.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -71,6 +73,59 @@ TEST_F(MbKmallTest, SidescanType) {
   int type = -1;
   ASSERT_EQ(MB_SUCCESS, mb_sidescantype(0, mbio_, store_, &type, &error_));
   EXPECT_EQ(MB_SIDESCAN_LOGARITHMIC, type);
+}
+
+// A copy of a record gives the same navigation, attitude, travel times and angles.
+TEST_F(MbKmallTest, CopyRecord) {
+  void *copy = nullptr;
+  ASSERT_EQ(MB_SUCCESS, mb_alloc(0, mbio_, &copy, &error_));
+  ASSERT_EQ(MB_SUCCESS, mb_copyrecord(0, mbio_, store_, copy, &error_));
+  std::vector<double> values[2];
+  for (int i = 0; i < 2; i++) {
+    void *store = i == 0 ? store_ : copy;
+    int kind = MB_DATA_NONE;
+    int time[7];
+    double nav[10];
+    ASSERT_EQ(MB_SUCCESS, mb_extract_nav(0, mbio_, store, &kind, time, &nav[0], &nav[1], &nav[2], &nav[3], &nav[4],
+                                         &nav[5], &nav[6], &nav[7], &nav[8], &error_));
+    ASSERT_EQ(MB_DATA_DATA, kind);
+    values[i].assign(nav, nav + 9);
+    int beams = 0;
+    std::vector<double> times(beams_), angles(beams_), forward(beams_), null(beams_), heave(beams_), along(beams_);
+    double draft, soundspeed;
+    ASSERT_EQ(MB_SUCCESS, mb_ttimes(0, mbio_, store, &kind, &beams, times.data(), angles.data(), forward.data(),
+                                    null.data(), heave.data(), along.data(), &draft, &soundspeed, &error_));
+    ASSERT_EQ(beams_, beams);
+    for (const std::vector<double> &beam_values : {times, angles, forward, null, heave, along})
+      values[i].insert(values[i].end(), beam_values.begin(), beam_values.end());
+    values[i].insert(values[i].end(), {draft, soundspeed});
+  }
+  EXPECT_NE(0.0, values[0][1]);  // longitude
+  EXPECT_NE(0.0, values[0][2]);  // latitude
+  EXPECT_EQ(values[0], values[1]);
+  EXPECT_EQ(MB_SUCCESS, mb_deall(0, mbio_, &copy, &error_));
+}
+
+// The bytes of an #MSC datagram that belongs to a ping have their own memory in each copy, of more or fewer bytes.
+TEST_F(MbKmallTest, CopyBytesOfDatagram) {
+  void *copy_ptr = nullptr;
+  ASSERT_EQ(MB_SUCCESS, mb_alloc(0, mbio_, &copy_ptr, &error_));
+  struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_;
+  const struct mbsys_kmbes_struct *copy = (struct mbsys_kmbes_struct *)copy_ptr;
+  for (const std::string &bytes : {std::string("first datagram"), std::string("another, longer datagram"),
+                                   std::string("short")}) {
+    ASSERT_EQ(MB_SUCCESS, mb_reallocd(0, __FILE__, __LINE__, bytes.size(), (void **)&store->msc.rawbytes, &error_));
+    memcpy(store->msc.rawbytes, bytes.data(), bytes.size());
+    store->msc.num_rawbytes_alloc = store->msc.num_rawbytes = bytes.size();
+    store->msc.header.numBytesDgm = MBSYS_KMBES_HEADER_SIZE + bytes.size() + 4;
+    store->msc_read = true;
+    ASSERT_EQ(MB_SUCCESS, mb_copyrecord(0, mbio_, store_, copy_ptr, &error_));
+    EXPECT_TRUE(copy->msc_read);
+    EXPECT_EQ(store->msc.header.numBytesDgm, copy->msc.header.numBytesDgm);
+    EXPECT_NE(store->msc.rawbytes, copy->msc.rawbytes);
+    EXPECT_EQ(bytes, std::string((const char *)copy->msc.rawbytes, copy->msc.num_rawbytes));
+  }
+  EXPECT_EQ(MB_SUCCESS, mb_deall(0, mbio_, &copy_ptr, &error_));
 }
 
 }  // namespace
