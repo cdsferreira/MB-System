@@ -1454,6 +1454,17 @@ static struct mbsys_simrad2_ping_struct *mbsys_simrad2_second_head(struct mbsys_
 	return NULL;
 }
 /*--------------------------------------------------------------------*/
+/* A file can have the motion records of two sensors, all of kind MB_DATA_ATTITUDE. Returns this kind if the
+    sonar used the roll and pitch of the motion record in store_ptr, and MB_DATA_NONE if not. The heave that the
+    sonar used can come from another sensor or be switched off, this does not count. */
+int mbsys_simrad2_active_attitude_system(void *store_ptr) {
+	const struct mbsys_simrad2_struct *store = (struct mbsys_simrad2_struct *)store_ptr;
+
+	if (store->type == EM2_ATTITUDE && store->attitude != NULL && (store->attitude->att_heading_status & 6) == 0)
+		return store->kind;
+	return MB_DATA_NONE;
+}
+/*--------------------------------------------------------------------*/
 /* Move the transducer of a ping down by a distance in 0.01 m. The beam depths are relative to the
     transducer, whose depth is stored in 0.01 m with a multiplier for the steps of 65536. */
 static void mbsys_simrad2_move_xducer(struct mbsys_simrad2_ping_struct *ping, int change) {

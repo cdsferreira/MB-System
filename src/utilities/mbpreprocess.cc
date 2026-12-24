@@ -62,6 +62,7 @@ static const char *shell_word(const char *text, char *out, size_t size) {
 #include "mbsys_kmbes.h"
 #include "mbsys_ldeoih.h"
 #include "mbsys_simrad2.h"
+#include "mbsys_simrad3.h"
 
 constexpr int MBPREPROCESS_ALLOC_CHUNK = 1000;
 
@@ -510,6 +511,11 @@ int main(int argc, char **argv) {
   bool sensordepth_async_reson7k3_auto = false;
   bool heading_async_reson7k3_auto = false;
   bool attitude_async_reson7k3_auto = false;
+  /* Kongsberg .all data (formats 56 to 59) can have the records of up to three motion sensors, in which the
+      sonar notes if it used them - see mbsys_simrad2_active_attitude_system() and
+      mbsys_simrad3_active_attitude_system(). When the user has not chosen a source, this flag marks that
+      those of the sensor in use are taken. */
+  bool attitude_async_simrad_auto = false;
   bool zero_heave = false;
   merge_t soundspeed_mode = MBPREPROCESS_MERGE_OFF;
   int soundspeed_file_format = 0;
@@ -2052,6 +2058,7 @@ int main(int argc, char **argv) {
 				}
 			}
 			if (attitude_mode == MBPREPROCESS_MERGE_OFF) {
+				attitude_async_simrad_auto = simrad_records && iformat != MBF_EMOLDRAW;
 				if (simrad_records) {
 					attitude_mode = MBPREPROCESS_MERGE_ASYNC;
 					attitude_async = MB_DATA_ATTITUDE;
@@ -2155,6 +2162,7 @@ int main(int argc, char **argv) {
 			heading_starts.push_back(n_heading);
 			altitude_starts.push_back(n_altitude);
 			attitude_starts.push_back(n_attitude);
+			bool attitude_in_use = false;
 
 			/* zero file count records */
 			int n_rf_data = 0;
@@ -2389,6 +2397,19 @@ int main(int argc, char **argv) {
 				}
 	
 				/* look for attitude if not externally defined */
+				if (attitude_async_simrad_auto
+				    && (kind == MB_DATA_ATTITUDE || kind == MB_DATA_ATTITUDE1 || kind == MB_DATA_ATTITUDE2)) {
+					const int active_system = iformat == MBF_EM300RAW || iformat == MBF_EM300MBA
+					                          ? mbsys_simrad2_active_attitude_system(istore_ptr)
+					                          : mbsys_simrad3_active_attitude_system(istore_ptr);
+					/* the records of sensor 1 are only taken as they are if the sonar notes no sensor in use */
+					if (active_system != MB_DATA_NONE && !attitude_in_use) {
+						attitude_in_use = true;
+						n_attitude = attitude_starts.back();
+					}
+					if (attitude_in_use)
+						attitude_async = active_system;
+				}
 				if (iformat == MBF_KEMKMALL && attitude_async_kmall_auto) {
 					const int active_system = mbsys_kmbes_active_attitude_system(istore_ptr);
 					if (active_system > 0)

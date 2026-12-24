@@ -779,7 +779,13 @@ struct mbsys_simrad2_attitude_struct {
 	int att_heading[MBSYS_SIMRAD2_MAXATTITUDE];
 	/* heading (0.01 degree) */
 	int att_heading_status;
-	/* heading status (0=inactive) */
+	/* sensor system descriptor:
+	    xx00 xxxx - motion sensor number 1
+	    xx01 xxxx - motion sensor number 2
+	    xxxx xxx1 - heading from this system is active
+	    xxxx xx0x - roll from this system is active
+	    xxxx x0xx - pitch from this system is active
+	    xxxx 0xxx - heave from this system is active */
 };
 
 /* internal data structure for heading data */
@@ -1118,6 +1124,7 @@ int mbsys_simrad2_dimensions(int verbose, void *mbio_ptr, void *store_ptr, int *
 int mbsys_simrad2_pingnumber(int verbose, void *mbio_ptr, unsigned int *pingnumber, int *error);
 int mbsys_simrad2_sonartype(int verbose, void *mbio_ptr, void *store_ptr, int *sonartype, int *error);
 int mbsys_simrad2_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int *ss_type, int *error);
+int mbsys_simrad2_active_attitude_system(void *store_ptr);
 int mbsys_simrad2_preprocess(int verbose, void *mbio_ptr, void *store_ptr, void *platform_ptr, void *preprocess_pars_ptr,
                              int *error);
 int mbsys_simrad2_extract_platform(int verbose, void *mbio_ptr, void *store_ptr, int *kind, void **platform_ptr, int *error);

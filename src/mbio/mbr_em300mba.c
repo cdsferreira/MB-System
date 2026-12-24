@@ -4164,8 +4164,8 @@ int mbr_rt_em300mba(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 	struct mbsys_simrad2_attitude_struct *attitude = (struct mbsys_simrad2_attitude_struct *)store->attitude;
 	struct mbsys_simrad2_ping_struct *ping = (struct mbsys_simrad2_ping_struct *)store->ping;
 
-	/* save attitude if attitude data */
-	if (status == MB_SUCCESS && store->kind == MB_DATA_ATTITUDE) {
+	/* save attitude if attitude data of the motion sensor that the sonar used */
+	if (status == MB_SUCCESS && mbsys_simrad2_active_attitude_system(store) == MB_DATA_ATTITUDE) {
 		/* get attitude time */
 		time_i[0] = attitude->att_date / 10000;
 		time_i[1] = (attitude->att_date % 10000) / 100;

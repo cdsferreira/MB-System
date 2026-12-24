@@ -981,6 +981,13 @@ falling back to MB_DATA_NAV1 if the installation record does not unambiguously
 mark one sensor system as active. Specifying \fB\-\-attitude-async\fP explicitly
 always overrides this automatic selection. For kmall data choose only MB_DATA_NAV1 or
 MB_DATA_NAV2: the survey data have no roll and pitch of their own.
+.br
+Kongsberg .all data (formats 56 to 59) can hold the records of more than one motion sensor, and the
+sonar notes in each record whether it used it. If \fB\-\-attitude-async\fP is not specified,
+\fBmbpreprocess\fP takes the records that the sonar used. In formats 58 and 59 the first sensor
+gives MB_DATA_ATTITUDE records, the second one MB_DATA_ATTITUDE1 records and a network sensor
+MB_DATA_ATTITUDE2 records. In formats 56 and 57 all of them are MB_DATA_ATTITUDE records, so the
+option should not be used if these data have two sensors.
 .TP
 .B --attitude-sensor=\fISENSORID\fP
 If a platform file has been specified, this option defines the id of the sensor

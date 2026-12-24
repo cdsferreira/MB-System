@@ -4213,8 +4213,8 @@ int mbr_rt_em300raw(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			              (double)(0.00000005 * store->pos_latitude), error);
 	}
 
-	/* save attitude if attitude data */
-	if (status == MB_SUCCESS && store->kind == MB_DATA_ATTITUDE) {
+	/* save attitude if attitude data of the motion sensor that the sonar used */
+	if (status == MB_SUCCESS && mbsys_simrad2_active_attitude_system(store) == MB_DATA_ATTITUDE) {
 		/* get attitude time */
 		time_i[0] = attitude->att_date / 10000;
 		time_i[1] = (attitude->att_date % 10000) / 100;

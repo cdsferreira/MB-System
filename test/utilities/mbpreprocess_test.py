@@ -414,6 +414,53 @@ class MbpreprocessKongsbergTest(unittest.TestCase):
     self.write('old.mb59', old)
     self.assertEqual(self.soundings(first, 59), self.soundings('old.mb59', 59))
 
+  def testMotionSensorInUse(self):
+    # The sonar can log two motion sensors and notes in each motion record whether it used it. Only the records
+    # of the sensor in use give the roll, pitch and heave of the pings.
+    def with_sensors(content, change):
+      # the file with each motion record replaced by change(record, used)
+      parts = []
+      start = 0
+      while start < len(content):
+        size, = struct.unpack_from('<I', content, start)
+        record = content[start:start + 4 + size]
+        parts.append(change(record, record[-4] & 14 == 0) if record[5] == ord('A') else record)
+        start += 4 + size
+      return b''.join(parts)
+
+    def motion(record, sensor, used, roll=0, unused=14):
+      # a motion record as one of sensor 1 or 2, used by the sonar or not, with a change of the roll (0.01 degree)
+      record = bytearray(record)
+      for offset in range(26, len(record) - 4, 12):
+        struct.pack_into('<h', record, offset, struct.unpack_from('<h', record, offset)[0] + roll)
+      record[-4] = 16 * (sensor - 1) + (1 if used else unused)
+      return bytes(record)
+
+    # the EM120 file with a second sensor, which the sonar does not use
+    self.write('a.mb56', self.raw[56])
+    self.write('two.mb56', with_sensors(self.raw[56], lambda record, _: record + motion(record, 2, False, 200)))
+    self.assertEqual(self.soundings('a.mb56', 56), self.soundings('two.mb56', 56))
+    self.assertEqual(self.soundings(self.preprocess('a.mb56', 56), 57),
+                     self.soundings(self.preprocess('two.mb56', 56), 57))
+
+    # the same if the sonar uses the roll and pitch (2 and 4) of the first sensor and the heave (8) of the second
+    self.write('split.mb56', with_sensors(self.raw[56], lambda record, _: motion(record, 1, False, 0, unused=8)
+                                          + motion(record, 2, False, 200, unused=6)))
+    self.assertEqual(self.soundings('a.mb56', 56), self.soundings('split.mb56', 56))
+    self.assertEqual(self.soundings(self.preprocess('a.mb56', 56), 57),
+                     self.soundings(self.preprocess('split.mb56', 56), 57))
+
+    # the EM122 file logs two sensors and used the first: exchange their numbers
+    self.write('a.mb58', self.raw[58])
+    self.write('two.mb58', with_sensors(self.raw[58], lambda record, used: motion(record, 2 if used else 1, used)))
+    first = self.preprocess('a.mb58', 58)
+    second = self.preprocess('two.mb58', 58)
+    self.assertEqual(self.soundings(first, 59), self.soundings(second, 59))
+    self.assertEqual(self.recalculated(first), self.recalculated(second))
+    options = ('--time-latency-constant=0.5', '--time-latency-apply-attitude')
+    self.assertEqual(self.recalculated(self.preprocess(first, 59, *options)),
+                     self.recalculated(self.preprocess(second, 59, *options)))
+
   def testPingsWithoutRecords(self):
     # A warning says how many pings are older than the first or younger than the last navigation or motion
     # record, or in a gap. With the file before in the datalist there are none.

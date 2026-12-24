@@ -1185,6 +1185,19 @@ int mbsys_simrad3_sidescantype(int verbose, void *mbio_ptr, void *store_ptr, int
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+/* A file can have the motion records of sensor 1 (MB_DATA_ATTITUDE), sensor 2 (MB_DATA_ATTITUDE1) and the
+    network sensor (MB_DATA_ATTITUDE2). Returns the kind of the motion record in store_ptr if the sonar used
+    the roll, pitch and heave of its sensor, and MB_DATA_NONE if not. */
+int mbsys_simrad3_active_attitude_system(void *store_ptr) {
+	const struct mbsys_simrad3_struct *store = (struct mbsys_simrad3_struct *)store_ptr;
+
+	if ((store->type == EM3_ATTITUDE && store->attitude != NULL && (store->attitude->att_sensordescriptor & 14) == 0)
+	    || (store->type == EM3_NETATTITUDE && store->netattitude != NULL
+	        && (store->netattitude->nat_sensordescriptor & 14) == 0))
+		return store->kind;
+	return MB_DATA_NONE;
+}
+/*--------------------------------------------------------------------*/
 /* Return true if the sensordepth samples before and after time_d are not more than 0.25 s apart, so
     that they show how the depth of the sonar changes with the heave. Those of an fnv file, with one
     for each ping, do not. jsensordepth is the number, from 1, of the sample before time_d found by
