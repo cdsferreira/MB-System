@@ -3347,13 +3347,16 @@ int mbsys_simrad2_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 				heave[j] = png_heave;
 				alongtrack_offset[j] = 0.0;
 			}
-			/* The navigation and the distances are those of the sonar reference point of the first head
-			    (see mbsys_simrad2_sonar_lever()), so the distances raytraced for the second head, which are
-			    relative to its own arrays, differ by the difference in the alongtrack lever arms of the heads.
-			    The corresponding acrosstrack difference cannot be passed through this function. */
+			/* The navigation, the depth and the distances are those of the sonar reference point of the
+			    first head (see mbsys_simrad2_sonar_lever()), and the second head is at another place. The
+			    alongtrack difference is the offset of the beams. The differences across the track and in
+			    depth, which cannot be passed through this function, are part of the travel times and
+			    angles: these are the values from the first head to the soundings of the second one. */
 			double lever_across_1, lever_along_1, lever_across_2, lever_along_2;
 			mbsys_simrad2_sonar_lever(verbose, store, ping, 0, &lever_across_1, &lever_along_1);
 			mbsys_simrad2_sonar_lever(verbose, store, ping, 1, &lever_across_2, &lever_along_2);
+			const double lever_down = 0.01 * (ping2->png_xducer_depth - ping->png_xducer_depth)
+			                          + 655.36 * (ping2->png_offset_multiplier - ping->png_offset_multiplier);
 			/* the heads have different sampling rates */
 			const double ttscale2 = 0.5 / ping2->png_sample_rate;
 			for (int i = 0; i < ping2->png_nbeams; i++) {
@@ -3363,6 +3366,8 @@ int mbsys_simrad2_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 				angles_forward[j] = 90 - 0.01 * ping2->png_azimuth[i];
 				if (angles_forward[j] < 0.0)
 					angles_forward[j] += 360.0;
+				mb_beam_shift(verbose, *ssv, lever_across_2 - lever_across_1, 0.0, lever_down, &ttimes[j], &angles[j],
+				              &angles_forward[j], error);
 				angles_null[i] = 0.0;
 				heave[j] = png_heave;
 				alongtrack_offset[j] = lever_along_2 - lever_along_1;

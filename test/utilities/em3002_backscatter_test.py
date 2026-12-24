@@ -57,14 +57,16 @@ def angle_model(angle):
   return 20.0 * math.log10(c) + normal
 
 
-def write_line(path, nheads=2, model=EM3002, incomplete=None, broken=None, count=65000):
+def write_line(path, nheads=2, model=EM3002, incomplete=None, broken=None, count=65000, place=(0.0, 0.0)):
   """Format 56 file.
 
   incomplete: index of a ping whose last head lacks its seabed image datagram
   broken: index of a ping whose first head has an impossible beam count in its f datagram
+  place: how far the second head is to starboard of the first one and above it (m)
   """
   out = datagram('I', model, 1, HEADS[0][0], 0,
-                 struct.pack('<H', HEADS[1][0] if nheads == 2 else 0) + b'WLZ=0.00,S1Z=0.00,S2Z=0.00,')
+                 struct.pack('<H', HEADS[1][0] if nheads == 2 else 0)
+                 + b'WLZ=0.00,S1Z=0.00,S2Y=%.2f,S2Z=%.2f,' % (place[0], -place[1]))
   for p in range(-1, NPINGS + 1):
     msec = 3600000 + 1000 * p
     out += datagram('P', model, p + 2, HEADS[0][0], msec,
@@ -73,8 +75,10 @@ def write_line(path, nheads=2, model=EM3002, incomplete=None, broken=None, count
       continue
     for h in range(nheads):
       serial, rate, freq, absorption, _ = HEADS[h]
+      starboard, up = place if h == 1 else (0.0, 0.0)
       beams = [b for b in range(NBEAMS) if (h, b) != (0, MISSING)]
-      depth = struct.pack('<HHHBBBBH', 0, int(10 * SOUNDSPEED), 100, NBEAMS, len(beams), 1, 1, int(rate))
+      depth = struct.pack('<HHHBBBBH', 0, int(10 * SOUNDSPEED), int(round(100 * (1.0 - up))), NBEAMS, len(beams), 1, 1,
+                          int(rate))
       nraw = count if p == broken and h == 0 else len(beams)
       raw = struct.pack('<HHIiHHHH', 1, nraw, int(100 * rate), 0, int(10 * SOUNDSPEED), NBEAMS, 0, 0)
       raw += struct.pack('<hHIIIHBB', 0, 0, PULSE, 0, freq, 667, 0, 0)
@@ -83,9 +87,9 @@ def write_line(path, nheads=2, model=EM3002, incomplete=None, broken=None, count
       samples = b''
       for b in beams:
         a = beam_angle(h, b)
-        x = DEPTH * math.tan(math.radians(a))
-        r = DEPTH / math.cos(math.radians(a))
-        depth += struct.pack('<hhhhHHBBbB', int(round(100 * DEPTH)), int(round(100 * x)), 0,
+        x = (DEPTH + up) * math.tan(math.radians(a))
+        r = (DEPTH + up) / math.cos(math.radians(a))
+        depth += struct.pack('<hhhhHHBBbB', int(round(100 * (DEPTH + up))), int(round(100 * (x + starboard))), 0,
                              int(round(100 * (90 - abs(a)))), 9000 if x > 0 else 27000,
                              int(round(4 * r * rate / SOUNDSPEED)) & 0xFFFF, 10, 10, int(2 * level(h, b)), b + 1)
         raw += struct.pack('<hHBBBBhH', int(round(-100 * (a - HEADS[h][4]))),
@@ -321,9 +325,8 @@ class Em3002BackscatterTest(unittest.TestCase):
         self.assertEqual(row[7], -1)
         self.assertTrue(math.isnan(row[20]))
 
-  def testDepthsCalculatedAgain(self):
-    """The range values of each head are counted with its own sampling rate."""
-    write_line(self.path('line.mb56'))
+  def check_depths_calculated_again(self, **options):
+    write_line(self.path('line.mb56'), **options)
     self.run_program('mbcopy', '-F56/57', '-I', 'line.mb56', '-O', 'line.mb57')
     with open(self.path('line.svp'), 'w') as f:
       f.write('0 %.1f\n100 %.1f\n' % (SOUNDSPEED, SOUNDSPEED))
@@ -336,6 +339,14 @@ class Em3002BackscatterTest(unittest.TestCase):
     for old, new in zip(before, after):
       self.assertAlmostEqual(new[1], old[1], delta=0.021)  # half a range sample is 1.3 cm
       self.assertAlmostEqual(new[2], old[2], delta=0.021)
+
+  def testDepthsCalculatedAgain(self):
+    """The range values of each head are counted with its own sampling rate."""
+    self.check_depths_calculated_again()
+
+  def testPlaceOfTheSecondHead(self):
+    """The beams of the second head start at its own place."""
+    self.check_depths_calculated_again(place=(0.6, 0.3))
 
   def testOtherSonars(self):
     """The seabed image header can have other definitions for the EM1002, so no level is reported."""
