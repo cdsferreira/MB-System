@@ -410,5 +410,24 @@ class KmallFilesTest(unittest.TestCase):
     self.assertEqual(len(select(copy, '#XMT')), 4)
     self.assertEqual(select(copy, '#XMT', '#XMS'), select(preprocessed, '#XMT', '#XMS'))
 
+  def testLaterParameters(self):
+    """Installation and runtime parameters and sound speed profiles are valid from their time on. The first ones of a file
+    are read before all pings, later ones at their own time."""
+    original = list(datagrams(self.kmall))
+    second = [i for i, datagram in enumerate(original) if kind(datagram) == '#MRZ'][2]
+    before = dict(self.outputs(self.kmall))
+    for name in '#IIP', '#IOP', '#SVP':
+      later = with_bytes(select(self.kmall, name)[0], 12, original[second][12:20])
+      if name == '#SVP':
+        points, = struct.unpack_from('<H', later, 22)
+        for i in range(points):
+          speed, = struct.unpack_from('<f', later, 48 + 20 * i + 4)
+          later = with_bytes(later, 48 + 20 * i + 4, struct.pack('<f', speed + 40))
+      for output, written in self.outputs(b''.join(original[:second] + [later] + original[second:])):
+        with self.subTest(name=name, output=output):
+          self.assertEqual([kind(datagram) for datagram in select(written, name, '#MRZ')],
+                           [name, '#MRZ', '#MRZ', name, '#MRZ', '#MRZ'])
+          self.assertEqual(select(written, '#XMT')[:2], select(before[output], '#XMT')[:2])
+
 if __name__ == '__main__':
   unittest.main()

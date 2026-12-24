@@ -1686,6 +1686,7 @@ struct mbsys_kmbes_index
     mb_u_char  rx_per_ping;            // Number of rx fans per ping (# of datagrams generated per ping)
     mb_u_char  rx_index;               // Index 0 is the aft swath, port side.
     mb_u_char  swaths_per_ping;        // Number of swath fans per ping
+    bool repeated;                     // #IIP, #IOP, #SVP, #FCF or #XMB that is not the first one of the file
 };
 
 /* EM dgm index data structure */

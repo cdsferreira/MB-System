@@ -365,6 +365,31 @@ int mbr_kemkmall_add_dgm_to_dgm_index_table(int verbose, void *index_table_ptr,
 
 /*--------------------------------------------------------------------*/
 
+/* Place of a datagram at the start of the file: any comments, then the first #IIP, #IOP, #SVP, #FCF
+    and #XMB. 6 for all other datagrams, which follow in order of time. So do the later ones of these
+    types, because they are valid from their time on: a ping before a new sound speed profile was
+    made with the one before it. */
+static int mbr_kemkmall_start_rank(const struct mbsys_kmbes_index *index) {
+  switch (index->emdgm_type) {
+    case XMC:
+      return 0;
+    case IIP:
+      return index->repeated ? 6 : 1;
+    case IOP:
+      return index->repeated ? 6 : 2;
+    case SVP:
+      return index->repeated ? 6 : 3;
+    case FCF:
+      return index->repeated ? 6 : 4;
+    case XMB:
+      return index->repeated ? 6 : 5;
+    default:
+      return 6;
+  }
+}
+
+/*--------------------------------------------------------------------*/
+
 /* Place of a datagram in its survey ping: #MRZ, then the #XMT and #XMS of MB-System, then #MWC.
     0 for datagrams that do not belong to a ping. */
 static int mbr_kemkmall_ping_rank(mbsys_kmbes_emdgm_type emdgm_type) {
@@ -408,82 +433,11 @@ int mbr_kemkmall_indextable_compare(const void *a, const void *b) {
         should be in the partition order.
       */
 
-  /* deal with comment datagrams */
-  if (aa->emdgm_type == XMC || bb->emdgm_type == XMC) {
-    if (aa->emdgm_type == bb->emdgm_type) {
-      if (aa->time_d < bb->time_d) {
-        result = -1;
-      }
-      else if (aa->time_d > bb->time_d) {
-        result = 1;
-      }
-      else {
-        result = 0;
-      }
-    }
-    else if (aa->emdgm_type == XMC) {
-      result = -1;
-    }
-    else { // if (bb->emdgm_type == XMC)
-      result = 1;
-    }
-  }
-
-  /* deal with two header datagrams of the same type (IIP, IOP, SVP, FCF, XMB):
-      order by timestamp, then by order in the file - the rules below would
-      put each one first, which is not a consistent order for qsort() */
-  else if (aa->emdgm_type == bb->emdgm_type
-      && (aa->emdgm_type == IIP || aa->emdgm_type == IOP || aa->emdgm_type == SVP
-          || aa->emdgm_type == FCF || aa->emdgm_type == XMB)) {
-    if (aa->time_d < bb->time_d) {
-      result = -1;
-    }
-    else if (aa->time_d > bb->time_d) {
-      result = 1;
-    }
-    else {
-      result = 0;
-    }
-  }
-
-  /* deal with IIP datagram */
-  else if (aa->emdgm_type == IIP) {
-    result = -1;
-  }
-  else if (bb->emdgm_type == IIP) {
-    result = 1;
-  }
-
-  /* deal with IOP datagram */
-  else if (aa->emdgm_type == IOP) {
-    result = -1;
-  }
-  else if (bb->emdgm_type == IOP) {
-  result = 1;
-  }
-
-  /* deal with SVP datagram */
-  else if (aa->emdgm_type == SVP) {
-    result = -1;
-  }
-  else if (bb->emdgm_type == SVP) {
-  result = 1;
-  }
-
-  /* deal with FCF datagram */
-  else if (aa->emdgm_type == FCF) {
-    result = -1;
-  }
-  else if (bb->emdgm_type == FCF) {
-  result = 1;
-  }
-
-  /* deal with XMB datagram */
-  else if (aa->emdgm_type == XMB) {
-    result = -1;
-  }
-  else if (bb->emdgm_type == XMB) {
-  result = 1;
+  /* the comments and the first datagrams of the other types that start the file */
+  const int aa_start = mbr_kemkmall_start_rank(aa);
+  const int bb_start = mbr_kemkmall_start_rank(bb);
+  if (aa_start != bb_start) {
+    result = (aa_start < bb_start) ? -1 : 1;
   }
 
   /* deal with all other datagrams - order by timestamp, which is the same for all datagrams
@@ -4920,6 +4874,21 @@ int mbr_kemkmall_index_data(int verbose, void *mbio_ptr, void *store_ptr, int *e
 
   /* sort the index table into the order to be read */
   if (status == MB_SUCCESS && dgm_index_table->dgm_count > 0) {
+
+    /* of the #IIP, #IOP, #SVP, #FCF and #XMB datagrams only the first ones are read before all others */
+    struct mbsys_kmbes_index *first_of_type[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+    for (unsigned int i=0; i<dgm_index_table->dgm_count; i++) {
+      struct mbsys_kmbes_index *next = &(dgm_index_table->indextable[i]);
+      next->repeated = false;
+      const int start_rank = mbr_kemkmall_start_rank(next);
+      if (start_rank > 0 && start_rank < 6) {
+        struct mbsys_kmbes_index *before = first_of_type[start_rank];
+        if (before == NULL || next->time_d < before->time_d)
+          first_of_type[start_rank] = next;
+        if (before != NULL)
+          (next->time_d < before->time_d ? before : next)->repeated = true;
+      }
+    }
 
     /* each ping can have multiple MRZ and MWC datagrams - the ping timestamp is
         the timestamp of its first datagram but the other ones may have later

@@ -97,4 +97,25 @@ TEST(MbrKemkmallIndexTest, SortedOrderDoesNotDependOnInputOrder) {
   }
 }
 
+// Only the first datagram of these types is read before everything else. The
+// later ones, marked as repeated, are valid from their time on.
+TEST(MbrKemkmallIndexTest, RepeatedHeaderDatagramsAreInTimeOrder) {
+  const mbsys_kmbes_index ping1 = Entry(MRZ, 100.0, 5, 1);
+  const mbsys_kmbes_index ping2 = Entry(MRZ, 200.0, 7, 2);
+  for (const mbsys_kmbes_emdgm_type type : {IIP, IOP, SVP, FCF, XMB}) {
+    mbsys_kmbes_index first = Entry(type, 101.0, 0);
+    mbsys_kmbes_index later = Entry(type, 200.0, 6);
+    first.repeated = false;
+    later.repeated = true;
+    EXPECT_EQ(-1, Compare(first, ping1)) << type;
+    EXPECT_EQ(-1, Compare(first, later)) << type;
+    EXPECT_EQ(1, Compare(later, first)) << type;
+    EXPECT_EQ(1, Compare(later, ping1)) << type;
+    EXPECT_EQ(-1, Compare(ping1, later)) << type;
+    // at the same time it comes before the ping
+    EXPECT_EQ(-1, Compare(later, ping2)) << type;
+    EXPECT_EQ(1, Compare(ping2, later)) << type;
+  }
+}
+
 }  // namespace
