@@ -208,5 +208,100 @@ class MbpreprocessTest(unittest.TestCase):
       self.assertLess(rms, 1.0)
 
 
+class MbpreprocessKongsbergTest(unittest.TestCase):
+  """Kongsberg .all data (formats 56 and 58) and the files that mbpreprocess makes from them (57 and 59).
+
+  The test data are two EM122 pings of RV METEOR (format 58) and three EM120 pings (format 56).
+  """
+
+  def setUp(self):
+    self.cmd_dir = os.path.abspath('../../src/utilities')
+    self.env = dict(os.environ)
+    self.env['PATH'] = self.cmd_dir + os.pathsep + self.env.get('PATH', '')
+    tmpdir = tempfile.TemporaryDirectory()
+    self.addCleanup(tmpdir.cleanup)
+    self.dir = tmpdir.name
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    self.raw = {}
+    for iformat, name in ((56, 'nbp1403-filtered-em120.mb56'),
+                          (58, '0008_20111219_210356_METEOR_EM122.snipped.all')):
+      with open(os.path.join(testdata, 'mb%d' % iformat, name), 'rb') as f:
+        self.raw[iformat] = f.read()
+
+  def write(self, name, content):
+    with open(os.path.join(self.dir, name), 'wb') as f:
+      f.write(content)
+
+  def read(self, name):
+    with open(os.path.join(self.dir, name), 'rb') as f:
+      return f.read()
+
+  def run_program(self, program, *args):
+    return subprocess.run([os.path.join(self.cmd_dir, program)] + list(args), cwd=self.dir, env=self.env,
+                          check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+
+  def soundings(self, name, iformat, fields='MN#XYHSRPrczDE'):
+    # the good soundings of a file, one line each
+    lines = self.run_program('mblist', '-F%d' % iformat, '-I' + name, '-MA', '-O' + fields).splitlines()
+    self.assertGreater(len(lines), 100, name)
+    return lines
+
+  def preprocess(self, name, iformat, *options):
+    # returns the name of the output file, in a directory of its own
+    directory = 'o%d' % len(os.listdir(self.dir))
+    os.mkdir(os.path.join(self.dir, directory))
+    self.run_program('mbpreprocess', '--input=' + name, '--format=%d' % iformat, '--output-directory=' + directory,
+                     *options)
+    names = [n for n in os.listdir(os.path.join(self.dir, directory)) if n.endswith(('.mb57', '.mb59'))]
+    self.assertEqual(1, len(names))
+    return directory + '/' + names[0]
+
+  def recalculated(self, name):
+    # the soundings calculated again from travel times and angles
+    self.run_program('mbsvplist', '-F59', '-I' + name, '-P')
+    self.run_program('mbprocess', '-F59', '-I' + name)
+    return self.soundings(name.replace('.mb59', 'p.mb59'), 59)
+
+  def testSecondRun(self):
+    # The pings of the output keep their values if it is preprocessed again.
+    for iformat, name in ((56, 'a.mb56'), (58, 'a.mb58')):
+      self.write(name, self.raw[iformat])
+      first = self.preprocess(name, iformat)
+      again = self.preprocess(first, iformat + 1)
+      self.assertEqual(self.soundings(first, iformat + 1), self.soundings(again, iformat + 1))
+      if iformat == 58:
+        self.assertEqual(self.recalculated(first), self.recalculated(again))
+
+  def testSecondRunKeepsFlags(self):
+    # Soundings that were flagged stay flagged.
+    for iformat, name in ((56, 'a.mb56'), (58, 'a.mb58')):
+      self.write(name, self.raw[iformat])
+      first = self.preprocess(name, iformat)
+      self.run_program('mbclean', '-F%d' % (iformat + 1), '-I' + first, '-X20')
+      self.run_program('mbprocess', '-F%d' % (iformat + 1), '-I' + first)
+      root, suffix = os.path.splitext(first)
+      edited = self.soundings(root + 'p' + suffix, iformat + 1)
+      self.assertLess(len(edited), len(self.soundings(first, iformat + 1)))
+      self.assertEqual(edited, self.soundings(self.preprocess(root + 'p' + suffix, iformat + 1), iformat + 1))
+
+  def testSecondRunWithOptions(self):
+    # An option that changes the motion has the same effect on the output file as on the original file.
+    self.write('a.mb58', self.raw[58])
+    first = self.preprocess('a.mb58', 58)
+    unchanged = self.recalculated(first)
+    # roll, pitch and heave at the times of the position records, changed by a constant angle
+    motion = [[float(value) for value in line.split()]
+              for line in self.run_program('mbnavlist', '-F58', '-Ia.mb58', '-NA', '-OMRPr').splitlines()]
+    self.assertEqual(8, len(motion))
+    self.write('motion.txt', ''.join('%.6f %.3f %.3f %.3f\n' % (time, roll + 1.0, pitch + 0.4, heave)
+                                     for time, roll, pitch, heave in motion).encode())
+    for options in (['--time-latency-constant=0.5', '--time-latency-apply-attitude'],
+                    ['--attitude-file=motion.txt', '--attitude-file-format=1'],
+                    ['--kluge-flipsign-roll'], ['--kluge-flipsign-pitch'], ['--attitude-zero-heave']):
+      expected = self.recalculated(self.preprocess('a.mb58', 58, *options))
+      self.assertNotEqual(unchanged, expected)
+      self.assertEqual(expected, self.recalculated(self.preprocess(first, 59, *options)))
+
+
 if __name__ == '__main__':
   unittest.main()

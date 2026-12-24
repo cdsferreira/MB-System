@@ -1863,7 +1863,7 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 
 	int time_i[7];
 	double time_d;
-	double navlon, navlat, sensordepth, speed, heading, roll, pitch, heave, altitude;
+	double navlon = 0.0, navlat = 0.0, sensordepth, speed, altitude;
 
 	/* depth sensor offsets - used in place of heave for underwater platforms */
 	// int depthsensor_mode = MBSYS_SIMRAD2_ZMODE_UNKNOWN;
@@ -1915,7 +1915,13 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 
 		/*--------------------------------------------------------------*/
 		/* interpolate ancillary values from arrays provided by mbpreprocess  */
+		/* - these functions leave a value as it is if there are no samples, and the ping
+		    then keeps its own */
 		/*--------------------------------------------------------------*/
+		double heading = 0.01 * ping->png_heading;
+		double roll = 0.01 * ping->png_roll;
+		double pitch = 0.01 * ping->png_pitch;
+		double heave = 0.01 * ping->png_heave;
 
 		/* get time */
 		time_i[0] = ping->png_date / 10000;
@@ -1963,8 +1969,10 @@ int mbsys_simrad2_preprocess(int verbose,     /* in: verbosity level set on comm
 		                                 &heave, &jattitude, &interp_error);
 
 		/* insert navigation */
-		ping->png_longitude = 10000000 * navlon;
-		ping->png_latitude = 20000000 * navlat;
+		if (pars->n_nav > 0) {
+			ping->png_longitude = 10000000 * navlon;
+			ping->png_latitude = 20000000 * navlat;
+		}
 
 		/* insert heading */
 		if (heading < 0.0)

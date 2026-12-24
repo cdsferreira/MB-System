@@ -241,6 +241,22 @@ file, by up to 18 seconds in deep water, because that sample was logged after th
 transmitted. In a datalist, the samples at the end of the file before are used. If there are
 none, the roll and pitch of this ping are calculated from its soundings, as described for the
 \fB--nav-async\fP option.
+.br
+The files of formats 57 and 59, which \fBmbpreprocess\fP makes from Kongsberg .all data (formats
+56 and 58), can be preprocessed again. Their pings then keep the position, heading, motion, sonar
+depth and flags that they have, apart from values given by an option. Only with a platform file, a
+time latency, a filter, one of the options for time jumps, or an option that changes the sign of roll
+or pitch, sets the heave to zero or selects the source of the sonar depth are the navigation, heading
+and motion records in the file merged again as for the original file; what an earlier run took from
+other files or changed with such an option is then lost, unless the same options are given again. The
+times of the pings are an exception: a time latency applied to them (\fB--time-latency-apply-survey\fP
+or \fB--time-latency-apply-all\fP) stays in the output file and must not be given again. To use another
+platform file, preprocess the original files, because the soundings of a "*.mb59" file made with a
+platform file already include its offsets.
+.br
+The files of format 57 hold roll, pitch and heave only in motion records, which \fBmbpreprocess\fP
+copies as they are, and not with the pings. Options that change these values or take them from a file
+therefore have no effect on formats 56 and 57.
 .TP
 .B --format=\fIFORMATID\fP
 Sets the \fBMBIO\fP integer format identifier

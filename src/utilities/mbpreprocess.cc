@@ -1936,8 +1936,21 @@ int main(int argc, char **argv) {
 			heading_mode = heading_mode_option;
 			attitude_mode = attitude_mode_option;
 			preprocess_pars.recalculate_bathymetry = recalculate_bathymetry_option;
+
+			/* Kongsberg .all data: formats 57 and 59 are written by this program, and their pings hold the
+				 merged values. These are kept unless an option changes times, values or offsets - then
+				 the records in the file are merged again as for formats 56 and 58. With new attitude data
+				 the beam angles are calculated again, which needs the heading at the times of the beams. */
+			const bool merge_again = use_platform_file || time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE
+			                         || filter_apply != MBPREPROCESS_TIME_LATENCY_APPLY_NONE || kluge_timejumps
+			                         || kluge_timejumps_ancilliary || kluge_timejumps_mbaripressure || zero_heave
+			                         || kluge_flipsign_roll || kluge_flipsign_pitch || kluge_sensordepth_from_heave
+			                         || kluge_auv_sentry_sensordepth || kluge_xducer_depth_from_heave
+			                         || kluge_xducer_depth_from_sensordepth || kluge_xducer_depth_from_heaveandsensordepth;
+			const bool simrad_records = iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW
+			                            || (merge_again && (iformat == MBF_EM300MBA || iformat == MBF_EM710MBA));
 			if (nav_mode == MBPREPROCESS_MERGE_OFF) {
-				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
+				if (simrad_records) {
 					nav_mode = MBPREPROCESS_MERGE_ASYNC;
 					nav_async = MB_DATA_NAV;
 				}
@@ -1961,7 +1974,7 @@ int main(int argc, char **argv) {
 				}
 			}
 			if (sensordepth_mode == MBPREPROCESS_MERGE_OFF) {
-				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
+				if (simrad_records) {
 					sensordepth_mode = MBPREPROCESS_MERGE_ASYNC;
 					sensordepth_async = MB_DATA_HEIGHT;
 				}
@@ -1991,7 +2004,7 @@ int main(int argc, char **argv) {
 				sensordepth_async = MB_DATA_SENSORDEPTH;
 			}
 			if (heading_mode == MBPREPROCESS_MERGE_OFF) {
-				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
+				if (simrad_records || (iformat == MBF_EM710MBA && attitude_mode != MBPREPROCESS_MERGE_OFF)) {
 					heading_mode = MBPREPROCESS_MERGE_ASYNC;
 					heading_async = MB_DATA_NAV;
 				}
@@ -2015,7 +2028,7 @@ int main(int argc, char **argv) {
 				}
 			}
 			if (attitude_mode == MBPREPROCESS_MERGE_OFF) {
-				if (iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW) {
+				if (simrad_records) {
 					attitude_mode = MBPREPROCESS_MERGE_ASYNC;
 					attitude_async = MB_DATA_ATTITUDE;
 				}

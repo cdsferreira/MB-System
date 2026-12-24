@@ -1349,6 +1349,8 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 
 		/*--------------------------------------------------------------*/
 		/* interpolate ancillary values from arrays provided by mbpreprocess  */
+		/* - these functions leave a value as it is if there are no samples, and the ping
+		    then keeps its own */
 		/*--------------------------------------------------------------*/
 
 		/* get time */
@@ -1361,8 +1363,8 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		time_i[6] = (ping->png_msec % 1000) * 1000;
 		mb_get_time(verbose, time_i, &time_d);
 
-		double navlon;
-		double navlat;
+		double navlon = 0.0;
+		double navlat = 0.0;
 		int jnav;
     	int interp_error = MB_ERROR_NO_ERROR;
 		mb_linear_interp_longitude(verbose, pars->nav_time_d - 1, pars->nav_lon - 1, pars->n_nav, time_d, &navlon,
@@ -1373,7 +1375,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			navlon -= 360.0;
 		mb_linear_interp_latitude(verbose, pars->nav_time_d - 1, pars->nav_lat - 1, pars->n_nav, time_d, &navlat,
 		                                          &jnav, &interp_error);
-		double speed;
+		double speed = 0.0;
 		mb_linear_interp(verbose, pars->nav_time_d - 1, pars->nav_speed - 1, pars->n_nav, time_d, &speed, &jnav, &interp_error);
 
 		/* interpolate sensordepth */
@@ -1383,7 +1385,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		                                 pars->n_sensordepth, time_d, &sensordepth, &jsensordepth, &interp_error);
 
 		/* interpolate heading */
-		double heading;
+		double heading = 0.01 * ping->png_heading;
 		int jheading;
 		mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1, pars->n_heading,
 		                                         time_d, &heading, &jheading, &interp_error);
@@ -1393,24 +1395,35 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			heading -= 360.0;
 
 		/* interpolate altitude */
-		double altitude;
+		double altitude = 0.0;
 		int jaltitude;
 		mb_linear_interp(verbose, pars->altitude_time_d - 1, pars->altitude_altitude - 1, pars->n_altitude,
 		                                 time_d, &altitude, &jaltitude, &interp_error);
 
 		/* interpolate attitude */
-		double roll;
+		double roll = 0.01 * ping->png_roll;
 		int jattitude;
 		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude, time_d,
 		                                 &roll, &jattitude, &interp_error);
-		double pitch;
+		double pitch = 0.01 * ping->png_pitch;
 		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_pitch - 1, pars->n_attitude, time_d,
 		                                 &pitch, &jattitude, &interp_error);
-		double heave;
+		double heave = 0.01 * ping->png_heave;
 		mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude, time_d,
 		                                 &heave, &jattitude, &interp_error);
 		if (hisas)
 			heave = 0.0;
+
+		/* values of the ping for beams at times without samples */
+		const double ping_heading = heading;
+		const double ping_roll = roll;
+		const double ping_pitch = pitch;
+		const double ping_heave = heave;
+
+		/* format 59: the travel times and angles of the beams were calculated before from the
+		    heading and motion at the times of transmit and receive, and are kept if there are
+		    no motion samples and no platform file changes the angles */
+		const bool keep_angles = mb_io_ptr->format == MBF_EM710MBA && platform == NULL && pars->n_attitude < 1;
 
 		/*--------------------------------------------------------------*/
 		/* get transducer offsets */
@@ -1646,8 +1659,10 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		}
 
 		/* insert navigation */
-		ping->png_longitude = 10000000 * navlon;
-		ping->png_latitude = 20000000 * navlat;
+		if (pars->n_nav > 0) {
+			ping->png_longitude = 10000000 * navlon;
+			ping->png_latitude = 20000000 * navlat;
+		}
 
 		/* insert heading */
 		heading += d_tx_h_p;
@@ -1673,7 +1688,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		ping->png_heave = (int)rint(heave / 0.01);
 
 		/* insert sensordepth */
-		if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY) {
+		if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY && pars->n_attitude > 0) {
 			ping->png_xducer_depth = 0.5 * (tx_z + rx_z) - store->par_wlz + heave;
 		}
 		else if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY) {
@@ -1706,10 +1721,12 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			const double receive_time_d = transmit_time_d + ping->png_raw_rxrange[i];
 
 			/* merge heading from best available source */
+			transmit_heading = ping_heading;
+			receive_heading = ping_heading;
 			mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1,
-			                                         pars->n_heading, transmit_time_d, &transmit_heading, &jheading, error);
+			                                         pars->n_heading, transmit_time_d, &transmit_heading, &jheading, &interp_error);
 			mb_linear_interp_heading(verbose, pars->heading_time_d - 1, pars->heading_heading - 1,
-			                                         pars->n_heading, receive_time_d, &receive_heading, &jheading, error);
+			                                         pars->n_heading, receive_time_d, &receive_heading, &jheading, &interp_error);
 			if (transmit_heading < 0.0)
 				transmit_heading += 360.0;
 			else if (transmit_heading >= 360.0)
@@ -1720,18 +1737,24 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 				receive_heading -= 360.0;
 
 			/* get attitude from best available source */
+			transmit_roll = ping_roll;
+			transmit_pitch = ping_pitch;
+			transmit_heave = ping_heave;
+			receive_roll = ping_roll;
+			receive_pitch = ping_pitch;
+			receive_heave = ping_heave;
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude,
-			                                 transmit_time_d, &transmit_roll, &jattitude, error);
+			                                 transmit_time_d, &transmit_roll, &jattitude, &interp_error);
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_pitch - 1, pars->n_attitude,
-				                                 transmit_time_d, &transmit_pitch, &jattitude, error);
+				                                 transmit_time_d, &transmit_pitch, &jattitude, &interp_error);
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude,
-				                                 transmit_time_d, &transmit_heave, &jattitude, error);
+				                                 transmit_time_d, &transmit_heave, &jattitude, &interp_error);
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_roll - 1, pars->n_attitude,
-			                                 receive_time_d, &receive_roll, &jattitude, error);
+			                                 receive_time_d, &receive_roll, &jattitude, &interp_error);
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_pitch - 1, pars->n_attitude,
-				                                 receive_time_d, &receive_pitch, &jattitude, error);
+				                                 receive_time_d, &receive_pitch, &jattitude, &interp_error);
 			mb_linear_interp(verbose, pars->attitude_time_d - 1, pars->attitude_heave - 1, pars->n_attitude,
-				                                 receive_time_d, &receive_heave, &jattitude, error);
+				                                 receive_time_d, &receive_heave, &jattitude, &interp_error);
 			if (hisas) {
 				transmit_heave = 0.0;
 				receive_heave = 0.0;
@@ -1742,9 +1765,9 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			    || depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_AND_HEAVE) {
 				double transmit_sensordepth = 0.0, receive_sensordepth = 0.0;
 				mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
-				                                 pars->n_sensordepth, transmit_time_d, &transmit_sensordepth, &jsensordepth, error);
+				                                 pars->n_sensordepth, transmit_time_d, &transmit_sensordepth, &jsensordepth, &interp_error);
 				mb_linear_interp(verbose, pars->sensordepth_time_d - 1, pars->sensordepth_sensordepth - 1,
-				                                 pars->n_sensordepth, receive_time_d, &receive_sensordepth, &jsensordepth, error);
+				                                 pars->n_sensordepth, receive_time_d, &receive_sensordepth, &jsensordepth, &interp_error);
 				if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY) {
 					transmit_heave = transmit_sensordepth;
 					receive_heave = receive_sensordepth;
@@ -1762,13 +1785,13 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			   or taken from the XYZ88 data */
 			if (ping->png_ssv <= 0)
 				ping->png_ssv = 150;
-			if (!hisas)
+			if (!hisas && !keep_angles)
 				ping->png_range[i] = ping->png_raw_rxrange[i];
 
 			/* ping->png_bheave[i] is the difference between the heave at the ping timestamp time that is factored
 			 * into the ping->png_xducer_depth value and the average heave at the sector transmit time and the beam receive time
 			 */
-			if (!hisas)
+			if (!hisas && !keep_angles)
 				ping->png_bheave[i] = 0.5 * (receive_heave + transmit_heave) - heave;
 
 			/* calculate beam angles for raytracing using Jon Beaudoin's code based on:
@@ -1872,7 +1895,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			rx_orientation.heading = receive_heading;
 			const double reference_heading = heading;
 
-			if (!hisas) {
+			if (!hisas && !keep_angles) {
 				status = mb_beaudoin(verbose, tx_align, tx_orientation, tx_steer, rx_align, rx_orientation, rx_steer,
 				                     reference_heading, &beamAzimuth, &beamDepression, error);
 				ping->png_depression[i] = 90.0 - beamDepression;
@@ -1881,9 +1904,12 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 					ping->png_azimuth[i] += 360.0;
 			}
 
-			/* calculate beamflag */
+			/* calculate beamflag - not for format 59, whose flags can include edits */
 			const mb_u_char detection_mask = (mb_u_char)ping->png_raw_rxdetection[i];
-			if (store->sonar == MBSYS_SIMRAD3_M3 && (ping->png_detection[i] & 128) == 128) {
+			if (mb_io_ptr->format == MBF_EM710MBA) {
+				/* the flags of the file are kept */
+			}
+			else if (store->sonar == MBSYS_SIMRAD3_M3 && (ping->png_detection[i] & 128) == 128) {
 				ping->png_beamflag[i] = MB_FLAG_NULL;
 				ping->png_raw_rxdetection[i] = ping->png_raw_rxdetection[i] | 128;
 			}
