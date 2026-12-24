@@ -121,13 +121,14 @@ class MbcopyTest(unittest.TestCase):
 
   def testCopyToOtherSonarSystem(self):
     # All good soundings must be the same in formats without a largest number of beams. The copy in format 71 starts with
-    # comments.
+    # comments. Format 72 has no beam flags, so that flagged soundings must not be in the copy.
     with tempfile.TemporaryDirectory() as folder:
       for name in self.kmall(folder):
         source = self.soundings(folder, 261, name)
         self.assertGreater(len(source), 700)
         self.assertEqual(0, self.copy(folder, name, 'copy.mb71', '-F261/71')[0])
-        for source_format, source_name, target_format in ((261, name, 71), (261, name, 251), (71, 'copy.mb71', 251)):
+        for source_format, source_name, target_format in ((261, name, 71), (261, name, 72), (261, name, 251),
+                                                          (71, 'copy.mb71', 72), (71, 'copy.mb71', 251)):
           with self.subTest(name=name, source=source_format, target=target_format):
             code, messages = self.copy(folder, source_name, 'other', '-F%d/%d' % (source_format, target_format))
             self.assertEqual(0, code, messages)

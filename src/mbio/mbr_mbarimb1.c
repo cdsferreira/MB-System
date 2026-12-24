@@ -527,15 +527,21 @@ int mbr_wt_mbarimb1(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
   int status = MB_SUCCESS;
   if (store->kind == MB_DATA_DATA) {
 
+    // the format has no beam flags and all of its beams are read as good ones, so only the good beams are written
+    int beams_bath = 0;
+    for (int i = 0; i < store->beams_bath; i++) {
+      if (mb_beam_ok(store->beamflag[i]))
+        beams_bath++;
+    }
+
     // write mb1 format
-    int record_size = MBF_MBARIMB1_HEADERSIZE + store->beams_bath * MBF_MBARIMB1_BEAMSIZE + MBF_MBARIMB1_CHECKSUMSIZE;
+    int record_size = MBF_MBARIMB1_HEADERSIZE + beams_bath * MBF_MBARIMB1_BEAMSIZE + MBF_MBARIMB1_CHECKSUMSIZE;
     double time_d = store->time_d;
     double navlon = store->longitude;
     double navlat = store->latitude;
     double sensordepth = store->sensordepth;
     double heading = DTR * store->heading;
     int ping_number = 0;
-    int beams_bath = store->beams_bath;
 
     // make sure buffer is large enough to read the record
     size_t write_len = record_size;
@@ -583,8 +589,10 @@ int mbr_wt_mbarimb1(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     mb_put_binary_int(true, beams_bath, &buffer[index]);
     index += 4;
 
-    for (int i=0; i<beams_bath; i++) {
-      int beam_id = 0;
+    for (int i=0; i<store->beams_bath; i++) {
+      if (!mb_beam_ok(store->beamflag[i]))
+        continue;
+      int beam_id = i;
       mb_put_binary_int(true, beam_id, &buffer[index]);
       index += 4;
       double bathalongtrack = store->bath_alongtrack[i] * store->distance_scale;
@@ -613,8 +621,10 @@ int mbr_wt_mbarimb1(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     fprintf(stderr, "dbg5       heading:          %f\n", heading);
     fprintf(stderr, "dbg5       ping_number:      %d\n", ping_number);
     fprintf(stderr, "dbg5       beams_bath:       %d\n", beams_bath);
-    for (int i=0; i<beams_bath; i++) {
-      fprintf(stderr, "dbg5       beam_id:          %d\n", 0);
+    for (int i=0; i<store->beams_bath; i++) {
+      if (!mb_beam_ok(store->beamflag[i]))
+        continue;
+      fprintf(stderr, "dbg5       beam_id:          %d\n", i);
       fprintf(stderr, "dbg5       bathalongtrack:   %f\n", store->bath_alongtrack[i] * store->distance_scale);
       fprintf(stderr, "dbg5       bathacrosstrack:  %f\n", store->bath_acrosstrack[i] * store->distance_scale);
       fprintf(stderr, "dbg5       bath:             %f\n", (store->bath[i] * store->depth_scale) + sensordepth);

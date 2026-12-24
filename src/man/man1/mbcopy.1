@@ -171,7 +171,8 @@ The formats of single beam echosounders get the depth of this one sounding.
 Values that an output format has no place for are lost. For example formats 11 to 25
 hold no sidescan, alongtrack distances, or sonar depths; formats 42 and 43 hold no
 sonar depths; formats 42, 43, and 57 get no sidescan from Kmall files; and formats 72
-and 251 hold no amplitudes or sidescan.
+and 251 hold no amplitudes or sidescan. Format 72 has no beam flags, so that files of
+this format contain only the good soundings.
 Default: \fIinformat\fP = 11; \fIoutformat\fP = 11.
 .TP
 .B \-\-frequency\-range=fmin/fmax \-Kfmin/fmax
