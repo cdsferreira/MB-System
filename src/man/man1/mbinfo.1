@@ -225,6 +225,10 @@ those values associated with very large apparent speeds
 between pings (calculated using distance and time differences
 between adjacent pings). This option is particularly useful
 when one is trying to obtain reasonable bounds for a plot.
+The distances to and from such positions are also left out of the total track length.
+Without this option, a ping without a valid position (Kongsberg kmall data then hold a
+latitude and longitude of 200 degrees) gives a track length and an average speed that are
+far too large.
 .TP
 .B \-H
 This "help" flag cause the program to print out a description
