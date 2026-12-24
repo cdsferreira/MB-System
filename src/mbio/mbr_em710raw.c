@@ -5881,8 +5881,6 @@ int mbr_rt_em710raw(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			//     (0.01 * ((double)ping->png_speed)) * ((double)ping->png_raw_txoffset[ping->png_raw_rxsector[i]]);
 
 			/* get corrected range */
-			if (ping->png_ssv <= 0)
-				ping->png_ssv = 150;
 			// const double soundspeed = 0.1 * ((double)ping->png_ssv);
 			ping->png_range[i] = hisas ? 0.0 : ping->png_raw_rxrange[i];
 			/* ping->png_bheave[i] is the difference between the heave at the ping timestamp time that is factored

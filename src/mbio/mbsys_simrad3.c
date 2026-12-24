@@ -911,23 +911,15 @@ int mbsys_simrad3_hisas_ra123_angles(int verbose, struct mbsys_simrad3_struct *s
 }
 
 /*--------------------------------------------------------------------*/
-/* For the third generation Kongsberg formats the navigation datagrams, and so the
-    navigation of the survey pings, are the position of the active position sensor, and the
-    acrosstrack and alongtrack distances of the soundings are relative to that position, whereas
-    the navigation that MB-System reports is the position of the mapping sensor. The sonar
-    reference point is taken to be at the alongtrack position of the transmit array and the
-    acrosstrack position of the receive array, because those set the alongtrack and acrosstrack
-    positions of the soundings. This calculates its horizontal displacement from the position
-    sensor, in the heading-aligned frame (acrosstrack positive starboard, alongtrack positive
-    forward), from the installation parameters and the roll and pitch of the ping. The
-    displacement is zero if the installation parameters have not been read.
+/* Get the lever arms from the position sensor to the transmit and the receive array of a ping
+    in the frame of the installation parameters (x forward, y starboard, z down; m).
     The position sensor is the active one, located by its installation offsets. If its data are
     flagged as motion compensated the sonar has taken out the movement of the sensor by roll and
     pitch: the logged position is then that of the point at the height of the water line
     above or below the sensor, and the logged distances of the soundings are relative to this
     point. The transmit and receive arrays are selected as in mbsys_simrad3_preprocess(). */
-static void mbsys_simrad3_sonar_lever(int verbose, struct mbsys_simrad3_struct *store,
-                                      struct mbsys_simrad3_ping_struct *ping, double *lever_across, double *lever_along) {
+static void mbsys_simrad3_array_levers(struct mbsys_simrad3_struct *store, struct mbsys_simrad3_ping_struct *ping,
+                                       mb_3D_vector *tx_lever, mb_3D_vector *rx_lever) {
   /* transmit and receive array offsets embedded in file - default to a single head at system 1 */
   double tx_x = store->par_s1x, tx_y = store->par_s1y, tx_z = store->par_s1z;
   double rx_x = store->par_s1x, rx_y = store->par_s1y, rx_z = store->par_s1z;
@@ -985,14 +977,39 @@ static void mbsys_simrad3_sonar_lever(int verbose, struct mbsys_simrad3_struct *
   if (motion_compensated == 1)
     pos_z = store->par_wlz;
 
-  /* displacements from the position sensor to the arrays in the platform frame (starboard,
-      forward, up), rotated by the roll and pitch of the ping */
+  tx_lever->x = tx_x - pos_x;
+  tx_lever->y = tx_y - pos_y;
+  tx_lever->z = tx_z - pos_z;
+  rx_lever->x = rx_x - pos_x;
+  rx_lever->y = rx_y - pos_y;
+  rx_lever->z = rx_z - pos_z;
+}
+
+/*--------------------------------------------------------------------*/
+/* For the third generation Kongsberg formats the navigation datagrams, and so the
+    navigation of the survey pings, are the position of the active position sensor, and the
+    acrosstrack and alongtrack distances of the soundings are relative to that position, whereas
+    the navigation that MB-System reports is the position of the mapping sensor. The sonar
+    reference point is taken to be at the alongtrack position of the transmit array and the
+    acrosstrack position of the receive array, because those set the alongtrack and acrosstrack
+    positions of the soundings. This calculates its horizontal displacement from the position
+    sensor, in the heading-aligned frame (acrosstrack positive starboard, alongtrack positive
+    forward), from the installation parameters and the roll and pitch of the ping. The
+    displacement is zero if the installation parameters have not been read. */
+static void mbsys_simrad3_sonar_lever(int verbose, struct mbsys_simrad3_struct *store,
+                                      struct mbsys_simrad3_ping_struct *ping, double *lever_across, double *lever_along) {
+  mb_3D_vector tx_lever;
+  mb_3D_vector rx_lever;
+  mbsys_simrad3_array_levers(store, ping, &tx_lever, &rx_lever);
+
+  /* displacements in the platform frame (starboard, forward, up), rotated by the roll and
+      pitch of the ping */
   const double roll = 0.01 * ping->png_roll;
   const double pitch = 0.01 * ping->png_pitch;
   double lever_x, lever_y, lever_z;
-  mb_platform_lever_rotate(tx_y - pos_y, tx_x - pos_x, -(tx_z - pos_z), 0.0, roll, pitch, &lever_x, &lever_y, &lever_z);
+  mb_platform_lever_rotate(tx_lever.y, tx_lever.x, -tx_lever.z, 0.0, roll, pitch, &lever_x, &lever_y, &lever_z);
   *lever_along = lever_y;
-  mb_platform_lever_rotate(rx_y - pos_y, rx_x - pos_x, -(rx_z - pos_z), 0.0, roll, pitch, &lever_x, &lever_y, &lever_z);
+  mb_platform_lever_rotate(rx_lever.y, rx_lever.x, -rx_lever.z, 0.0, roll, pitch, &lever_x, &lever_y, &lever_z);
   *lever_across = lever_x;
   if (verbose >= 5)
     fprintf(stderr, "dbg5       sonar lever arm: across:%f along:%f\n", *lever_across, *lever_along);
@@ -1211,6 +1228,62 @@ int mbsys_simrad3_active_attitude_system(void *store_ptr) {
 static bool mbsys_simrad3_sensordepth_fine(const struct mb_preprocess_struct *pars, double time_d, int jsensordepth) {
 	return jsensordepth > 0 && jsensordepth < pars->n_sensordepth && time_d >= pars->sensordepth_time_d[0]
 	       && pars->sensordepth_time_d[jsensordepth] - pars->sensordepth_time_d[jsensordepth - 1] <= 0.25;
+}
+/*--------------------------------------------------------------------*/
+/* Interpolate the position of the position sensor at time_d. Return false if the navigation
+    samples do not cover that time or if those around it are too far apart (see nav_gap_max in
+    mb_process.h). */
+static bool mbsys_simrad3_interp_position(int verbose, const struct mb_preprocess_struct *pars, double time_d,
+                                          double *longitude, double *latitude) {
+  if (pars->n_nav < 2 || time_d < pars->nav_time_d[0] || time_d > pars->nav_time_d[pars->n_nav - 1])
+    return false;
+  int jnav = 0;
+  int error = MB_ERROR_NO_ERROR;
+  mb_linear_interp_longitude(verbose, pars->nav_time_d - 1, pars->nav_lon - 1, pars->n_nav, time_d, longitude, &jnav, &error);
+  mb_linear_interp_latitude(verbose, pars->nav_time_d - 1, pars->nav_lat - 1, pars->n_nav, time_d, latitude, &jnav, &error);
+  const int after = MAX(1, MIN(jnav, pars->n_nav - 1));
+  return pars->nav_gap_max <= 0.0 || pars->nav_time_d[after] - pars->nav_time_d[after - 1] <= pars->nav_gap_max;
+}
+
+/*--------------------------------------------------------------------*/
+/* State of the vessel at the time of a ping: the reference for the places of the arrays from
+    mbsys_simrad3_array_place() */
+struct mbsys_simrad3_ping_state {
+  double time_d;
+  double heading;
+  double speed;          /* m/s, used where the navigation samples cannot be */
+  bool position_usable;  /* longitude and latitude come from the navigation samples */
+  double longitude;      /* of the position sensor */
+  double latitude;
+  double mtodeglon;
+  double mtodeglat;
+};
+
+/*--------------------------------------------------------------------*/
+/* Get the horizontal place of an array at time_d, when the vessel has the given orientation,
+    relative to the position sensor at the time of the ping (m; x north, y east, z is not set):
+    the way of the vessel since the ping and the lever arm of the array. */
+static mb_3D_vector mbsys_simrad3_array_place(int verbose, const struct mb_preprocess_struct *pars,
+                                              const struct mbsys_simrad3_ping_state *state, const mb_3D_vector *lever,
+                                              double time_d, const mb_3D_orientation *orientation) {
+  double lever_east;
+  double lever_north;
+  double lever_up;
+  mb_platform_lever_rotate(lever->y, lever->x, -lever->z, orientation->heading, orientation->roll, orientation->pitch,
+                           &lever_east, &lever_north, &lever_up);
+  mb_3D_vector place = {lever_north, lever_east, 0.0};
+
+  double longitude;
+  double latitude;
+  if (state->position_usable && mbsys_simrad3_interp_position(verbose, pars, time_d, &longitude, &latitude)) {
+    place.x += (latitude - state->latitude) / state->mtodeglat;
+    place.y += remainder(longitude - state->longitude, 360.0) / state->mtodeglon;
+  }
+  else {
+    place.x += state->speed * (time_d - state->time_d) * cos(DTR * state->heading);
+    place.y += state->speed * (time_d - state->time_d) * sin(DTR * state->heading);
+  }
+  return place;
 }
 /*--------------------------------------------------------------------*/
 int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on command line 0..N */
@@ -1466,7 +1539,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		/* transmit and receive array offsets embedded in file */
 		double tx_x = 0.0, tx_y = 0.0, tx_z = 0.0;
 		double tx_h = 0.0, tx_r = 0.0, tx_p = 0.0;
-		double rx_x = 0.0, rx_y = 0.0, rx_z = 0.0;
+		double rx_x = 0.0, rx_y = 0.0;
 		double rx_h = 0.0, rx_r = 0.0, rx_p = 0.0;
 		if (store->sonar == 30) {
 			tx_x = store->par_s1x;
@@ -1477,7 +1550,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s1x;
 			rx_y = store->par_s1y;
-			rx_z = store->par_s1z;
 			rx_h = store->par_s1h;
 			rx_r = store->par_s1r;
 			rx_p = store->par_s1p;
@@ -1491,7 +1563,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s2x;
 			rx_y = store->par_s2y;
-			rx_z = store->par_s2z;
 			rx_h = store->par_s2h;
 			rx_r = store->par_s2r;
 			rx_p = store->par_s2p;
@@ -1505,7 +1576,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s1x;
 			rx_y = store->par_s1y;
-			rx_z = store->par_s1z;
 			rx_h = store->par_s1h;
 			rx_r = store->par_s1r;
 			rx_p = store->par_s1p;
@@ -1519,7 +1589,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s1x;
 			rx_y = store->par_s1y;
-			rx_z = store->par_s1z;
 			rx_h = store->par_s1h;
 			rx_r = store->par_s1r;
 			rx_p = store->par_s1p;
@@ -1533,7 +1602,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s2p;
 			rx_x = store->par_s2x;
 			rx_y = store->par_s2y;
-			rx_z = store->par_s2z;
 			rx_h = store->par_s2h;
 			rx_r = store->par_s2r;
 			rx_p = store->par_s2p;
@@ -1547,7 +1615,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s2x;
 			rx_y = store->par_s2y;
-			rx_z = store->par_s2z;
 			rx_h = store->par_s2h;
 			rx_r = store->par_s2r;
 			rx_p = store->par_s2p;
@@ -1561,7 +1628,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s3x;
 			rx_y = store->par_s3y;
-			rx_z = store->par_s3z;
 			rx_h = store->par_s3h;
 			rx_r = store->par_s3r;
 			rx_p = store->par_s3p;
@@ -1575,7 +1641,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s0p;
 			rx_x = store->par_s2x;
 			rx_y = store->par_s2y;
-			rx_z = store->par_s2z;
 			rx_h = store->par_s2h;
 			rx_r = store->par_s2r;
 			rx_p = store->par_s2p;
@@ -1589,7 +1654,6 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			tx_p = store->par_s1p;
 			rx_x = store->par_s3x;
 			rx_y = store->par_s3y;
-			rx_z = store->par_s3z;
 			rx_h = store->par_s3h;
 			rx_r = store->par_s3r;
 			rx_p = store->par_s3p;
@@ -1688,7 +1752,7 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		}
 
 		/* insert navigation */
-		if (pars->n_nav > 0) {
+		if (pars->n_nav > 0 && !pars->keep_positions) {
 			ping->png_longitude = 10000000 * navlon;
 			ping->png_latitude = 20000000 * navlat;
 		}
@@ -1716,16 +1780,33 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 		ping->png_pitch = (int)rint(pitch / 0.01);
 		ping->png_heave = (int)rint(heave / 0.01);
 
-		/* insert sensordepth */
+		/* insert sensordepth - like the logged transducer depth, to which the depths of the soundings
+		    are relative, this is the depth of the transmit array */
 		if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_HEAVE_ONLY && pars->n_attitude > 0) {
-			ping->png_xducer_depth = 0.5 * (tx_z + rx_z) - store->par_wlz + heave;
+			ping->png_xducer_depth = tx_z - store->par_wlz + heave;
 		}
 		else if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_ONLY) {
 			ping->png_xducer_depth = sensordepth;
 		} 
 		else if (depthsensor_mode == MBSYS_SIMRAD3_ZMODE_USE_SENSORDEPTH_AND_HEAVE) {
-			ping->png_xducer_depth = sensordepth + 0.5 * (tx_z + rx_z) - store->par_wlz + heave;
+			ping->png_xducer_depth = sensordepth + tx_z - store->par_wlz + heave;
 		}
+
+		/* the beams used for raytracing start at the sonar reference point at the time of the ping (see
+		    mbsys_simrad3_sonar_lever()): get its place relative to the position sensor, x north and
+		    y east, and the values needed for the places of the arrays at other times */
+		mb_3D_vector tx_lever, rx_lever;
+		mbsys_simrad3_array_levers(store, ping, &tx_lever, &rx_lever);
+		double lever_across, lever_along;
+		mbsys_simrad3_sonar_lever(verbose, store, ping, &lever_across, &lever_along);
+		const double sin_heading = sin(DTR * heading);
+		const double cos_heading = cos(DTR * heading);
+		const double reference_x = lever_along * cos_heading - lever_across * sin_heading;
+		const double reference_y = lever_along * sin_heading + lever_across * cos_heading;
+		const double speed_mps = ping->png_speed < EM3_INVALID_SPEED ? 0.01 * ping->png_speed : 0.0;
+		struct mbsys_simrad3_ping_state state = {time_d, heading, speed_mps, false, 0.0, 0.0, 0.0, 0.0};
+		state.position_usable = mbsys_simrad3_interp_position(verbose, pars, time_d, &state.longitude, &state.latitude);
+		mb_coor_scale(verbose, state.latitude, &state.mtodeglon, &state.mtodeglat);
 
 		double transmit_heading, transmit_heave, transmit_roll, transmit_pitch;
 		double receive_heading, receive_heave, receive_roll, receive_pitch;
@@ -1824,11 +1905,9 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 				}
 			}
 
-			/* get ssv and range - HISAS has no raw beam datagram: its travel times and angles
+			/* get range - HISAS has no raw beam datagram: its travel times and angles
 			   are set after this loop from the raw range and angle 123 datagram, kept as read,
 			   or taken from the XYZ88 data */
-			if (ping->png_ssv <= 0)
-				ping->png_ssv = 150;
 			if (!hisas && !keep_angles)
 				ping->png_range[i] = ping->png_raw_rxrange[i];
 
@@ -1942,8 +2021,52 @@ int mbsys_simrad3_preprocess(int verbose,     /* in: verbosity level set on comm
 			if (!hisas && !keep_angles) {
 				status = mb_beaudoin(verbose, tx_align, tx_orientation, tx_steer, rx_align, rx_orientation, rx_steer,
 				                     reference_heading, &beamAzimuth, &beamDepression, error);
-				ping->png_depression[i] = 90.0 - beamDepression;
-				ping->png_azimuth[i] = 90.0 + beamAzimuth;
+				double theta = 90.0 - beamDepression;
+				double phi = 90.0 - beamAzimuth;
+				double ttime = ping->png_raw_rxrange[i];
+
+				/* These angles and the travel time are used as those of a beam that starts and ends at the
+				    sonar reference point at the time of the ping. In fact the sound went from the transmit
+				    array, where it was when the sector fired, to the receive array, where it was when the echo
+				    came back: the vessel moved and turned in between, and the arrays can be meters apart. Move
+				    the end of the beam accordingly. The mean heave at both times is in png_bheave already, so
+				    only the difference from this mean is used here. As in the soundings logged by the sonar the
+				    heave is that of the transmit array, and roll and pitch change the height of the receive
+				    array relative to it. */
+				mb_3D_vector tx_place = mbsys_simrad3_array_place(verbose, pars, &state, &tx_lever, transmit_time_d, &tx_orientation);
+				mb_3D_vector rx_place = mbsys_simrad3_array_place(verbose, pars, &state, &rx_lever, receive_time_d, &rx_orientation);
+				double arrays_x, arrays_y, arrays_up;
+				mb_platform_lever_rotate(rx_lever.y - tx_lever.y, rx_lever.x - tx_lever.x, tx_lever.z - rx_lever.z, 0.0,
+				                         receive_roll, receive_pitch, &arrays_x, &arrays_y, &arrays_up);
+				tx_place.x -= reference_x;
+				tx_place.y -= reference_y;
+				tx_place.z = 0.5 * (transmit_heave - receive_heave);
+				rx_place.x -= reference_x;
+				rx_place.y -= reference_y;
+				rx_place.z = 0.5 * (receive_heave - transmit_heave) - arrays_up;
+
+				mb_3D_vector tx_axis = {1.0, 0.0, 0.0};
+				mb_3D_vector rx_axis = {0.0, 1.0, 0.0};
+				mb_beaudoin_unrotate(verbose, tx_axis, tx_align, &tx_axis, error);
+				mb_beaudoin_unrotate(verbose, tx_axis, tx_orientation, &tx_axis, error);
+				mb_beaudoin_unrotate(verbose, rx_axis, rx_align, &rx_axis, error);
+				mb_beaudoin_unrotate(verbose, rx_axis, rx_orientation, &rx_axis, error);
+				const mb_3D_vector beam = {sin(DTR * theta) * cos(DTR * (beamAzimuth + reference_heading)),
+				                           sin(DTR * theta) * sin(DTR * (beamAzimuth + reference_heading)),
+				                           cos(DTR * theta)};
+				const double soundspeed = ping->png_ssv > 0 ? 0.1 * ping->png_ssv : 1500.0;
+				mb_3D_vector offset;
+				mb_beam_bistatic_offset(verbose, tx_place, rx_place, tx_axis, rx_axis, beam, 0.5 * soundspeed * ttime,
+				                        &offset, error);
+
+				/* the way until the sector fired is returned separately, see mbsys_simrad3_ttimes() */
+				const double alongtrack_way = speed_mps * ping->png_raw_txoffset[ping->png_raw_rxsector[i]];
+				mb_beam_shift(verbose, soundspeed, offset.y * cos_heading - offset.x * sin_heading,
+				              offset.x * cos_heading + offset.y * sin_heading - alongtrack_way, offset.z, &ttime, &theta, &phi,
+				              error);
+				ping->png_range[i] = ttime;
+				ping->png_depression[i] = theta;
+				ping->png_azimuth[i] = 180.0 - phi;
 				if (ping->png_azimuth[i] < 0.0)
 					ping->png_azimuth[i] += 360.0;
 			}
@@ -3214,10 +3337,11 @@ int mbsys_simrad3_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 		double ptime_d;
 		mb_get_time(verbose, time_i, &ptime_d);
 
-		/* The alongtrack offset is only the distance the vessel moves between the ping time and the
-		    time the transmit sector fired. The navigation is that of the sonar reference point (see
-		    mbsys_simrad3_sonar_lever()), so the distances raytraced from the travel times and angles,
-		    which are relative to the transmit and receive arrays, need no lever arm correction. */
+		/* The navigation is that of the sonar reference point (see mbsys_simrad3_sonar_lever()), and the
+		    travel times and angles from mbsys_simrad3_preprocess() are those of beams that start and
+		    end there at the time of the ping, so the raytraced distances need no lever arm correction.
+		    The alongtrack offset is only the distance the vessel moves between the ping time and the time
+		    the transmit sector fired. */
 
 		/* get sonar depth */
 		*ssv = 0.1 * ping->png_ssv;

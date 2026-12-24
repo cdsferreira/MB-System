@@ -317,6 +317,14 @@ class MbpreprocessKongsbergTest(PreprocessTestCase):
       self.assertNotEqual(unchanged, expected)
       self.assertEqual(expected, self.recalculated(self.preprocess(first, 59, *options)))
 
+    # Positions that came from a navigation file stay if only the motion is replaced.
+    self.write('nav.txt', ''.join('%.3f %.6f %.6f\n' % (motion[0][0] + i, -57.0, 36.0) for i in range(-60, 61)).encode())
+    moved = self.preprocess('a.mb58', 58, '--nav-file=nav.txt', '--nav-file-format=1')
+    for name in (moved, self.preprocess(moved, 59, '--attitude-file=motion.txt', '--attitude-file-format=1')):
+      for line in self.soundings(name, 59, 'MXY'):
+        self.assertAlmostEqual(-57.0, float(line.split()[1]), delta=0.15)
+        self.assertAlmostEqual(36.0, float(line.split()[2]), delta=0.15)
+
   def depths(self, name, iformat):
     # time, sonar depth and depth of the good soundings
     return [[float(value) for value in line.split()] for line in self.soundings(name, iformat, 'Mcz')]
@@ -426,6 +434,95 @@ class MbpreprocessKongsbergTest(PreprocessTestCase):
       self.assertEqual(results[0], results[1])
       self.assertEqual(results[0], results[2])
       self.assertNotEqual(results[0], results[3])
+
+  def testPlacesOfTheArrays(self):
+    # The sonar depth is that of the transmit array (S1Z), as in the values logged by the sonar.
+    self.write('a.mb58', self.raw[58])
+    first = self.preprocess('a.mb58', 58)
+    self.assertIn(b'S2Y=-1.91,S2Z=7.01', self.raw[58])
+    self.write('low.mb58', self.raw[58].replace(b'S2Z=7.01', b'S2Z=9.01'))
+    self.assertEqual(self.depths(first, 59), self.depths(self.preprocess('low.mb58', 58), 59))
+
+    # If the receive array is d = 20 m farther to starboard, the way of the sound from there and back is longer by
+    # d * sin(angle) to a sounding on this side, and shorter on the other: with the same travel time the depth that
+    # is calculated again changes by -d * sin(angle) * cos(angle) / 2.
+    self.write('wide.mb58', self.raw[58].replace(b'S2Y=-1.91', b'S2Y=18.09'))
+    self.checkDepthChange(first, self.preprocess('wide.mb58', 58), lambda ttime: 20.0)
+
+  def testMovementOfTheShip(self):
+    # The same holds if the ship moves to starboard while the sound is under way, here with 4 m/s.
+    self.write('a.mb58', self.raw[58])
+    pings = [line.split() for line in self.run_program('mblist', '-F58', '-Ia.mb58', '-OMXYH').splitlines()]
+    time, longitude, latitude, heading = [float(value) for value in pings[0]]
+    outputs = []
+    for speed in (0.0, 4.0):
+      lines = []
+      for i in range(-300, 301):
+        east = speed * i * math.cos(math.radians(heading)) / (111320.0 * math.cos(math.radians(latitude)))
+        north = -speed * i * math.sin(math.radians(heading)) / 111320.0
+        lines.append('%.3f %.9f %.9f\n' % (time + i, longitude + east, latitude + north))
+      self.write('nav%d.txt' % speed, ''.join(lines).encode())
+      outputs.append(self.preprocess('a.mb58', 58, '--nav-file=nav%d.txt' % speed, '--nav-file-format=1'))
+    self.checkDepthChange(outputs[0], outputs[1], lambda ttime: 4.0 * ttime)
+
+  def testUnknownSpeed(self):
+    # After the last position the way of the ship comes from the speed of the ping, if it is known (not 65534 cm/s).
+    self.write('a.mb58', self.raw[58])
+    content = bytearray(self.read(self.preprocess('a.mb58', 58)))
+    results = []
+    for speed in (0, 65534):
+      start = 0
+      while start < len(content):
+        if content[start + 5] == 0xE5:
+          struct.pack_into('<H', content, start + 36, speed)
+        start += 4 + struct.unpack_from('<I', content, start)[0]
+      self.write('speed.mb59', content)
+      results.append(self.recalculated(self.preprocess('speed.mb59', 59, '--time-latency-constant=0.5',
+                                                       '--time-latency-apply-attitude')))
+    self.assertEqual(results[0], results[1])
+
+  def testPingWithoutSoundSpeed(self):
+    # If the last ping has no sound speed at the sonar, this stays so. mbprocess then takes that of the ping before.
+    def places(content):
+      # where the sound speed is in the travel time (N) and depth records (X, in format 59 0xE5) of the last ping
+      found = []
+      start = 0
+      while start < len(content):
+        size, = struct.unpack_from('<I', content, start)
+        kind = content[start + 5]
+        if kind in (ord('N'), ord('X'), 0xE5):
+          ping, = struct.unpack_from('<H', content, start + 16)
+          found.append((ping, start + {ord('N'): 20, ord('X'): 22, 0xE5: 38}[kind]))
+        start += 4 + size
+      return [place for ping, place in found if ping == max(found)[0]]
+
+    content = bytearray(self.raw[58])
+    for place in places(content):
+      struct.pack_into('<H', content, place, 0)
+    self.write('a.mb58', self.raw[58])
+    self.write('none.mb58', content)
+    first = self.preprocess('a.mb58', 58)
+    second = self.preprocess('none.mb58', 58)
+    output = self.read(second)
+    self.assertEqual([0, 0], [struct.unpack_from('<H', output, place)[0] for place in places(output)])
+    for old, new in zip(self.recalculated(first), self.recalculated(second)):
+      for before, after in zip(old.split()[11:], new.split()[11:]):  # depth, across, along
+        self.assertAlmostEqual(float(before), float(after), delta=0.1)
+
+  def checkDepthChange(self, first, second, distance):
+    # compares soundings calculated again; distance is that between the transmit and the receive array
+    largest = 0.0
+    for old, new in zip(self.recalculated(first), self.recalculated(second)):
+      # fields time, ping, beam, longitude, latitude, heading, speed, roll, pitch, heave, sonar depth, depth, across, along
+      old = [float(value) for value in old.split()]
+      new = [float(value) for value in new.split()]
+      self.assertEqual(old[:3], new[:3])
+      angle = math.atan2(old[12], old[11])
+      ttime = 2.0 * math.hypot(old[11], old[12]) / 1500.0
+      change = -0.25 * distance(ttime) * math.sin(2.0 * angle)
+      largest = max(largest, abs(change))
+      self.assertAlmostEqual(change, new[11] - old[11], delta=0.3 + 0.1 * abs(change))
+    self.assertGreater(largest, 4.0)
 
   def testOldDepthSensorEntry(self):
     # Older versions wrote an empty DSH entry without the comma after it.

@@ -576,16 +576,19 @@ struct mbsys_simrad3_ping_struct {
 	/* 0.5 dB */
 	mb_u_char png_beamflag[MBSYS_SIMRAD3_MAXBEAMS];
 	/* uses standard MB-System beamflags */
+	/* The following values are used for raytracing. After mbsys_simrad3_preprocess() they are those
+	   of a beam that starts and ends at the sonar reference point at the time of the ping: they
+	   include the places of the transmit and receive arrays and the movement of the vessel between
+	   ping, transmission and echo. The values measured by the sonar are in png_raw_*. */
 	float png_depression[MBSYS_SIMRAD3_MAXBEAMS];
-	/* beam depression angles (deg) */
+	/* beam angles from the vertical (deg) */
 	float png_azimuth[MBSYS_SIMRAD3_MAXBEAMS];
-	/* beam azimuth angles (deg) */
+	/* beam azimuth angles (deg): 0 to port, 90 forward, 180 to starboard */
 	float png_range[MBSYS_SIMRAD3_MAXBEAMS];
 	/* Two-way travel times (sec). */
 	float png_bheave[MBSYS_SIMRAD3_MAXBEAMS];
-	/* Heave correction to the sonar depth for each beam - this is half the difference
-	   between the sonar depth at ping time and the sonar depth at receive time,
-	   as measured by heave  */
+	/* Heave correction to the sonar depth for each beam: the mean of the heave at the times of
+	   transmission and echo minus the heave at the time of the ping (m) */
 
 	/* HISAS raw range and angle 123 ('{', version 1) - held in memory only, used to set
 	   png_range, png_depression, png_azimuth and png_bheave for raytracing */

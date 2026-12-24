@@ -1838,6 +1838,7 @@ int main(int argc, char **argv) {
     bool no_heading;
     bool no_attitude;
     bool recalculate_bathymetry;
+    bool keep_positions;
   };
   std::map<std::string, file_sources> sources;
 
@@ -1975,7 +1976,8 @@ int main(int argc, char **argv) {
 			/* Kongsberg .all data: formats 57 and 59 are written by this program, and their pings hold the
 				 merged values. These are kept unless an option changes times, values or offsets - then
 				 the records in the file are merged again as for formats 56 and 58. With new attitude data
-				 the beam angles are calculated again, which needs the heading at the times of the beams. */
+				 the beam angles are calculated again, which needs the heading at the times of the beams, and
+				 the position records for the way of the vessel until then: the pings keep their positions. */
 			const bool merge_again = use_platform_file || time_latency_mode != MB_SENSOR_TIME_LATENCY_NONE
 			                         || filter_apply != MBPREPROCESS_TIME_LATENCY_APPLY_NONE || kluge_timejumps
 			                         || kluge_timejumps_ancilliary || kluge_timejumps_mbaripressure || zero_heave
@@ -1984,8 +1986,10 @@ int main(int argc, char **argv) {
 			                         || kluge_xducer_depth_from_sensordepth || kluge_xducer_depth_from_heaveandsensordepth;
 			const bool simrad_records = iformat == MBF_EMOLDRAW || iformat == MBF_EM300RAW || iformat == MBF_EM710RAW
 			                            || (merge_again && (iformat == MBF_EM300MBA || iformat == MBF_EM710MBA));
+			const bool keep_positions = iformat == MBF_EM710MBA && !merge_again && nav_mode == MBPREPROCESS_MERGE_OFF
+			                            && attitude_mode != MBPREPROCESS_MERGE_OFF;
 			if (nav_mode == MBPREPROCESS_MERGE_OFF) {
-				if (simrad_records) {
+				if (simrad_records || keep_positions) {
 					nav_mode = MBPREPROCESS_MERGE_ASYNC;
 					nav_async = MB_DATA_NAV;
 				}
@@ -2101,7 +2105,7 @@ int main(int argc, char **argv) {
 
 			sources[ifile] = {nav_mode == MBPREPROCESS_MERGE_OFF, sensordepth_mode == MBPREPROCESS_MERGE_OFF,
 			                  heading_mode == MBPREPROCESS_MERGE_OFF, attitude_mode == MBPREPROCESS_MERGE_OFF,
-			                  preprocess_pars.recalculate_bathymetry};
+			                  preprocess_pars.recalculate_bathymetry, keep_positions};
 	
 			if (verbose > 0)
 				fprintf(stderr, "\nPass 1: Opening file %s %d\n", ifile, iformat);
@@ -3424,6 +3428,7 @@ int main(int argc, char **argv) {
       n_heading = sources[ifile].no_heading ? 0 : n_heading_all;
       n_attitude = sources[ifile].no_attitude ? 0 : n_attitude_all;
       preprocess_pars.recalculate_bathymetry = recalculate_bathymetry_option || sources[ifile].recalculate_bathymetry;
+      preprocess_pars.keep_positions = sources[ifile].keep_positions;
 
       /* the platform model of the file before does not apply to this one */
       if (!use_platform_file) {

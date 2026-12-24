@@ -918,6 +918,11 @@ struct mb_preprocess_struct {
      uses this. */
   double heave_gap_max;
   bool heave_missing;
+
+  /* The pings keep the positions stored in them: the navigation samples are only used for the
+     way of the platform between a ping and its beams. So far only mbsys_simrad3_preprocess()
+     uses this. */
+  bool keep_positions;
 };
 
 /** structure holding mbprocess parameters */

@@ -364,6 +364,12 @@ motion compensated (P1M=1, P2M=1 or P3M=1), they are taken as those of a point a
 (WLZ), because the sonar has already removed the movement of the sensor by roll and pitch; if not, they
 are taken as those of the sensor at its own height.
 .br
+For formats 58 and 59 \fBmbpreprocess\fP also calculates the travel times and angles from which
+\fBmbprocess\fP recalculates the soundings. They include, like the soundings logged by the sonar, the places of
+the transmit and the receive array and the movement of the vessel from the ping to the echo, which comes from the
+navigation and motion data. Raw files (format 58) that are read without \fBmbpreprocess\fP have only
+approximate values, those of a sonar that does not move while the sound is under way.
+.br
 In cases where the sonar control and data logging software have a full platform
 description and apply that to fully correct the survey data in real time, no
 platform file is needed for the preprocessing stage in \fBMB-System\fP. Specifically,
