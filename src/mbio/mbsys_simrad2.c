@@ -3303,13 +3303,13 @@ int mbsys_simrad2_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 		/* get travel times, angles */
 		double ttscale;
 		if (store->sonar == MBSYS_SIMRAD2_EM120 || store->sonar == MBSYS_SIMRAD2_EM300 || store->sonar == MBSYS_SIMRAD2_EM1002 ||
-		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM710) {
+		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM3002 ||
+		    store->sonar == MBSYS_SIMRAD2_EM710) {
 			ttscale = 0.5 / ping->png_sample_rate;
 		} else if (store->sonar == MBSYS_SIMRAD2_EM3000D_1 || store->sonar == MBSYS_SIMRAD2_EM3000D_2 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_3 || store->sonar == MBSYS_SIMRAD2_EM3000D_4 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_5 || store->sonar == MBSYS_SIMRAD2_EM3000D_6 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3002) {
+		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8) {
 			ttscale = 0.5 / 14000;
 		} else if (store->sonar == MBSYS_SIMRAD2_EM12S || store->sonar == MBSYS_SIMRAD2_EM12D ||
 		         store->sonar == MBSYS_SIMRAD2_EM121 || store->sonar == MBSYS_SIMRAD2_EM1000) {
@@ -3348,9 +3348,11 @@ int mbsys_simrad2_ttimes(int verbose, void *mbio_ptr, void *store_ptr, int *kind
 			double lever_across_1, lever_along_1, lever_across_2, lever_along_2;
 			mbsys_simrad2_sonar_lever(verbose, store, ping, 0, &lever_across_1, &lever_along_1);
 			mbsys_simrad2_sonar_lever(verbose, store, ping, 1, &lever_across_2, &lever_along_2);
+			/* the heads have different sampling rates */
+			const double ttscale2 = 0.5 / ping2->png_sample_rate;
 			for (int i = 0; i < ping2->png_nbeams; i++) {
 				const int j = ping->png_nbeams_max + ping2->png_beam_num[i] - 1;
-				ttimes[j] = ttscale * ping2->png_range[i];
+				ttimes[j] = ttscale2 * ping2->png_range[i];
 				angles[j] = 90.0 - 0.01 * ping2->png_depression[i];
 				angles_forward[j] = 90 - 0.01 * ping2->png_azimuth[i];
 				if (angles_forward[j] < 0.0)
@@ -5010,13 +5012,13 @@ int mbsys_simrad2_makess(int verbose, void *mbio_ptr, void *store_ptr, int pixel
 
 		/* get raw pixel size */
 		if (store->sonar == MBSYS_SIMRAD2_EM120 || store->sonar == MBSYS_SIMRAD2_EM300 || store->sonar == MBSYS_SIMRAD2_EM1002 ||
-		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM710)
+		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM3002 ||
+		    store->sonar == MBSYS_SIMRAD2_EM710)
 			ss_spacing = 750.0 / ping->png_sample_rate;
 		else if (store->sonar == MBSYS_SIMRAD2_EM3000D_1 || store->sonar == MBSYS_SIMRAD2_EM3000D_2 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_3 || store->sonar == MBSYS_SIMRAD2_EM3000D_4 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_5 || store->sonar == MBSYS_SIMRAD2_EM3000D_6 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3002)
+		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8)
 			ss_spacing = 750.0 / 14000;
 		else if (store->sonar == MBSYS_SIMRAD2_EM12S || store->sonar == MBSYS_SIMRAD2_EM12D ||
 		         store->sonar == MBSYS_SIMRAD2_EM121 || store->sonar == MBSYS_SIMRAD2_EM1000) {
@@ -5263,13 +5265,13 @@ int mbsys_simrad2_makess(int verbose, void *mbio_ptr, void *store_ptr, int pixel
 
 		/* get raw pixel size */
 		if (store->sonar == MBSYS_SIMRAD2_EM120 || store->sonar == MBSYS_SIMRAD2_EM300 || store->sonar == MBSYS_SIMRAD2_EM1002 ||
-		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM710)
+		    store->sonar == MBSYS_SIMRAD2_EM2000 || store->sonar == MBSYS_SIMRAD2_EM3000 || store->sonar == MBSYS_SIMRAD2_EM3002 ||
+		    store->sonar == MBSYS_SIMRAD2_EM710)
 			ss_spacing = 750.0 / ping->png_sample_rate;
 		else if (store->sonar == MBSYS_SIMRAD2_EM3000D_1 || store->sonar == MBSYS_SIMRAD2_EM3000D_2 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_3 || store->sonar == MBSYS_SIMRAD2_EM3000D_4 ||
 		         store->sonar == MBSYS_SIMRAD2_EM3000D_5 || store->sonar == MBSYS_SIMRAD2_EM3000D_6 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8 ||
-		         store->sonar == MBSYS_SIMRAD2_EM3002)
+		         store->sonar == MBSYS_SIMRAD2_EM3000D_7 || store->sonar == MBSYS_SIMRAD2_EM3000D_8)
 			ss_spacing = 750.0 / 14000;
 		else if (store->sonar == MBSYS_SIMRAD2_EM12S || store->sonar == MBSYS_SIMRAD2_EM12D ||
 		         store->sonar == MBSYS_SIMRAD2_EM121 || store->sonar == MBSYS_SIMRAD2_EM1000) {

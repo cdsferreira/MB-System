@@ -321,6 +321,22 @@ class Em3002BackscatterTest(unittest.TestCase):
         self.assertEqual(row[7], -1)
         self.assertTrue(math.isnan(row[20]))
 
+  def testDepthsCalculatedAgain(self):
+    """The range values of each head are counted with its own sampling rate."""
+    write_line(self.path('line.mb56'))
+    self.run_program('mbcopy', '-F56/57', '-I', 'line.mb56', '-O', 'line.mb57')
+    with open(self.path('line.svp'), 'w') as f:
+      f.write('0 %.1f\n100 %.1f\n' % (SOUNDSPEED, SOUNDSPEED))
+    self.process('line.mb57', 'SVPFILE:line.svp', 'SVPMODE:1')
+    before, after = ([[float(v) for v in line.split()]
+                      for line in self.run_program('mblist', '-I', name, '-F57', '-MA', '-O#zD').splitlines()]
+                     for name in ('line.mb57', 'linep.mb57'))
+    self.assertEqual(len(before), NPINGS * (2 * NBEAMS - 1))
+    self.assertEqual([row[0] for row in after], [row[0] for row in before])
+    for old, new in zip(before, after):
+      self.assertAlmostEqual(new[1], old[1], delta=0.021)  # half a range sample is 1.3 cm
+      self.assertAlmostEqual(new[2], old[2], delta=0.021)
+
   def testOtherSonars(self):
     """The seabed image header can have other definitions for the EM1002, so no level is reported."""
     write_line(self.path('line.mb56'), nheads=1, model=EM1002)
