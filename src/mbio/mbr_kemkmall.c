@@ -5386,8 +5386,7 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     if (store->kind == MB_DATA_NAV) {
       struct mbsys_kmbes_spo *spo = &store->spo;
       double spo_time_d;
-      if (*nav_saved != MB_DATA_NAV1 && *nav_saved != MB_DATA_NAV2) {
-        spo_time_d = spo->sensorData.timeFromSensor_sec + 0.000000001 * spo->sensorData.timeFromSensor_nanosec;
+      if (mbsys_kmbes_active_position(store, &spo_time_d) && *nav_saved != MB_DATA_NAV1 && *nav_saved != MB_DATA_NAV2) {
         if (*nav_saved != MB_DATA_NAV) {
           mb_io_ptr->nfix = 0;
           *nav_saved = MB_DATA_NAV;
@@ -5507,11 +5506,12 @@ int mbr_rt_kemkmall(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
     }
     else if (store->kind == MB_DATA_NAV3) {
       struct mbsys_kmbes_cpo *cpo = &store->cpo;
-      if (*nav_saved == MB_DATA_NONE) {
+      double cpo_time_d;
+      const bool use_cpo = mbsys_kmbes_active_position(store, &cpo_time_d);
+      if (*nav_saved == MB_DATA_NONE && use_cpo) {
         *nav_saved = MB_DATA_NAV3;
       }
-      if (*nav_saved == MB_DATA_NAV3) {
-        double cpo_time_d = cpo->sensorData.timeFromSensor_sec + 0.000000001 * cpo->sensorData.timeFromSensor_nanosec;
+      if (*nav_saved == MB_DATA_NAV3 && use_cpo) {
         mbr_kemkmall_navint_add(verbose, mbio_ptr, cpo_time_d, cpo->sensorData.correctedLong_deg,
                       cpo->sensorData.correctedLat_deg, cpo->sensorData.speedOverGround_mPerSec, error);
       }

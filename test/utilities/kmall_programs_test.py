@@ -599,6 +599,39 @@ class KmallProgramsTest(unittest.TestCase):
         self.assertAlmostEqual(right, 14.9, delta=0.1)
         self.assertAlmostEqual(speed, right, delta=0.005 if case == 'step' else 0.1)
 
+  def testPositionsOfTheSystemInUse(self):
+    """mbnavlist lists the positions of the position system that the sonar uses, each with the time that the sonar uses."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261',
+                           '0367_20240503_073513_EX2401_MB.snipped.kmall'), 'rb') as f:
+      data = bytearray(f.read())  # an EM304 with three position systems
+    for case in 'time of the sensor', 'time of the datagram':
+      with self.subTest(case=case):
+        positions = []
+        systems = set()
+        start = 0
+        while start < len(data):
+          size, kind = struct.unpack_from('<I4s', data, start)
+          if kind == b'#SPO':
+            datagram_time = struct.unpack_from('<2I', data, start + 12)
+            length, system, status = struct.unpack_from('<3H', data, start + 20)
+            seconds, nanoseconds, _, latitude, longitude = struct.unpack_from('<2If2d', data, start + 20 + length)
+            systems.add(system)
+            if case == 'time of the datagram':
+              struct.pack_into('<H', data, start + 24, status & ~0x200)
+              seconds, nanoseconds = datagram_time
+            if status & 0x1:
+              positions.append((seconds + 1.0e-9 * nanoseconds, longitude, latitude))
+          start += size
+        self.assertEqual(systems, {0, 1, 2})
+        with open(os.path.join(self.dir, 'positions.kmall'), 'wb') as f:
+          f.write(data)
+        listed = self.rows('mbnavlist', '-F261', '-Ipositions.kmall', '-K12', '-OMXY')
+        self.assertEqual(len(listed), len(positions))
+        for values, expected in zip(listed, positions):
+          self.assertAlmostEqual(values[0], expected[0], delta=1.0e-5)
+          self.assertAlmostEqual(values[1], expected[1], delta=1.0e-8)
+          self.assertAlmostEqual(values[2], expected[2], delta=1.0e-8)
+
 
 if __name__ == '__main__':
   unittest.main()

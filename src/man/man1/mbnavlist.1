@@ -278,6 +278,10 @@ at the times of attitude data records. One consequence will be that
 any roll, pitch, or heave values specified with the \fB\-O\fP option will
 be output without modification, whereas other values (e.g. position) will
 be interpolated onto the time of the attitude record.
+Kongsberg kmall files (format 261) can hold the positions of several position
+systems. \fB\-K\fP\fI12\fP (#SPO datagrams) and \fB\-K\fP\fI31\fP (#CPO datagrams)
+list only those of the system that the sonar uses, with the time that the
+sonar uses for them: the time from the sensor or the time of the datagram.
 This option supercedes the \fB\-N\fP option.
 .TP
 .B \-\-longitude\-domain=lonflip \-Llonflip

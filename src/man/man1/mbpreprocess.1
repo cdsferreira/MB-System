@@ -552,7 +552,9 @@ not unambiguously mark one sensor system as active. If it marks one sensor syste
 active for the attitude (ACTIVE_EM) and the other one for the velocity (ACTIVE_VEL), heading
 and attitude are taken from the first and navigation from the second, since the samples of
 the first may have no positions. Specifying \fB\-\-nav-async\fP
-explicitly always overrides this automatic selection. If a file has no records of the type given
+explicitly always overrides this automatic selection. The #SPO (MB_DATA_NAV) and #CPO
+(MB_DATA_NAV3) datagrams hold the positions of up to three position systems, one to ten per
+second, of which only those of the system that the sonar uses are taken. If a file has no records of the type given
 with \fB\-\-nav-async\fP or \fB\-\-heading-async\fP, \fBmbpreprocess\fP prints a warning, and the pings
 keep the position or heading that the sonar logged with them. The merged navigation replaces the
 longitude and latitude logged in the MRZ datagrams, which are the position of the vessel

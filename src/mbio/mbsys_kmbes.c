@@ -326,6 +326,28 @@ int mbsys_kmbes_active_navigation_system(void *store_ptr) {
 }
 
 /*--------------------------------------------------------------------*/
+/* Returns true if the current #SPO (MB_DATA_NAV) or #CPO (MB_DATA_NAV3) datagram
+    comes from the position system that the sonar uses (bit 0 of the sensor status),
+    and gives the time of the position in any case: the time from the sensor if the
+    sonar uses that one (bit 9), or else the time of the datagram. */
+bool mbsys_kmbes_active_position(void *store_ptr, double *time_d) {
+  const struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
+  const struct mbsys_kmbes_spo *spo = &store->spo;
+  const struct mbsys_kmbes_cpo *cpo = &store->cpo;
+  const bool is_cpo = store->kind == MB_DATA_NAV3;
+  const unsigned short sensor_status = is_cpo ? cpo->cmnPart.sensorStatus : spo->cmnPart.sensorStatus;
+  if (sensor_status & 0x0200) {
+    *time_d = is_cpo ? cpo->sensorData.timeFromSensor_sec + 0.000000001 * cpo->sensorData.timeFromSensor_nanosec
+                     : spo->sensorData.timeFromSensor_sec + 0.000000001 * spo->sensorData.timeFromSensor_nanosec;
+  }
+  else {
+    const struct mbsys_kmbes_header *header = is_cpo ? &cpo->header : &spo->header;
+    *time_d = header->time_sec + 0.000000001 * header->time_nanosec;
+  }
+  return sensor_status & 0x0001;
+}
+
+/*--------------------------------------------------------------------*/
 /* Constructs a platform model from the #IIP installation datagram's
     install_txt free text, following the pattern of
     mbsys_simrad3_extract_platform(). The multibeam sensor's two offsets come
@@ -2582,9 +2604,8 @@ if (verbose >= 2) {
   /* extract data from structure */
   else if (*kind == MB_DATA_NAV) {
     /* get time */
-    for (int i = 0; i < 7; i++)
-      time_i[i] = store->time_i[i];
-    *time_d = store->time_d;
+    mbsys_kmbes_active_position(store_ptr, time_d);
+    mb_get_date(verbose, *time_d, time_i);
 
     /* get navigation */
     *navlon = spo->sensorData.correctedLong_deg;
@@ -2720,9 +2741,8 @@ if (verbose >= 2) {
   /* extract data from structure */
   else if (*kind == MB_DATA_NAV3) {
     /* get time */
-    for (int i = 0; i < 7; i++)
-      time_i[i] = store->time_i[i];
-    *time_d = store->time_d;
+    mbsys_kmbes_active_position(store_ptr, time_d);
+    mb_get_date(verbose, *time_d, time_i);
 
     /* get navigation */
     *navlon = cpo->sensorData.correctedLong_deg;
@@ -3154,9 +3174,13 @@ int mbsys_kmbes_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, i
 
   /* insert data in nav structure */
   else if (store->kind == MB_DATA_NAV) {
-    if (store->time_d != time_d) {
+    double position_time_d;
+    mbsys_kmbes_active_position(store_ptr, &position_time_d);
+    if (position_time_d != time_d) {
       spo->header.time_sec = (unsigned int)floor(time_d);
       spo->header.time_nanosec = (unsigned int)((time_d - (double)spo->header.time_sec) * 1.0e9);
+      spo->sensorData.timeFromSensor_sec = spo->header.time_sec;
+      spo->sensorData.timeFromSensor_nanosec = spo->header.time_nanosec;
     }
     for (int i = 0; i < 7; i++)
       store->time_i[i] = time_i[i];
@@ -3215,9 +3239,13 @@ int mbsys_kmbes_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, i
 
   /* insert data in nav structure */
   else if (store->kind == MB_DATA_NAV3) {
-    if (store->time_d != time_d) {
+    double position_time_d;
+    mbsys_kmbes_active_position(store_ptr, &position_time_d);
+    if (position_time_d != time_d) {
       cpo->header.time_sec = (unsigned int)floor(time_d);
       cpo->header.time_nanosec = (unsigned int)((time_d - (double)cpo->header.time_sec) * 1.0e9);
+      cpo->sensorData.timeFromSensor_sec = cpo->header.time_sec;
+      cpo->sensorData.timeFromSensor_nanosec = cpo->header.time_nanosec;
     }
     for (int i = 0; i < 7; i++)
       store->time_i[i] = time_i[i];
@@ -3842,9 +3870,8 @@ int mbsys_kmbes_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int *k
   /* extract data from SPO record */
   else if (*kind == MB_DATA_NAV) {
     /* get time */
-    for (int i = 0; i < 7; i++)
-      time_i[i] = store->time_i[i];
-    *time_d = store->time_d;
+    mbsys_kmbes_active_position(store_ptr, time_d);
+    mb_get_date(verbose, *time_d, time_i);
 
     /* get navigation */
     *navlon = spo->sensorData.correctedLong_deg;
@@ -4008,9 +4035,8 @@ int mbsys_kmbes_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int *k
   /* extract data from CPO record */
   else if (*kind == MB_DATA_NAV3) {
     /* get time */
-    for (int i = 0; i < 7; i++)
-      time_i[i] = store->time_i[i];
-    *time_d = store->time_d;
+    mbsys_kmbes_active_position(store_ptr, time_d);
+    mb_get_date(verbose, *time_d, time_i);
 
     /* get navigation */
     *navlon = cpo->sensorData.correctedLong_deg;
@@ -4380,6 +4406,11 @@ int mbsys_kmbes_extract_nnav(int verbose, void *mbio_ptr, void *store_ptr, int n
     status = mbsys_kmbes_extract_nav(verbose, mbio_ptr, store_ptr, kind, time_i, time_d,
                                   navlon, navlat, speed, heading, draft, roll,
                                   pitch, heave, error);
+
+    /* leave out the positions of a system that is not in use */
+    double position_time_d;
+    if ((*kind == MB_DATA_NAV || *kind == MB_DATA_NAV3) && !mbsys_kmbes_active_position(store_ptr, &position_time_d))
+      *n = 0;
   }
 
   if (verbose >= 2) {
@@ -4533,9 +4564,13 @@ int mbsys_kmbes_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int tim
 
   /* insert data in nav structure */
   else if (store->kind == MB_DATA_NAV) {
-    if (store->time_d != time_d) {
+    double position_time_d;
+    mbsys_kmbes_active_position(store_ptr, &position_time_d);
+    if (position_time_d != time_d) {
       spo->header.time_sec = (unsigned int)floor(time_d);
       spo->header.time_nanosec = (unsigned int)((time_d - (double)spo->header.time_sec) * 1.0e9);
+      spo->sensorData.timeFromSensor_sec = spo->header.time_sec;
+      spo->sensorData.timeFromSensor_nanosec = spo->header.time_nanosec;
     }
     for (int i = 0; i < 7; i++)
       store->time_i[i] = time_i[i];
@@ -4594,9 +4629,13 @@ int mbsys_kmbes_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int tim
 
   /* insert data in nav structure */
   else if (store->kind == MB_DATA_NAV3) {
-    if (store->time_d != time_d) {
+    double position_time_d;
+    mbsys_kmbes_active_position(store_ptr, &position_time_d);
+    if (position_time_d != time_d) {
       cpo->header.time_sec = (unsigned int)floor(time_d);
       cpo->header.time_nanosec = (unsigned int)((time_d - (double)cpo->header.time_sec) * 1.0e9);
+      cpo->sensorData.timeFromSensor_sec = cpo->header.time_sec;
+      cpo->sensorData.timeFromSensor_nanosec = cpo->header.time_nanosec;
     }
     for (int i = 0; i < 7; i++)
       store->time_i[i] = time_i[i];
