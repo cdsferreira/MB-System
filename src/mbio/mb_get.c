@@ -88,6 +88,8 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 	double headingy = 0.0;
 	double first_lon = 0.0;
 	double altitude_sum = 0.0;
+	double altitude_known_sum = 0.0;
+	int altitude_num = 0;
 	double sensordepth_sum = 0.0;
 	int beams_bath = 0;
 	int beams_amp = 0;
@@ -341,11 +343,18 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 					time_i[i] = mb_io_ptr->new_time_i[i];
 				*time_d = mb_io_ptr->new_time_d;
 				altitude_sum = mb_io_ptr->new_altitude;
+				altitude_known_sum = 0.0;
+				altitude_num = 0;
 				sensordepth_sum = mb_io_ptr->new_sensordepth;
 			}
 			else {
 				altitude_sum += mb_io_ptr->new_altitude;
 				sensordepth_sum += mb_io_ptr->new_sensordepth;
+			}
+			/* the altitude of a ping without good soundings is not known: it is 0 or, in some formats, minus the sonar depth */
+			if (mb_io_ptr->new_altitude > 0.0) {
+				altitude_known_sum += mb_io_ptr->new_altitude;
+				altitude_num++;
 			}
 			mb_io_ptr->lon = mb_io_ptr->lon + first_lon + remainder(mb_io_ptr->new_lon - first_lon, 360.0);
 			mb_io_ptr->lat = mb_io_ptr->lat + mb_io_ptr->new_lat;
@@ -539,7 +548,7 @@ int mb_get(int verbose, void *mbio_ptr, int *kind, int *pings, int time_i[7], do
 		if (mb_io_ptr->pings_binned > 1)
 			mb_apply_lonflip(verbose, mb_io_ptr->lonflip, navlon);
 		*navlat = mb_io_ptr->lat / mb_io_ptr->pings_binned;
-		*altitude = altitude_sum / mb_io_ptr->pings_binned;
+		*altitude = altitude_num > 0 ? altitude_known_sum / altitude_num : altitude_sum / mb_io_ptr->pings_binned;
 		*sensordepth = sensordepth_sum / mb_io_ptr->pings_binned;
 		headingx = headingx / mb_io_ptr->pings_binned;
 		headingy = headingy / mb_io_ptr->pings_binned;

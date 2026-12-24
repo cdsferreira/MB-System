@@ -218,6 +218,20 @@ class KmallProgramsTest(unittest.TestCase):
       with self.subTest(fields=fields):
         self.assertEqual(len(self.rows('mblist', '-F261', '-Igap.kmall', fields)), pings)
         self.assertEqual(len(self.rows('mblist', '-F261', '-Igap.kmall', '-P2', fields)), averages)
+    # The first two pings have no altitude, and do not change that of an average with the third one. Format 71 gives minus
+    # the depth of the sonar for them, as other formats do.
+    run('mbcopy', '-N', '-F261/71', '-Igap.kmall', '-Ogap.mb71', cwd=self.dir)
+    for name, iformat in ('gap.kmall', 261), ('gap.mb71', 71):
+      with self.subTest(name=name):
+        altitudes = [row[1] for row in self.rows('mblist', '-F%d' % iformat, '-I' + name, '-OMC')]
+        self.assertEqual(len(altitudes), 5)
+        self.assertLessEqual(max(altitudes[:2]), 0.0 if iformat == 261 else -1.0)
+        self.assertGreater(min(altitudes[2:]), 500.0)
+        for pings, groups in (2, ((0, 1), (2, 3), (4,))), (3, ((2,), (3, 4))):
+          averages = [row[1] for row in self.rows('mblist', '-F%d' % iformat, '-I' + name, '-P%d' % pings, '-OMC')]
+          self.assertEqual(len(averages), len(groups))
+          for average, group in zip(averages, groups):
+            self.assertAlmostEqual(average, sum(altitudes[i] for i in group) / len(group), delta=0.0002)
     for options in ('-MA', '-OM#zDE'), ('-MA', '-OM#B'), ('-NA', '-OM#bde'):
       with self.subTest(options=options):
         rows = self.rows('mblist', '-F261', '-Igap.kmall', '-P2', *options)
