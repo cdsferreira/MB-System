@@ -4,6 +4,7 @@ set(tests
     kmall_depth_test
     kmall_flags_test
     kmall_datalist_test
+    kmall_files_test
     kmall_firstping_test
     kmall_inputs_test
     kmall_raytrace_test

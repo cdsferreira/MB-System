@@ -7689,7 +7689,7 @@ int mbr_kemkmall_wr_mwc(int verbose, size_t *bufferalloc, char **bufferptr, void
   int numBytesPerSample = 1 + mwc->rxInfo.phaseFlag;
   int numBytesWC = 0;
   for (int i=0; i<mwc->rxInfo.numBeams; i++) {
-    numBytesWC = mwc->beamData_p[i].numSampleData * numBytesPerSample;
+    numBytesWC += mwc->beamData_p[i].numSampleData * numBytesPerSample;
   }
   mwc->header.numBytesDgm = MBSYS_KMBES_HEADER_SIZE
                             + mwc->cmnPart.numBytesCmnPart
@@ -7864,7 +7864,7 @@ int mbr_kemkmall_wr_mwc(int verbose, size_t *bufferalloc, char **bufferptr, void
       index += 4;
 
       /* now insert the samples */
-      memcpy(&buffer[index], &(mwc->beamData_p[i].sampleAmplitude05dB_p), mwc->beamData_p[i].numSampleData);
+      memcpy(&buffer[index], mwc->beamData_p[i].sampleAmplitude05dB_p, mwc->beamData_p[i].numSampleData);
       index += mwc->beamData_p[i].numSampleData;
 
       switch (mwc->rxInfo.phaseFlag) {
@@ -7911,11 +7911,11 @@ int mbr_kemkmall_wr_mwc(int verbose, size_t *bufferalloc, char **bufferptr, void
             fprintf(stderr, "\n");
         }
       }
+    }
 
     /* Insert closing byte count */
     mb_put_binary_int(true, mwc->header.numBytesDgm, &buffer[index]);
     // index += 4;
-    }
   }
 
   if (verbose >= 2) {

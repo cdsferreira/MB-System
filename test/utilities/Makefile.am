@@ -20,6 +20,9 @@ check_SCRIPTS += kmall_flags_test.py
 TESTS += kmall_datalist_test.py
 check_SCRIPTS += kmall_datalist_test.py
 
+TESTS += kmall_files_test.py
+check_SCRIPTS += kmall_files_test.py
+
 TESTS += kmall_firstping_test.py
 check_SCRIPTS += kmall_firstping_test.py
 
