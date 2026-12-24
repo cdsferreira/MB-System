@@ -6600,8 +6600,7 @@ int mbr_kemkmall_wr_scl(int verbose, size_t *bufferalloc, char **bufferptr, void
   struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
   struct mbsys_kmbes_scl *scl = &(store->scl);
 
-  /* datagram version being written */
-  scl->header.dgmVersion = MBSYS_KMBES_SCL_VERSION;
+  /* the datagram version is the one that was read because the unit of the clock deviation depends on it */
 
   if (verbose >= 5) {
     fprintf(stderr, "\ndbg5  Values to be written in MBIO function <%s>\n", __func__);
@@ -6710,8 +6709,7 @@ int mbr_kemkmall_wr_sde(int verbose, size_t *bufferalloc, char **bufferptr, void
   struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
   struct mbsys_kmbes_sde *sde = &(store->sde);
 
-  /* datagram version being written */
-  sde->header.dgmVersion = MBSYS_KMBES_SDE_VERSION;
+  /* the datagram version is the one that was read because the datagram is written with the same fields */
 
   if (verbose >= 5) {
     fprintf(stderr, "\ndbg5  Values to be written in MBIO function <%s>\n", __func__);
@@ -7069,8 +7067,11 @@ int mbr_kemkmall_wr_mrz(int verbose, size_t *bufferalloc, char **bufferptr, void
   struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
   struct mbsys_kmbes_mrz *mrz = (struct mbsys_kmbes_mrz *)&store->mrz[imrz];
 
-  /* datagram version being written */
-  mrz->header.dgmVersion = MBSYS_KMBES_MRZ_VERSION;
+  /* datagram version being written - the one that was read if it has the fields written here */
+  if (mrz->header.dgmVersion < MBSYS_KMBES_MRZ_VERSION_MIN)
+    mrz->header.dgmVersion = MBSYS_KMBES_MRZ_VERSION_MIN;
+  else if (mrz->header.dgmVersion > MBSYS_KMBES_MRZ_VERSION)
+    mrz->header.dgmVersion = MBSYS_KMBES_MRZ_VERSION;
 
   /* size of output record and components thereof - set the size according to what
       we know about, as anything added by Kongsberg that we don't know about will
@@ -7675,8 +7676,11 @@ int mbr_kemkmall_wr_mwc(int verbose, size_t *bufferalloc, char **bufferptr, void
   struct mbsys_kmbes_struct *store = (struct mbsys_kmbes_struct *)store_ptr;
   struct mbsys_kmbes_mwc *mwc = &(store->mwc[imwc]);
 
-  /* datagram version being written */
-  mwc->header.dgmVersion = MBSYS_KMBES_MWC_VERSION;
+  /* datagram version being written - the one that was read if it has the fields written here */
+  if (mwc->header.dgmVersion < MBSYS_KMBES_MWC_VERSION_MIN)
+    mwc->header.dgmVersion = MBSYS_KMBES_MWC_VERSION_MIN;
+  else if (mwc->header.dgmVersion > MBSYS_KMBES_MWC_VERSION)
+    mwc->header.dgmVersion = MBSYS_KMBES_MWC_VERSION;
 
   /* size of output record and components thereof - set the size according to what
       we know about, as anything added by Kongsberg that we don't know about will

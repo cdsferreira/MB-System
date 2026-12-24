@@ -55,6 +55,18 @@ def water_column(swath, version=1, phase=0):
   return struct.pack('<I4sB', size, b'#MWC', version) + swath[9:20] + body + struct.pack('<I', size)
 
 
+def sensor_depth(time, version):
+  """A datagram of a depth sensor (#SDE) with the fields of version 1, at the time of another datagram."""
+  body = struct.pack('<4H4f2d32s', 8, 0, 1, 0, 52.5, 52.25, 0.25, 1.0, 27.5, -80.25, b'$SBDPT,52.25,0.25\r\n')
+  size = 20 + len(body) + 4
+  return struct.pack('<I4sB', size, b'#SDE', version) + time[9:20] + body + struct.pack('<I', size)
+
+
+def with_version(datagram, version):
+  """A datagram with another version number."""
+  return datagram[:8] + bytes([version]) + datagram[9:]
+
+
 class KmallFilesTest(unittest.TestCase):
 
   @classmethod
@@ -90,6 +102,27 @@ class KmallFilesTest(unittest.TestCase):
       for output, written in self.outputs(data, 'line.kmwcd'):
         with self.subTest(output=output, phase=phase):
           self.assertEqual(select(written, '#MWC'), water)
+
+  def testVersions(self):
+    """The versions have to stay: a clock deviation (#SCL) is in nanoseconds in version 0 and in microseconds in version 1,
+    a depth sensor datagram (#SDE) of version 0 lacks a field."""
+    for clock, depth, swath, water in (0, 0, 2, 1), (1, 1, 3, 2):
+      versions = {'#SCL': clock, '#MRZ': swath}
+      data = b''.join(with_version(datagram, versions.get(kind(datagram), datagram[8])) +
+                      (sensor_depth(datagram, depth) if kind(datagram) == '#SCL' else b'')
+                      for datagram in datagrams(self.kmall))
+      for output, written in self.outputs(data):
+        with self.subTest(output=output, clock=clock):
+          self.assertEqual(len(select(data, '#SDE')), 5)
+          for name in '#SCL', '#SDE':
+            self.assertEqual(sorted(select(written, name)), sorted(select(data, name)))
+          self.assertEqual([datagram[:20] for datagram in select(written, '#MRZ')],
+                           [datagram[:20] for datagram in select(data, '#MRZ')])
+      data = b''.join(select(self.kmall, '#IIP', '#IOP', '#SVP') +
+                      [water_column(datagram, version=water) for datagram in select(self.kmall, '#MRZ')])
+      for output, written in self.outputs(data, 'line.kmwcd'):
+        with self.subTest(output=output, water=water):
+          self.assertEqual(select(written, '#MWC'), select(data, '#MWC'))
 
 
 if __name__ == '__main__':

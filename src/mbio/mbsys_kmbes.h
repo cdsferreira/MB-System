@@ -720,7 +720,8 @@ struct mbsys_kmbes_scl_data_from_sensor {
     /* Part of clock datagram giving offsets and the raw input in text format. */
     float offset_sec;           /* Offset in seconds from K-Controller operator input. */
     int clockDevPU_nanosec;     /* Clock deviation from PU. Difference between time stamp at receive of sensor
-                                 * data and time in the clock source. Unit nanoseconds.
+                                 * data and time in the clock source. Unit nanoseconds in datagram version 0,
+                                 * microseconds in version 1.
                                  * Difference smaller than +/- 1 second if 1PPS is active and sync from ZDA. */
     mb_u_char dataFromSensor[MBSYS_KMBES_MAX_SCL_DATALENGTH];   /* Clock data as received from sensor, in text format.
                                                                  * Data are uncorrected for offsets. */
@@ -733,7 +734,7 @@ struct mbsys_kmbes_scl {
     struct mbsys_kmbes_scl_data_from_sensor sensorData;
 };
 
- #define MBSYS_KMBES_SCL_VERSION 0
+ #define MBSYS_KMBES_SCL_VERSION 1
 
 /************************************
      #SDE - Sensor DEpth data
@@ -760,7 +761,7 @@ struct mbsys_kmbes_sde {
     struct mbsys_kmbes_sde_data_from_sensor sensorData;
 };
 
- #define MBSYS_KMBES_SDE_VERSION 0
+ #define MBSYS_KMBES_SDE_VERSION 1
 
 /************************************
     #SHI - Sensor HeIght data
@@ -855,7 +856,8 @@ struct mbsys_kmbes_m_body {
         Format Spec Rev < F ==> 0
         Format Spec Rev < G ==> 1
         Format Spec Rev < H ==> 2
-      MB-System writes MRZ datagrams in version 2 form.
+        Format Spec Rev I ==> 3 (same fields as version 2)
+      MB-System writes MRZ datagrams with the fields of versions 2 and 3.
       Fields added for version 1 are marked with <G> and version 2 with <H>
  ************************************/
 
@@ -1233,14 +1235,16 @@ struct mbsys_kmbes_mrz {
      * used for reflectivity2_dB (struct mbsys_kmbes_mrz_sounding).*/
 };
 
- #define MBSYS_KMBES_MRZ_VERSION 2
+ #define MBSYS_KMBES_MRZ_VERSION_MIN 2   /* oldest version with all fields */
+ #define MBSYS_KMBES_MRZ_VERSION 3
 
 /************************************
     #MWC - water column datagram
       Datagram Version (header->dgmVersion):
         Format Spec Rev < F ==> 0
         Format Spec Rev = G ==> 1
-      MB-System writes MWC datagrams in version 1 form.
+        Format Spec Rev I ==> 2 (same fields as version 1)
+      MB-System writes MWC datagrams with the fields of versions 1 and 2.
       Fields added for version 1 are marked with <G>
  ************************************/
 
@@ -1328,7 +1332,8 @@ struct mbsys_kmbes_mwc {
     struct mbsys_kmbes_mwc_rx_beam_data *beamData_p;
 };
 
- #define MBSYS_KMBES_MWC_VERSION 1
+ #define MBSYS_KMBES_MWC_VERSION_MIN 1   /* oldest version with all fields */
+ #define MBSYS_KMBES_MWC_VERSION 2
 
 /************************************
     #MSC - multibeam unknown datagram
