@@ -46,7 +46,16 @@ than water level.
 
 The source of the GPS information is format specific.
 For Simrad format data files (formats 56-59) this data is the Height telegram.
-For GSF files the height is taken from the ping header.
+For GSF files the height is taken from the ping header. Pings whose height is not known
+(9999.99 in the file) are left out.
+For Kongsberg kmall files (format 261) the height is that of the water level, calculated for each
+ping from the height of the vessel reference point above the ellipsoid and the height of the water
+level relative to it, which holds the heave. This is also what the Height telegram of Simrad format
+files holds. Files of underwater vehicles have no heights.
+
+If a file has no heights, \fBMBgpstide\fP prints a warning, and \fB-M\fP does not change its
+parameter file. The heights can only be as good as those of the position sensor: with a common
+satellite receiver they can be wrong by some decimeters.
 
 Geoid differences are calculated from a grid file containing the offset between the
 ellipsoid used by the GPS and desired geoid. 
@@ -176,8 +185,9 @@ The ESRI grids can be converted to GMT grids using the GMT command \fBgrdconvert
 .B \-U \fISOURCE\fP\fR,\fP \-\^\-use=\fISOURCE\fP
 .br
 Specifies the source to use for altitude data.
-Supported values for \fISOURCE\fP are \fB0\fP for Simrad Height telegrams or 
-GSF height above elipsoid and \fB1\fP for GSF height above vertical datum.
+Supported values for \fISOURCE\fP are \fB0\fP for Simrad Height telegrams,
+GSF height above elipsoid or the water level of kmall data and \fB1\fP for GSF height above
+vertical datum.
 .TP
 .B \-V\fR,\fP \-\^\-verbose
 Increases the verbosity of \fBmbgpstide\fP.

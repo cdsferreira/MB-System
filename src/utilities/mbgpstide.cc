@@ -58,8 +58,8 @@
  * 		grdconvert s45e135/s45e135/ s45e135.grd
  * 		mbgpstide -Ts45e135.grd
  *
- * -Usource specifies the source of GPS elipsoid height. 0 = Simrad Height telegram or GSF ping height,
- * 		1 = GSF ping height + separator.
+ * -Usource specifies the source of GPS elipsoid height. 0 = Simrad Height telegram, GSF ping height or
+ * 		height of the water level from kmall pings, 1 = GSF ping height + separator.
  *
  * Author:	G. J. Keith
  * Date:	May 29, 2018
@@ -89,6 +89,7 @@ static const char *shell_word(const char *text, char *out, size_t size) {
 #ifdef ENABLE_GSF
 #include "mbsys_gsf.h"
 #endif
+#include "mbsys_kmbes.h"
 #include "mbsys_simrad2.h"
 #include "mbsys_simrad3.h"
 
@@ -98,6 +99,22 @@ constexpr char help_message[] =
 constexpr char usage_message[] =
     "mbgpstide [-Atideformat -Dinterval -Fformat -Idatalist -M -Ooutput -Roffset -S -Tgeoid -Usource,sensor -V]";
 
+/*--------------------------------------------------------------------*/
+/* Write the mean height of an interval to the tide file */
+static void write_tide(int verbose, FILE *ofp, int tideformat, double interval_d, double tide) {
+	int time_i[7];
+	if (tideformat == 1) {
+		fprintf(ofp, "%.3f %9.4f\n", interval_d, tide);
+	} else if (tideformat == 5) { // CARIS
+		mb_get_date(verbose, interval_d, time_i);
+		fprintf(ofp, "%4.4d/%2.2d/%2.2d %2.2d:%2.2d:%.3f  %.6f\n",
+				time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5] + time_i[6] * 0.000001, tide);
+	} else {
+		mb_get_date(verbose, interval_d, time_i);
+		fprintf(ofp, "%4.4d %2.2d %2.2d %2.2d %2.2d %2.2d %9.4f\n",
+				time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5], tide);
+	}
+}
 /*--------------------------------------------------------------------*/
 
 int main(int argc, char **argv) {
@@ -342,9 +359,9 @@ int main(int argc, char **argv) {
 	bool read_geoid = false;
 	bool have_height = false;
 	int count_tide = 0;
-	int ngood = 0;
 	double sum_tide = 0.0;
 	double this_interval = 0.0;
+	double next_interval = 0.0;
 
 	/* loop over all files to be read */
 	while (read_data) {
@@ -527,7 +544,6 @@ int main(int argc, char **argv) {
 			double navlat;
 			double speed;
 			double heading;
-			double next_interval = 0.0;
 			int time_i[7];
 
 			while (error <= MB_ERROR_NO_ERROR) {
@@ -565,14 +581,28 @@ int main(int argc, char **argv) {
 						ttime_d = time_d;
 						struct mbsys_gsf_struct *gsf_ptr = (struct mbsys_gsf_struct *)mb_io_ptr->store_data;
 						height = gsf_ptr->records.mb_ping.height;
+						/* the height or separation can be not known */
+						have_height = height != GSF_NULL_HEIGHT;
 						if (gps_source == 1) {
 							height += gsf_ptr->records.mb_ping.sep;
+							have_height = have_height && gsf_ptr->records.mb_ping.sep != GSF_NULL_SEP;
 						}
-						have_height = true;
-						nread++;
 					}
 				}
 #endif
+				/* Kmall pings have the height of the vessel reference point. The height of the water level relative
+				   to it (positive down) holds the heave of the ping, which is taken out of the height with it.
+				   Without a height the value is 0 or that of an inactive sensor. */
+				if (error <= MB_ERROR_NO_ERROR && kind == MB_DATA_DATA && gps_source == 0
+				    && mb_io_ptr->format == MBF_KEMKMALL) {
+					const struct mbsys_kmbes_struct *kmbes_ptr = (struct mbsys_kmbes_struct *)mb_io_ptr->store_data;
+					const struct mbsys_kmbes_mrz_ping_info *ping_info = &kmbes_ptr->mrz[0].pingInfo;
+					ttime_d = time_d;
+					height = ping_info->ellipsoidHeightReRefPoint_m - ping_info->z_waterLevelReRefPoint_m;
+					have_height = ping_info->ellipsoidHeightReRefPoint_m != 0.0f
+					              && ping_info->ellipsoidHeightReRefPoint_m != MBSYS_KMBES_UNAVAILABLE_ELLIPSOIDHEIGHT
+					              && std::isfinite(height);
+				}
 				/* Read sounder height from height telegram */
 				if (error <= MB_ERROR_NO_ERROR && kind == MB_DATA_HEIGHT && gps_source == 0) {
 
@@ -603,32 +633,16 @@ int main(int argc, char **argv) {
 						have_height = true;
 
 					}
-
-					/* increment counter */
-					nread++;
 				}
 
 				if (have_height) {
+					/* increment counter */
+					nread++;
 
-					if (ttime_d > next_interval || (!file_output && error == MB_ERROR_EOF)) {
-						if (count_tide > 0) {
-							ngood++;
-							const double atide = sum_tide / count_tide;
-							if (tideformat == 1) {
-								fprintf(ofp, "%.3f %9.4f\n", this_interval, atide);
-
-							} else if (tideformat == 5) { // CARIS
-								mb_get_date(verbose, this_interval, time_i);
-								fprintf(ofp, "%4.4d/%2.2d/%2.2d %2.2d:%2.2d:%.3f  %.6f\n",
-										time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5] + time_i[6] * 0.000001, atide);
-
-							} else {
-								mb_get_date(verbose, this_interval, time_i);
-								fprintf(ofp, "%4.4d %2.2d %2.2d %2.2d %2.2d %2.2d %9.4f\n",
-										time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5],
-										atide);
-							}
-						}
+					/* files in a datalist can be earlier than those before them */
+					if (ttime_d > next_interval || ttime_d < this_interval - interval / 2) {
+						if (count_tide > 0)
+							write_tide(verbose, ofp, tideformat, this_interval, sum_tide / count_tide);
 						count_tide = 0;
 						sum_tide = 0.0;
 						if (interval == 0) {
@@ -667,16 +681,22 @@ int main(int argc, char **argv) {
 				read_geoid = false;
 			}
 
-			// TODO(schwehr): This looks wrong.
-			// Why not if (ofp) {fclose(ofp); ofp = nullptr;}
+			/* write the last interval of the file and close its tide file */
 			if (!file_output) {
+				if (count_tide > 0)
+					write_tide(verbose, ofp, tideformat, this_interval, sum_tide / count_tide);
+				count_tide = 0;
+				sum_tide = 0.0;
+				next_interval = 0.0;
 				fclose(ofp);
 			}
 
 			fprintf(stderr, "%d records read from %s\n", nread, file);
+			if (nread == 0)
+				fprintf(stderr, "Warning: no heights were found in %s: there are no tide values for it\n", file);
 
 			/* set mbprocess usage of tide file */
-			if (mbprocess_update && ngood > 0) {
+			if (mbprocess_update && nread > 0) {
 				status &= mb_pr_update_tide(verbose, swath_file, MBP_TIDE_ON, tide_file, tideformat, &error);
 				fprintf(stderr, "MBprocess set to apply tide correction to %s\n", swath_file);
 			}
@@ -697,23 +717,8 @@ int main(int argc, char **argv) {
 
 	/* if single output file specified, then finalise and close it */
 	if (file_output) {
-		if (count_tide > 0) {
-			const double atide = sum_tide / count_tide;
-			int time_i[7];
-			if (tideformat == 1) {
-				fprintf(ofp, "%.3f %9.4f\n", this_interval, atide);
-
-			} else if (tideformat == 5) { // CARIS
-				mb_get_date(verbose, this_interval, time_i);
-				fprintf(ofp, "%4.4d/%2.2d/%2.2d %2.2d:%2.2d:%.3f  %.6f\n",
-						time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5] + time_i[6] * 0.000001, atide);
-
-			} else {
-				mb_get_date(verbose, this_interval, time_i);
-				fprintf(ofp, "%4.4d %2.2d %2.2d %2.2d %2.2d %2.2d %9.4f\n",
-						time_i[0], time_i[1], time_i[2], time_i[3], time_i[4], time_i[5], atide);
-			}
-		}
+		if (count_tide > 0)
+			write_tide(verbose, ofp, tideformat, this_interval, sum_tide / count_tide);
 		if (ofp != stdout) {
 			fclose(ofp);
 		}
