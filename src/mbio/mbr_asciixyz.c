@@ -151,8 +151,7 @@ int mbr_alm_asciixyz(int verbose, void *mbio_ptr, int *error) {
 	/* allocate memory for data structure */
 	mb_io_ptr->structure_size = 0;
 	mb_io_ptr->data_structure_size = 0;
-	const int status =
-	    mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_singlebeam_struct), (void **)&mb_io_ptr->store_data, error);
+	const int status = mbsys_singlebeam_alloc(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
 
 	/* get pointer to mbio descriptor */
 	/* TODO(schwehr): Do we really want this again? */

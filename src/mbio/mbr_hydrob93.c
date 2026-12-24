@@ -132,8 +132,7 @@ int mbr_alm_hydrob93(int verbose, void *mbio_ptr, int *error) {
 	/* allocate memory for data structure */
 	mb_io_ptr->structure_size = 0;
 	mb_io_ptr->data_structure_size = 0;
-	const int status =
-	    mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_singlebeam_struct), (void **)&mb_io_ptr->store_data, error);
+	const int status = mbsys_singlebeam_alloc(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
 
 	/* get pointer to mbio descriptor */
 	mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
@@ -324,7 +323,7 @@ int mbr_wt_hydrob93(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 
 		/* put data into buffer */
 		const int ilongitude = (int)(1000000 * store->longitude);
-		const int ilatitude = (int)(1000000 * store->longitude);
+		const int ilatitude = (int)(1000000 * store->latitude);
 		const int idepth = (int)(10 * store->bath);
 		short itype;
 		if (mb_beam_ok(store->flag))

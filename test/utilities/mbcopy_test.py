@@ -163,6 +163,69 @@ class MbcopyTest(unittest.TestCase):
                 for value_before, value, delta in zip(expected, values, (tolerance, min(tolerance, 1.0), tolerance, 0.26)):
                   self.assertAlmostEqual(value_before, value, delta=delta)
 
+  def testCopyToSingleBeam(self):
+    # The files hold the time and position of the ping, and in the MGD77 formats the codes for values that are not known.
+    with tempfile.TemporaryDirectory() as folder:
+      for name in self.kmall(folder):
+        # the depth is the one of the good sounding nearest to the sonar, also in a ping with two swaths
+        source = [ping[self.nadir(ping)][0] for ping in self.pings(folder, 261, name)]
+        for target_format, tolerance in (161, 0.11), (164, 0.11), (174, 0.001):
+          with self.subTest(name=name, target=target_format):
+            code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format)
+            self.assertEqual(0, code, messages)
+            target = [values[0] for values in self.values(folder, target_format, 'other', '-Oz')]
+            self.assertEqual(len(source), len(target))
+            for before, after in zip(source, target):
+              self.assertAlmostEqual(before, after, delta=tolerance)
+
+      name = self.kmall(folder)[0]
+      time = self.soundings(folder, 261, name)[0][0]
+      line = {}
+      for target_format, tolerance in (161, 0.06), (172, 0.001), (174, 0.004):
+        with self.subTest(target=target_format):
+          code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format)
+          self.assertEqual(0, code, messages)
+          output = subprocess.check_output([os.path.abspath('../../src/utilities/mblist'), '-F%d' % target_format, '-Iother',
+                                            '-OMXY'], cwd=folder, stderr=subprocess.DEVNULL, timeout=120).decode().split()
+          self.assertAlmostEqual(time, float(output[0]), delta=tolerance)
+          self.assertAlmostEqual(-159.920779, float(output[1]), delta=0.00002)
+          self.assertAlmostEqual(19.646028, float(output[2]), delta=0.00002)
+          with open(os.path.join(folder, 'other'), 'rb') as copy:
+            line[target_format] = copy.read().decode(errors='replace')
+      # types and qualities of the position and depth are not specified: 9, and 99 for the depth correction
+      self.assertEqual('9000000046923999', line[161][-76:-60])
+      fields = line[174].splitlines()[-1].split('\t')
+      self.assertEqual(['9', '9', '', '4692.358887', '99', '9', '1'], fields[6:13])
+
+  def testCopyOfSouthernPosition(self):
+    # Format 164 holds positions and depths, formats 167 and 175 navigation. The position of the pings is changed to a
+    # southern latitude with minutes below 10. A copy without comments must have all pings, too.
+    with tempfile.TemporaryDirectory() as folder:
+      with open(os.path.join(folder, self.kmall(folder)[1]), 'rb') as source:
+        data = bytearray(source.read())
+      start = 0
+      while start < len(data):
+        if data[start + 4:start + 8] == b'#MRZ':
+          # latitude and longitude follow 124 bytes after the common part, which starts with its size
+          common, = struct.unpack_from('<H', data, start + 24)
+          struct.pack_into('<2d', data, start + common + 148, -45.0123456789, 8.1234567891)
+        start += struct.unpack_from('<I', data, start)[0]
+      with open(os.path.join(folder, 'south.kmall'), 'wb') as source:
+        source.write(data)
+      times = [values[0] for values in self.values(folder, 261, 'south.kmall', '-OM')]
+      self.assertEqual(2, len(times))
+      for target_format, options in (164, []), (167, []), (167, ['-N']), (175, []), (175, ['-N']):
+        with self.subTest(target=target_format, options=options):
+          code, messages = self.copy(folder, 'south.kmall', 'other', '-F261/%d' % target_format, *options)
+          self.assertEqual(0, code, messages)
+          target = self.values(folder, target_format, 'other', '-OMXY')
+          self.assertEqual(2, len(target))
+          for time, (time_copy, longitude, latitude) in zip(times, target):
+            if target_format != 164:
+              self.assertAlmostEqual(time, time_copy, delta=0.002)
+            self.assertAlmostEqual(8.1234567891, longitude, delta=0.000002)
+            self.assertAlmostEqual(-45.0123456789, latitude, delta=0.000002)
+
   def testPingAveraging(self):
     with tempfile.TemporaryDirectory() as folder:
       name = self.kmall(folder)[1]

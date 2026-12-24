@@ -63,7 +63,8 @@ int mbsys_singlebeam_alloc(int verbose, void *mbio_ptr, void **store_ptr, int *e
 	/* get data structure pointer */
 	struct mbsys_singlebeam_struct *store = (struct mbsys_singlebeam_struct *)*store_ptr;
 
-	/* initialize the structure */
+	/* initialize the structure, all values that are not set below are zero */
+	memset((void *)store, 0, sizeof(struct mbsys_singlebeam_struct));
 	store->kind = MB_DATA_NONE;
 	for (int i = 0; i < 8; i++)
 		store->survey_id[i] = 0;

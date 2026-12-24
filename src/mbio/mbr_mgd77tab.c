@@ -783,7 +783,7 @@ int mbr_alm_mgd77tab(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->structure_size = sizeof(struct mbf_mgd77tab_struct);
 	mb_io_ptr->data_structure_size = 0;
 	int status = mb_mallocd(verbose, __FILE__, __LINE__, mb_io_ptr->structure_size, &mb_io_ptr->raw_data, error);
-	status &= mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_singlebeam_struct), &mb_io_ptr->store_data, error);
+	status &= mbsys_singlebeam_alloc(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
 
 	/* get pointer to mbio descriptor */
 	mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
@@ -1715,7 +1715,7 @@ int mbr_wt_mgd77tab(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		/* get MB-System time values from the MGD77T date, time, and timezone values */
 		data->date = store->time_i[0] * 10000 + store->time_i[1] * 100 + store->time_i[2];
 		data->time =
-		    store->time_i[3] * 100.0 + store->time_i[4] + store->time_i[5] / 3600.0 + store->time_i[6] / 3600.0 / 1000000.0;
+		    store->time_i[3] * 100.0 + store->time_i[4] + store->time_i[5] / 60.0 + store->time_i[6] / 60.0 / 1000000.0;
 
 		/* position data */
 		data->lon = store->longitude;

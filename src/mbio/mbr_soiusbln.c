@@ -381,11 +381,11 @@ int mbr_wt_soiusbln(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 			int latdeg = (int)floor(fabs(store->latitude));
 			char NorS = 'N';
 			if (store->latitude < 0.0)
-				NorS = 'E';
+				NorS = 'S';
 			double latmin = (fabs(store->latitude) - (double)latdeg) * 60.0;
 			double sensor_height = -store->sonar_depth;
 			snprintf(line, MB_COMMENT_MAXLINE, 
-							"%4.4d-%2.2d-%2.2dT%2.2d:%2.2d:%2.2d.%6.6dZ,$GPGGA,%10.3f,%2.2d%8.5f,%c,%3.3d%8.5f,%c,%d,%2.2d,%.1f,%.3f,M,0.0,M,0.0,0001*FF\n",
+							"%4.4d-%2.2d-%2.2dT%2.2d:%2.2d:%2.2d.%6.6dZ,$GPGGA,%10.3f,%2.2d%08.5f,%c,%3.3d%08.5f,%c,%d,%2.2d,%.1f,%.3f,M,0.0,M,0.0,0001*FF\n",
 							store->time_i[0], store->time_i[1], store->time_i[2],
 		             		store->time_i[3], store->time_i[4], store->time_i[5], store->time_i[6], 
 		             		store->gps_time, latdeg, latmin, NorS, londeg, lonmin, EorW,

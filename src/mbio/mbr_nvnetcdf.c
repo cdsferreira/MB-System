@@ -1748,8 +1748,8 @@ int mbr_wt_nvnetcdf(int verbose, void *mbio_ptr, void *store_ptr, int *error) {
 		/* copy over noncomment dimensions */
 		storelocal->mbPositionNbr = 0;
 
-		/* define the dimensions */
-		nc_status = nc_def_dim(mb_io_ptr->ncid, "mbHistoryRecNbr", storelocal->mbHistoryRecNbr, &mbHistoryRecNbr_id);
+		/* define the dimensions - one of length zero would be unlimited, and only the last one can be that */
+		nc_status = nc_def_dim(mb_io_ptr->ncid, "mbHistoryRecNbr", MAX(storelocal->mbHistoryRecNbr, 1), &mbHistoryRecNbr_id);
 		if ((verbose >= 2 || nc_verbose >= 1) && nc_status != NC_NOERR)
 			fprintf(stderr, "nc_def_dim mbHistoryRecNbr error: %s\n", nc_strerror(nc_status));
 		nc_status = nc_def_dim(mb_io_ptr->ncid, "mbNameLength", storelocal->mbNameLength, &mbNameLength_id);

@@ -340,7 +340,7 @@ int mbr_alm_mgd77txt(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->structure_size = sizeof(struct mbf_mgd77txt_struct);
 	mb_io_ptr->data_structure_size = 0;
 	int status = mb_mallocd(verbose, __FILE__, __LINE__, mb_io_ptr->structure_size, &mb_io_ptr->raw_data, error);
-	status &= mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_singlebeam_struct), &mb_io_ptr->store_data, error);
+	status &= mbsys_singlebeam_alloc(verbose, mbio_ptr, &mb_io_ptr->store_data, error);
 
 	/* get pointer to mbio descriptor */
 	mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
