@@ -8429,6 +8429,7 @@ int mbr_em710mba_wr_bath2(int verbose, void *mbio_ptr, int swap, struct mbsys_si
 		mb_put_binary_short(swap, (unsigned short)ping->png_nbeams_valid, (void *)&line[22]);
 		mb_put_binary_float(swap, (float)ping->png_sample_rate, (void *)&line[24]);
 		mb_put_binary_short(swap, (unsigned short)(ping->png_spare & 0xFF), (void *)&line[28]);
+		mb_put_binary_short(swap, 0, (void *)&line[30]);
 
 		/* compute checksum */
 		uchar_ptr = (mb_u_char *)line;
