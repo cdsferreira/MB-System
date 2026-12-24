@@ -4310,10 +4310,13 @@ int mbsys_simrad2_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int t
 		/* get speed  */
 		ping->png_speed = (int)rint(speed / 0.036);
 
-		/* get draft  */
-		double depthoffset = draft + heave;
-		ping->png_offset_multiplier = (int)floor(depthoffset / 655.36);
-		ping->png_xducer_depth = 100 * (depthoffset - 655.36 * ping->png_offset_multiplier);
+		/* get draft - the second head of a dual head EM3002 moves by the same distance */
+		const int change = (int)rint(100.0 * (draft + heave))
+		                   - (ping->png_xducer_depth + 65536 * ping->png_offset_multiplier);
+		struct mbsys_simrad2_ping_struct *ping2 = mbsys_simrad2_second_head(store);
+		mbsys_simrad2_move_xducer(ping, change);
+		if (ping2 != NULL)
+			mbsys_simrad2_move_xducer(ping2, change);
 
 		/* get roll pitch and heave */
 		ping->png_roll = (int)rint(roll / 0.01);

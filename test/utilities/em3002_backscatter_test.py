@@ -348,6 +348,22 @@ class Em3002BackscatterTest(unittest.TestCase):
     """The beams of the second head start at its own place."""
     self.check_depths_calculated_again(place=(0.6, 0.3))
 
+  def testBothHeadsKeepTheirDistance(self):
+    """If mbprocess changes the sonar depth, both heads move, also if the processed file is processed again."""
+    write_line(self.path('line.mb56'), place=(0.6, 0.3))
+    self.run_program('mbcopy', '-F56/57', '-I', 'line.mb56', '-O', 'line.mb57')
+    with open(self.path('line.svp'), 'w') as f:
+      f.write('0 %.1f\n100 %.1f\n' % (SOUNDSPEED, SOUNDSPEED))
+    self.process('line.mb57', 'DRAFTOFFSET:2.0')
+    self.process('linep.mb57', 'SVPFILE:line.svp', 'SVPMODE:1')
+    before, after = ([[float(v) for v in line.split()]
+                      for line in self.run_program('mblist', '-I', name, '-F57', '-MA', '-O#zD').splitlines()]
+                     for name in ('line.mb57', 'linepp.mb57'))
+    self.assertEqual([row[0] for row in after], [row[0] for row in before])
+    for old, new in zip(before, after):
+      self.assertAlmostEqual(new[1], old[1] + 2.0, delta=0.021)
+      self.assertAlmostEqual(new[2], old[2], delta=0.021)
+
   def testOtherSonars(self):
     """The seabed image header can have other definitions for the EM1002, so no level is reported."""
     write_line(self.path('line.mb56'), nheads=1, model=EM1002)
