@@ -5306,7 +5306,7 @@ numOfDgms, dgmNum, header.numBytesDgm, dgm_index->index_org, dgm_index->ping_num
 }
 /*--------------------------------------------------------------------*/
 /* Add a position to the list in the mbio descriptor, as mb_navint_add() does, and the speed that is
-    logged with it (m/s, zero or negative if there is none) at the same place of the array in saveptr2 (km/hr) */
+    logged with it (m/s) at the same place of the array in saveptr2 (km/hr) */
 static void mbr_kemkmall_navint_add(int verbose, void *mbio_ptr, double time_d, double lon, double lat, double speed,
                                     int *error) {
   struct mb_io_struct *mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
@@ -5320,7 +5320,7 @@ static void mbr_kemkmall_navint_add(int verbose, void *mbio_ptr, double time_d, 
     const int dropped = nfix + 1 - mb_io_ptr->nfix;
     if (dropped > 0)
       memmove(nav_speed, &nav_speed[dropped], (mb_io_ptr->nfix - 1) * sizeof(double));
-    nav_speed[mb_io_ptr->nfix - 1] = speed > 0.0 ? 3.6 * speed : 0.0;
+    nav_speed[mb_io_ptr->nfix - 1] = 3.6 * mbsys_kmbes_logged_speed(speed);
   }
 }
 /*--------------------------------------------------------------------*/

@@ -346,6 +346,12 @@ bool mbsys_kmbes_active_position(void *store_ptr, double *time_d) {
   }
   return sensor_status & 0x0001;
 }
+/*--------------------------------------------------------------------*/
+/* Returns the speed of a #SPO or #CPO datagram (m/s), or 0.0 if it has none (-1 or 65535), so that the
+    speed is calculated from the positions. */
+double mbsys_kmbes_logged_speed(double speed) {
+  return speed > 0.0 && speed < 65535.0 ? speed : 0.0;
+}
 
 /*--------------------------------------------------------------------*/
 /* Constructs a platform model from the #IIP installation datagram's
@@ -1767,11 +1773,9 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
 
       xmt->xmtPingInfo.lever_acrosstrack = 0.0;
       xmt->xmtPingInfo.lever_alongtrack = 0.0;
-      xmt->xmtPingInfo.speed = 0.0;
-      if (spo->sensorData.speedOverGround_mPerSec > 0.0)
-        xmt->xmtPingInfo.speed = spo->sensorData.speedOverGround_mPerSec;
-      else if (cpo->sensorData.speedOverGround_mPerSec > 0.0)
-        xmt->xmtPingInfo.speed = cpo->sensorData.speedOverGround_mPerSec;
+      xmt->xmtPingInfo.speed = mbsys_kmbes_logged_speed(spo->sensorData.speedOverGround_mPerSec);
+      if (xmt->xmtPingInfo.speed == 0.0)
+        xmt->xmtPingInfo.speed = mbsys_kmbes_logged_speed(cpo->sensorData.speedOverGround_mPerSec);
 
       xmt->xmtPingInfo.sensordepth = mrz->pingInfo.txTransducerDepth_m;
 
@@ -1944,19 +1948,22 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
           dx = remainder(pars->nav_lon[j2] - pars->nav_lon[j1], 360.0) / mtodeglon;
           dy = (pars->nav_lat[j2] - pars->nav_lat[j1]) / mtodeglat;
           dt = (pars->nav_time_d[j2] - pars->nav_time_d[j1]);
-          if (dt > 0.0)
+          if (dt > 0.0) {
             speed = sqrt(dx * dx + dy * dy) / dt;
+            /* the user's navigation replaces the logged speed also if the ship stands still there */
+            if (speed > 0.0 || !pars_is_mbio_internal)
+              xmt->xmtPingInfo.speed = speed;
+          }
         }
-        if (speed > 0.0)
-          xmt->xmtPingInfo.speed = speed;
       }
       if (pars->nav_speed != NULL && pars->n_nav > 0) {
         /* interp_status = */ mb_linear_interp(verbose, pars->nav_time_d - 1,
                                                   pars->nav_speed - 1, pars->n_nav,
                                                   time_d, &speed, &jnav, &interp_error);
         /* the speed of the navigation arrays is in km/hr, that of the #XMT datagram in m/s,
-            mbr_rt_kemkmall() passes 0.0 where no speed is logged */
-        if (!pars_is_mbio_internal || speed > 0.0)
+            it is 0.0 where no speed is logged: then the speed from the positions is used */
+        const int after = jnav < pars->n_nav ? jnav : pars->n_nav - 1;
+        if (pars->nav_speed[jnav - 1] > 0.0 && pars->nav_speed[after] > 0.0)
           xmt->xmtPingInfo.speed = speed / 3.6;
       }
 
@@ -2531,7 +2538,7 @@ if (verbose >= 2) {
     *navlat = spo->sensorData.correctedLat_deg;
 
     /* get speed */
-    *speed = 3.6 * spo->sensorData.speedOverGround_mPerSec;
+    *speed = 3.6 * mbsys_kmbes_logged_speed(spo->sensorData.speedOverGround_mPerSec);
 
     /* get heading */
     *heading = spo->sensorData.courseOverGround_deg;
@@ -2668,7 +2675,7 @@ if (verbose >= 2) {
     *navlat = cpo->sensorData.correctedLat_deg;
 
     /* get speed */
-    *speed = 3.6 * cpo->sensorData.speedOverGround_mPerSec;
+    *speed = 3.6 * mbsys_kmbes_logged_speed(cpo->sensorData.speedOverGround_mPerSec);
 
     /* get heading */
     *heading = cpo->sensorData.courseOverGround_deg;
@@ -3797,7 +3804,7 @@ int mbsys_kmbes_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int *k
     *navlat = spo->sensorData.correctedLat_deg;
 
     /* get speed */
-    *speed = 3.6 * spo->sensorData.speedOverGround_mPerSec;
+    *speed = 3.6 * mbsys_kmbes_logged_speed(spo->sensorData.speedOverGround_mPerSec);
 
     /* get heading */
     if (mb_io_ptr->nheading > 0)
@@ -3962,7 +3969,7 @@ int mbsys_kmbes_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int *k
     *navlat = cpo->sensorData.correctedLat_deg;
 
     /* get speed */
-    *speed = 3.6 * cpo->sensorData.speedOverGround_mPerSec;
+    *speed = 3.6 * mbsys_kmbes_logged_speed(cpo->sensorData.speedOverGround_mPerSec);
  
     /* get heading */
     if (mb_io_ptr->nheading > 0)

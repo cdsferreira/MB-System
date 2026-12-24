@@ -698,6 +698,53 @@ class KmallProgramsTest(unittest.TestCase):
         self.assertAlmostEqual(right, 14.9, delta=0.1)
         self.assertAlmostEqual(speed, right, delta=0.005 if case == 'step' else 0.1)
 
+  def testMissingSpeed(self):
+    """If position records hold no speed (-1 or 65535), the speed of a ping comes from the positions."""
+    ping = 1619914420.8908
+    for missing, step in (-1.0, 1), (65535.0, 1), (-1.0, 2):  # in all records, or in every other one
+      with self.subTest(missing=missing, step=step):
+        data = bytearray()
+        start = 0
+        records = {b'#SPO': 0, b'#CPO': 0}
+        while start < len(self.data):
+          size, kind = struct.unpack_from('<I4s', self.data, start)
+          datagram = bytearray(self.data[start:start + size])
+          if kind in records:
+            if records[kind] % step == 0:
+              struct.pack_into('<f', datagram, 20 + struct.unpack_from('<H', datagram, 20)[0] + 28, missing)
+            records[kind] += 1
+          if kind != b'#SKM':  # without the motion sensor, which also gives positions and speeds
+            data += datagram
+          start += size
+        with open(os.path.join(self.dir, 'missing.kmall'), 'wb') as f:
+          f.write(data)
+        run('mbpreprocess', '--input=missing.kmall', '--format=261', '--nav-async=12', cwd=self.dir)
+        for name in 'missing.kmall', 'missing.mb261':
+          time_d, speed = self.rows('mblist', '-F261', '-I' + name, '-OMS')[1]
+          self.assertAlmostEqual(time_d, ping, delta=0.001)
+          self.assertAlmostEqual(speed, 14.8, delta=0.3)
+
+  def testShipAtRest(self):
+    """If the ship stands still in the navigation file of the user, the logged speed of a ping is not used."""
+    with open(os.path.join(self.dir, 'rest.kmall'), 'wb') as f:
+      f.write(self.data)
+    times = [row[0] for row in self.rows('mblist', '-F261', '-Irest.kmall', '-OM')]
+    with open(os.path.join(self.dir, 'rest.txt'), 'w') as f:
+      for i in range(int(times[-1] - times[0]) + 20):
+        f.write('%.1f -70.0 40.0 0.0\n' % (times[0] - 10.0 + i))
+    run('mbpreprocess', '--input=rest.kmall', '--format=261', '--nav-file=rest.txt', '--nav-file-format=1', cwd=self.dir)
+    with open(os.path.join(self.dir, 'rest.mb261'), 'rb') as f:
+      data = f.read()
+    speeds = []
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from('<I4s', data, start)
+      if kind == b'#XMT':  # the values that mbpreprocess stored
+        speeds.append(struct.unpack_from('<f', data, start + 24 + struct.unpack_from('<H', data, start + 24)[0] + 40)[0])
+      start += size
+    self.assertGreaterEqual(len(speeds), len(times))
+    self.assertEqual(max(speeds), 0.0)
+
   def testPositionsOfTheSystemInUse(self):
     """mbnavlist lists the positions of the position system that the sonar uses, each with the time that the sonar uses."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb261',
