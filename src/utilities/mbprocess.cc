@@ -278,6 +278,36 @@ int check_ss_for_bath(int verbose, int nbath, char *beamflag, double *bath, doub
   return (status);
 }
 /*--------------------------------------------------------------------*/
+/* Adds a line of a correction file to its table and counts its angles. A line without values, such as an
+   empty line at the end of the file, is not an angle. */
+static void add_corrangle(const char *line, int ncorrangle, struct mbprocess_sscorr_struct *corrtable) {
+  double angle;
+  double amplitude;
+  double sigma = 0.0;
+  if (sscanf(line, "%lf %lf %lf", &angle, &amplitude, &sigma) < 2)
+    return;
+  if (corrtable->nangle < ncorrangle) {
+    corrtable->angle[corrtable->nangle] = angle;
+    corrtable->amplitude[corrtable->nangle] = amplitude;
+    corrtable->sigma[corrtable->nangle] = sigma;
+  }
+  corrtable->nangle++;
+}
+/*--------------------------------------------------------------------*/
+/* Checks that all tables of a correction file have the number of angles that the file says, so that a file
+   that is not complete is not used. */
+static bool check_corrtables(const char *file, int ncorrtable, int ncorrangle,
+                             const struct mbprocess_sscorr_struct *corrtable) {
+  for (int i = 0; i < ncorrtable; i++) {
+    if (corrtable[i].nangle < 1 || corrtable[i].nangle != ncorrangle) {
+      fprintf(stderr, "\nTable %d of correction file <%s> has %d angles instead of %d\n", i, file, corrtable[i].nangle,
+              ncorrangle);
+      return (false);
+    }
+  }
+  return (true);
+}
+/*--------------------------------------------------------------------*/
 int get_corrtable(int verbose, double time_d, int ncorrtable, int ncorrangle, struct mbprocess_sscorr_struct *corrtable,
                   struct mbprocess_sscorr_struct *corrtableuse, int *error) {
   if (verbose >= 2) {
@@ -3174,28 +3204,26 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       exit(MB_ERROR_OPEN_FAIL);
     }
     while ((result = fgets(buffer, MBP_FILENAMESIZE, tfp)) == buffer) {
-      /* deal with amplitude correction tables */
+      /* deal with amplitude correction tables, numbered as they come so that files of tables can be joined */
       if (strncmp(buffer, "# table:", 8) == 0) {
-        /* nget = */ sscanf(buffer, "# table:%d", &itable);
-        nampcorrtable++;
+        itable = nampcorrtable++;
         ampcorrtable[itable].nangle = 0;
       }
+      else if (nampcorrtable == 0)
+        continue;
       else if (strncmp(buffer, "# time:", 7) == 0)
         /* nget = */ sscanf(buffer, "# time: %d/%d/%d %d:%d:%d.%d %lf", &time_i[0], &time_i[1], &time_i[2], &time_i[3],
                       &time_i[4], &time_i[5], &time_i[6], &(ampcorrtable[itable].time_d));
-      else if (buffer[0] != '#') {
-        const int nget = sscanf(buffer, "%lf %lf %lf", &(ampcorrtable[itable].angle[ampcorrtable[itable].nangle]),
-                      &(ampcorrtable[itable].amplitude[ampcorrtable[itable].nangle]),
-                      &(ampcorrtable[itable].sigma[ampcorrtable[itable].nangle]));
-        (ampcorrtable[itable].nangle)++;
-        if (nget != 3) {
-          fprintf(stderr, "\ndbg5  Error parsing line in sidescan correction file in program <%s>\n",
-                  program_name);
-          fprintf(stderr, "dbg5       line: %s\n", buffer);
-        }
-      }
+      else if (buffer[0] != '#')
+        add_corrangle(buffer, nampcorrangle, &ampcorrtable[itable]);
     }
     fclose(tfp);
+
+    /* check for good amplitude correction data */
+    if (!check_corrtables(process->mbp_ampcorrfile, nampcorrtable, nampcorrangle, ampcorrtable)) {
+      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+      exit(MB_ERROR_BAD_DATA);
+    }
 
     /* force amplitude correction tables to be symmetric if desired */
     if (process->mbp_ampcorr_symmetry == MBP_AMPCORR_SYMMETRIC) {
@@ -3213,13 +3241,6 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           ampcorrtable[itable].sigma[j] = ampcorrtable[itable].sigma[i];
         }
       }
-    }
-
-    /* check for good amplitude correction data */
-    if (nampcorrtable < 1) {
-      fprintf(stderr, "\nNo amplitude correction tables read from file <%s>\n", process->mbp_ampcorrfile);
-      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
     }
 
     /* give the statistics */
@@ -3305,28 +3326,26 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       exit(MB_ERROR_OPEN_FAIL);
     }
     while ((result = fgets(buffer, MBP_FILENAMESIZE, tfp)) == buffer) {
-      /* deal with sidescan correction tables */
+      /* deal with sidescan correction tables, numbered as they come so that files of tables can be joined */
       if (strncmp(buffer, "# table:", 8) == 0) {
-        /* nget = */ sscanf(buffer, "# table:%d", &itable);
-        nsscorrtable++;
+        itable = nsscorrtable++;
         sscorrtable[itable].nangle = 0;
       }
+      else if (nsscorrtable == 0)
+        continue;
       else if (strncmp(buffer, "# time:", 7) == 0)
         /* nget = */ sscanf(buffer, "# time: %d/%d/%d %d:%d:%d.%d %lf", &time_i[0], &time_i[1], &time_i[2], &time_i[3],
                       &time_i[4], &time_i[5], &time_i[6], &(sscorrtable[itable].time_d));
-      else if (buffer[0] != '#') {
-        const int nget = sscanf(buffer, "%lf %lf %lf", &(sscorrtable[itable].angle[sscorrtable[itable].nangle]),
-                      &(sscorrtable[itable].amplitude[sscorrtable[itable].nangle]),
-                      &(sscorrtable[itable].sigma[sscorrtable[itable].nangle]));
-        (sscorrtable[itable].nangle)++;
-        if (nget != 3) {
-          fprintf(stderr, "\ndbg5  Error parsing line in sidescan correction file in program <%s>\n",
-                  program_name);
-          fprintf(stderr, "dbg5       line: %s\n", buffer);
-        }
-      }
+      else if (buffer[0] != '#')
+        add_corrangle(buffer, nsscorrangle, &sscorrtable[itable]);
     }
     fclose(tfp);
+
+    /* check for good sidescan correction data */
+    if (!check_corrtables(process->mbp_sscorrfile, nsscorrtable, nsscorrangle, sscorrtable)) {
+      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
+      exit(MB_ERROR_BAD_DATA);
+    }
 
     /* force sidescan correction tables to be symmetric if desired */
     if (process->mbp_sscorr_symmetry == MBP_SSCORR_SYMMETRIC) {
@@ -3344,13 +3363,6 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           sscorrtable[itable].sigma[j] = sscorrtable[itable].sigma[i];
         }
       }
-    }
-
-    /* check for good sidescan correction data */
-    if (nsscorrtable < 1) {
-      fprintf(stderr, "\nNo sidescan correction tables read from file <%s>\n", process->mbp_sscorrfile);
-      fprintf(stderr, "\nProgram <%s> Terminated\n", program_name);
-      exit(*error);
     }
 
     /* give the statistics */

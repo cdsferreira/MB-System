@@ -112,6 +112,9 @@ calculated using the acrosstrack slope in the bathymetry (if available) .
 If the \fB\-T\fP option is used to specify a topography grid of the area
 of interest, then the grazing angle is calculated using that grid rather
 than any bathymetry data within the file being processed.
+Files of tables can be joined in the order of time, for instance to use the
+tables of a whole line for each of its files. \fBmbprocess\fP stops if a table
+does not have the number of angles given in its header.
 
 If the values are in dB, and therefore log scaled, then the corrections
 are subtracted from the raw values and then the value of the correction

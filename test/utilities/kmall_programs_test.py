@@ -529,6 +529,32 @@ class KmallProgramsTest(unittest.TestCase):
       with self.subTest(name=name, value=value):
         self.assertEqual(self.processed('AMPCORRFILE:empty.aga', name, fields='M#zB'), before)
 
+  def testFilesOfCorrectionTables(self):
+    """Files of correction tables can be joined and can have empty lines, and a file that is not complete is not used."""
+    run('mbbackangle', '-F261', '-Iraw.mb261', '-A1', '-P1', cwd=self.dir)
+    with open(os.path.join(self.dir, 'raw.mb261.aga')) as f:
+      tables = f.read()
+    self.assertEqual(tables.count('# table:'), 2)
+    earlier = re.sub(r'(# time:.* )([0-9.]+)', lambda m: '%s%.6f' % (m.group(1), float(m.group(2)) - 3600.0), tables)
+    self.assertNotEqual(earlier, tables)
+
+    def corrected(text):
+      with open(os.path.join(self.dir, 'tables.aga'), 'w') as f:
+        f.write(text)
+      return self.processed('AMPCORRFILE:tables.aga', 'AMPCORRTYPE:0', fields='M#B')
+
+    expected = corrected(tables)
+    self.assertNotEqual(expected, self.processed('DRAFTOFFSET:0.0', fields='M#B'))
+    for name, text in ('empty lines', tables.replace('#\n#\n', '\n\n')), ('joined', earlier + tables):
+      with self.subTest(name=name):
+        values = corrected(text)
+        self.assertEqual([row[:2] for row in values], [row[:2] for row in expected])
+        self.assertLess(max(abs(row[2] - other[2]) for row, other in zip(values, expected)), 0.01)
+    for name, size in ('in the last table', len(tables) - 500), ('after the last header', tables.rindex('# nangles:') + 16):
+      with self.subTest(cut=name):
+        with self.assertRaisesRegex(AssertionError, 'Table 1 of correction file .* angles instead of 81'):
+          corrected(tables[:size])
+
   def testMbsetCommands(self):
     """The limits of a cut can be given in all ways, and commands that are not right are reported and not used."""
     before = self.rows('mblist', '-F261', '-Iraw.mb261', '-MA', '-OM#z')
