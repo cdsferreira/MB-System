@@ -176,9 +176,9 @@ recalculating the bathymetry in that swathfile by \fBmbprocess\fP
 by modifying the associated parameter file. With \fImode\fP=1 the first SVP of
 each file is then output too, even if it is the same as that of another file.
 \fBmbprocess\fP then uses the beam angles as they are in the data (ANGLEMODE 0).
-For Kongsberg kmall data (format 261) it corrects them for the difference between
-the sound speed measured at the sonar and that of the SVP (ANGLEMODE 1), because
-the beams were formed with the measured sound speed.
+For Kongsberg data (formats 56, 57, 58, 59 and 261) it corrects them for the
+difference between the sound speed measured at the sonar and that of the SVP
+(ANGLEMODE 1), because the beams were formed with the measured sound speed.
 .TP
 .B \-\-bounds=west/east/south/north \-Rwest/east/south/north
 When the \fB\-S\fP option has been specified, this option sets the longitude

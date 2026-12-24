@@ -194,5 +194,52 @@ class MbsvplistKmallTest(unittest.TestCase):
           os.remove(os.path.join(self.dir, name + '.par'))
 
 
+class MbsvplistKongsbergTest(unittest.TestCase):
+  """Real data of the older Kongsberg formats. The sonar formed the beams with the sound speed measured at the sonar."""
+
+  def setUp(self):
+    self.bin = os.path.abspath('../../src/utilities')
+    self.testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    tmp = tempfile.TemporaryDirectory()
+    self.addCleanup(tmp.cleanup)
+    self.dir = tmp.name
+
+  def run_program(self, *args):
+    return subprocess.run([os.path.join(self.bin, args[0])] + list(args[1:]), cwd=self.dir, check=True,
+                          capture_output=True, text=True).stdout
+
+  def soundings(self, name):
+    return [[float(value) for value in line.split()] for line in
+            self.run_program('mblist', '-F57', '-I', name, '-MA', '-O#zD').splitlines()]
+
+  def testRecalculatedDepths(self):
+    """One EM120 ping of RV Nathaniel B. Palmer (cruise NBP1403), 2900 m deep. The sound speed measured at the sonar is
+    6.6 m/s above that of the profile."""
+    with open(os.path.join(self.testdata, 'mb56', 'nbp1403-filtered-em120.mb56'), 'rb') as f:
+      data = f.read()
+    end = 0  # the file has three pings, each with its own profile and installation datagram: keep the first one
+    while end == 0 or data[end + 5:end + 6] != b'I':
+      end += 4 + struct.unpack_from('<I', data, end)[0]
+    with open(os.path.join(self.dir, 'line.mb56'), 'wb') as f:
+      f.write(data[:end])
+    self.run_program('mbpreprocess', '--input=line.mb56', '--format=56')
+    self.run_program('mbsvplist', '-F57', '-Iline.mb57', '-P')
+    self.run_program('mbprocess', '-F57', '-Iline.mb57')
+    before, after = self.soundings('line.mb57'), self.soundings('linep.mb57')
+    self.assertGreater(len(before), 180)
+    self.assertEqual([row[0] for row in after], [row[0] for row in before])
+    outer = [new[1] - old[1] for old, new in zip(before, after) if abs(old[2]) > old[1]]
+    self.assertGreater(len(outer), 50)
+    self.assertLess(max(abs(difference) for difference in outer), 3.0)
+    self.assertLess(abs(sum(outer)) / len(outer), 1.0)
+
+  def testAngleMode(self):
+    shutil.copyfile(os.path.join(self.testdata, 'mb58', '0008_20111219_210356_METEOR_EM122.snipped.all'),
+                    os.path.join(self.dir, 'line.mb58'))
+    self.run_program('mbsvplist', '-F58', '-Iline.mb58', '-P')
+    with open(os.path.join(self.dir, 'line.mb58.par')) as f:
+      self.assertIn('ANGLEMODE 1\n', f.read())
+
+
 if __name__ == '__main__':
   unittest.main()
