@@ -65,6 +65,8 @@ data values, and the geographic bounding box of the data.
 The depth given for the first and the last data record is that of the good
 sounding nearest to the track. If a record has neither a good
 sounding nor an altitude, the depth comes from the nearest record that has one.
+In raw Kongsberg KMALL files (*.kmall) the speed of the first record is mostly 0, because this ping is
+older than the first motion record; in the files of \fBmbpreprocess\fP (*.mb261) it is filled in.
 The data counts include the total number of bathymetry,
 amplitude, and sidescan values read. These totals may be less
 than the maximum possible (number of data records times the

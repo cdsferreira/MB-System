@@ -307,7 +307,11 @@ The commands found in parameter files are:
           heave = positive down. The beam angles are changed
           by the difference between these values and the
           stored ones at the time of the ping, and the heave
-          is only stored. For another attitude than that of
+          is only stored. Preprocess the files of a line
+          together (in one datalist) before this: the first
+          ping of a file that was preprocessed alone can hold
+          the roll at its first echo and not at its own time.
+          For another attitude than that of
           the data \-\-attitude\-file of mbpreprocess is more
           accurate, which uses it at the time of each echo.
 
@@ -644,7 +648,7 @@ The commands found in parameter files are:
         sets amplitude correction file path
         [no default]
    AMPCORRTYPE mode
-        sets sidescan correction type [0]
+        sets amplitude correction type [0]
           0: correction by subtraction (dB scale)
           1: correction by division (linear scale)
    AMPCORRSYMMETRY boolean
