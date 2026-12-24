@@ -1022,7 +1022,7 @@ int mb_swathbounds(int verbose, int checkgood, int nbath, int nss,
 		}
 	}
 
-	/* get min max of non-null pixels */
+	/* get min max of non-null pixels, values in dB can be negative */
 	if (nss > 0) {
 		*ipixelport = nss / 2;
 		*ipixelcntr = *ipixelport;
@@ -1032,7 +1032,7 @@ int mb_swathbounds(int verbose, int checkgood, int nbath, int nss,
 		double distmin = 0.0;
 		bool found = false;
 		for (int i = 0; i < nss; i++) {
-			if (ss[i] > 0.0) {
+			if (ss[i] > MB_SIDESCAN_NULL && ss[i] != 0.0) {
 				if (!found) {
 					*ipixelport = i;
 					*ipixelcntr = i;

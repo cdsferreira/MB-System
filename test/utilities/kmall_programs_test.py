@@ -149,6 +149,19 @@ class KmallProgramsTest(unittest.TestCase):
       for a, b in zip(xyz, expected):
         self.assertAlmostEqual(a, b, delta=0.15)
 
+  def testMblistCenterPixel(self):
+    """mblist -Ob gives the sidescan of the pixel nearest to the track, values in dB below zero too."""
+    em1000 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata', 'mb51', 'tahoe_98_134.0.em1000.mb51')
+    for path, kind in ('raw.mb261', '261'), (em1000, '51'):
+      with self.subTest(format=kind):
+        nearest = {}
+        for time, value, distance in self.rows('mblist', '-F' + kind, '-I' + path, '-NA', '-OMbd'):
+          if time not in nearest or abs(distance) < abs(nearest[time][1]):
+            nearest[time] = value, distance
+        self.assertEqual(len(nearest), 2)
+        self.assertEqual(self.rows('mblist', '-F' + kind, '-I' + path, '-OMb'),
+                         [[time, value] for time, (value, _) in sorted(nearest.items())])
+
   def testMblistAveragesPings(self):
     """mblist -P2 gives one ping with the averages of the two pings."""
     first, second = self.rows('mblist', '-F261', '-Iraw.mb261', '-OMXY')
