@@ -227,7 +227,9 @@ The navigation, sensor depth, heading, attitude and altitude data of all files o
 are put in time order and merged with the survey data of all files whose format takes these
 data from separate records. The files can therefore
 be listed in any order, and pings near the start or end of a file can use data logged in the
-file before or after it. If the data of two files overlap by more than 60 seconds, as those
+file before or after it. A file that has no records of a kind keeps its own values if only files
+of other formats have them, because these can come from another platform, unless the source of
+the data is given with an option. If the data of two files overlap by more than 60 seconds, as those
 of two sonars or vessels can, \fBmbpreprocess\fP prints a warning: their pings can get each
 other's values, and the files should be preprocessed separately. The options
 \fB--kluge-time-jumps\fP, \fB--kluge-ancilliary-time-jumps\fP and

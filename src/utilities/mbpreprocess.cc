@@ -1830,8 +1830,9 @@ int main(int argc, char **argv) {
   /* output files and the input file of each */
   std::map<std::string, std::string> output_files;
 
-  /* files read, and where the samples of each start in the ancillary data tables */
+  /* files read, their formats, and where the samples of each start in the ancillary data tables */
   std::vector<std::string> input_files;
+  std::vector<int> input_formats;
   std::vector<int> nav_starts;
   std::vector<int> sensordepth_starts;
   std::vector<int> heading_starts;
@@ -2148,6 +2149,7 @@ int main(int argc, char **argv) {
 	
 			/* note where the samples of this file start in the ancillary data tables */
 			input_files.push_back(ifile);
+			input_formats.push_back(iformat);
 			nav_starts.push_back(n_nav);
 			sensordepth_starts.push_back(n_sensordepth);
 			heading_starts.push_back(n_heading);
@@ -2563,6 +2565,27 @@ int main(int argc, char **argv) {
   /* end first pass through data */
 
   /*-------------------------------------------------------------------*/
+
+  /* a source that is not chosen by an option is only filled from files of the same format, because
+      files of another format can hold the data of another platform */
+  const auto no_records = [&](int format, const std::vector<int> &starts, int num) {
+    for (size_t i = 0; i < input_files.size(); i++) {
+      if (input_formats[i] == format && (i + 1 < starts.size() ? starts[i + 1] : num) > starts[i])
+        return false;
+    }
+    return true;
+  };
+  for (size_t i = 0; i < input_files.size(); i++) {
+    file_sources &source = sources[input_files[i]];
+    if (nav_mode_option == MBPREPROCESS_MERGE_OFF && no_records(input_formats[i], nav_starts, n_nav))
+      source.no_nav = true;
+    if (sensordepth_mode_option == MBPREPROCESS_MERGE_OFF && no_records(input_formats[i], sensordepth_starts, n_sensordepth))
+      source.no_sensordepth = true;
+    if (heading_mode_option == MBPREPROCESS_MERGE_OFF && no_records(input_formats[i], heading_starts, n_heading))
+      source.no_heading = true;
+    if (attitude_mode_option == MBPREPROCESS_MERGE_OFF && no_records(input_formats[i], attitude_starts, n_attitude))
+      source.no_attitude = true;
+  }
 
   /* the files of a datalist can be in any order, but the ancillary data must be in time order */
   std::set<std::pair<int, int>> overlaps;

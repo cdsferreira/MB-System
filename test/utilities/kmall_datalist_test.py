@@ -245,6 +245,21 @@ class KmallDatalistTest(unittest.TestCase):
     self.assertNotEqual(pings(outputs, 'vehicle.mb261'), pings(self.preprocess([vehicle])[0], 'vehicle.mb261'))
     self.assertTrue(pings(outputs, 'ship.mb261') == pings(self.preprocess([ship])[0], 'ship.mb261'))
 
+  def testOtherFormats(self):
+    # Files of older formats without navigation, motion or sensor depth records keep their own values if the
+    # datalist also has a KMALL file with such records.
+    for name, mbformat, directory in (('tahoe_98_134.0.em1000.mb51', 51, 'mb51'),
+                                      ('TN136HS.309.snipped.mb56', 56, 'mb56')):
+      with open(os.path.join(self.testdata, directory, name), 'rb') as f:
+        files = [('vehicle.kmall', 261, with_sensor_depth(self.kmall, 1000.0)), (name, mbformat, f.read())]
+      alone = self.preprocess(files[1:])[0]
+      together = self.preprocess(files)[0]
+      self.assertIn('vehicle.mb261', together)
+      for output in alone:
+        # the .inf file has the name of the folder
+        if not output.endswith('.inf'):
+          self.assertTrue(alone[output] == together[output], output)
+
   def testSensorDepthOfTwoVehicles(self):
     """The data of depth sensors are put in time order too."""
     files = [('first.kmall', 261, with_sensor_depth(self.kmall, 100.0)),
