@@ -222,6 +222,18 @@ class MbcopyTest(unittest.TestCase):
           self.assertIn(b'  Survey note\n', comments)
           self.assertIn(b'  Output MBIO format: %d\n' % target_format, comments)
 
+  def testCommentsBeforePings(self):
+    # mbcopy writes its comments before the first ping. The drivers of these formats took the numbers of beams and pixels from a
+    # record that was not set for them. On Linux new memory is filled with a number, so that they cannot be zero by chance.
+    filled = dict(os.environ, MALLOC_PERTURB_='192')
+    with tempfile.TemporaryDirectory() as folder:
+      name = self.kmall(folder)[1]
+      for target_format in 61, 62, 63, 64, 81, 82, 101:
+        with self.subTest(target=target_format):
+          code, messages = self.copy(folder, name, 'other', '-F261/%d' % target_format, '-B2030/1/1/0/0/0', '-E2031/1/1/0/0/0',
+                                     env=filled)
+          self.assertEqual(0, code, messages)
+
   def testUnsupportedCopy(self):
     # Files of these formats need more than the values of the pings: no output file may be made that cannot be read.
     with tempfile.TemporaryDirectory() as folder:

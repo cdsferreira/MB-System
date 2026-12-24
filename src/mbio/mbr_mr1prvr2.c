@@ -651,10 +651,15 @@ int mbr_mr1prvr2_wr_data(int verbose, void *mbio_ptr, char *store_ptr, int *erro
 	if (!mb_io_ptr->fileheader && store->kind == MB_DATA_COMMENT) {
 		/* add comment to string mb_io_ptr->hdr_comment
 		    to be be written in file header */
+		const bool first = mb_io_ptr->hdr_comment == NULL;
 		mb_io_ptr->hdr_comment_size += strlen(store->comment) + 2;
 		status = mb_reallocd(verbose, __FILE__, __LINE__, mb_io_ptr->hdr_comment_size, (void **)&(mb_io_ptr->hdr_comment), error);
-		strcat(mb_io_ptr->hdr_comment, store->comment);
-		strcat(mb_io_ptr->hdr_comment, "\n");
+		if (status == MB_SUCCESS) {
+			if (first)
+				mb_io_ptr->hdr_comment[0] = '\0';
+			strcat(mb_io_ptr->hdr_comment, store->comment);
+			strcat(mb_io_ptr->hdr_comment, "\n");
+		}
 	}
 
 	/* if data and file header not written */

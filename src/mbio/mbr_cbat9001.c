@@ -274,6 +274,8 @@ int mbr_alm_cbat9001(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->data_structure_size = 0;
 	status = mb_mallocd(verbose, __FILE__, __LINE__, mb_io_ptr->structure_size, (void **)&mb_io_ptr->raw_data, error);
 	status = mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_reson_struct), (void **)&mb_io_ptr->store_data, error);
+	if (status == MB_SUCCESS)
+		memset(mb_io_ptr->store_data, 0, sizeof(struct mbsys_reson_struct));
 
 	/* initialize everything to zeros */
 	mbr_zero_cbat9001(verbose, mb_io_ptr->raw_data, error);

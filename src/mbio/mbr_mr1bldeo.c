@@ -226,6 +226,8 @@ int mbr_alm_mr1bldeo(int verbose, void *mbio_ptr, int *error) {
 	mb_io_ptr->data_structure_size = 0;
 	int status = mb_mallocd(verbose, __FILE__, __LINE__, mb_io_ptr->structure_size, (void **)&mb_io_ptr->raw_data, error);
 	status &= mb_mallocd(verbose, __FILE__, __LINE__, sizeof(struct mbsys_mr1b_struct), (void **)&mb_io_ptr->store_data, error);
+	if (status == MB_SUCCESS)
+		memset(mb_io_ptr->store_data, 0, sizeof(struct mbsys_mr1b_struct));
 
 	/* get pointer to mbio descriptor */
 	mb_io_ptr = (struct mb_io_struct *)mbio_ptr;
