@@ -5119,6 +5119,86 @@ int mb_pr_get_incidence_grid(int verbose, double acrosstrack, double alongtrack,
 	return (status);
 }
 /*--------------------------------------------------------------------*/
+/* How much deeper (m) a topography grid is than the soundings of one ping: the
+   median, over the usable soundings, of the depth of the nearest grid cell minus
+   the depth of the sounding. A grid made from processed data holds the tide and
+   the other depth corrections of mbprocess, which the soundings of the unprocessed
+   file do not, and a grid can also refer to another vertical datum. The sonar depth
+   that goes with the soundings plus this offset is the sonar depth for
+   mb_pr_get_incidence_grid(), so that the sonar has its measured height above the
+   grid. When fewer than MB_PR_GRID_OFFSET_NMIN usable soundings lie on the grid, the
+   offset of the ping before is left as it is and the function returns MB_FAILURE with
+   MB_ERROR_NOT_ENOUGH_DATA. As long as no ping of the file had enough usable ones
+   (known is false, set to true here), the flagged soundings are taken as well.
+   work holds nbath values. Used by mbbackangle and mbprocess. */
+int mb_pr_get_grid_offset(int verbose, int nbath, const char *beamflag, const double *bath, const double *bathacrosstrack,
+                          const double *bathalongtrack, double navlon, double navlat, double mtodeglon, double mtodeglat,
+                          double headingx, double headingy, int n_columns, int n_rows, double xmin, double ymin, double dx,
+                          double dy, float nodatavalue, const float *data, double *work, bool *known, double *offset,
+                          int *error) {
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> called\n", __func__);
+		fprintf(stderr, "dbg2  Input arguments:\n");
+		fprintf(stderr, "dbg2       verbose:         %d\n", verbose);
+		fprintf(stderr, "dbg2       nbath:           %d\n", nbath);
+		fprintf(stderr, "dbg2       navlon:          %f\n", navlon);
+		fprintf(stderr, "dbg2       navlat:          %f\n", navlat);
+		fprintf(stderr, "dbg2       mtodeglon:       %g\n", mtodeglon);
+		fprintf(stderr, "dbg2       mtodeglat:       %g\n", mtodeglat);
+		fprintf(stderr, "dbg2       headingx:        %f\n", headingx);
+		fprintf(stderr, "dbg2       headingy:        %f\n", headingy);
+		fprintf(stderr, "dbg2       grid:            %d x %d from %f %f by %g %g\n", n_columns, n_rows, xmin, ymin, dx,
+		        dy);
+		fprintf(stderr, "dbg2       known:           %d\n", *known);
+		fprintf(stderr, "dbg2       offset:          %f\n", *offset);
+	}
+
+	int status = MB_SUCCESS;
+	*error = MB_ERROR_NO_ERROR;
+
+	int n = 0;
+	for (int ipass = 0; ipass < (*known ? 1 : 2) && n < MB_PR_GRID_OFFSET_NMIN; ipass++) {
+		n = 0;
+		for (int i = 0; i < nbath && data != NULL; i++) {
+			if (ipass == 0 ? mb_beam_ok(beamflag[i]) : !mb_beam_check_flag_null(beamflag[i])) {
+				const double east = headingy * bathacrosstrack[i] + headingx * bathalongtrack[i];
+				const double north = -headingx * bathacrosstrack[i] + headingy * bathalongtrack[i];
+				const double x = (navlon + east * mtodeglon - xmin + 0.5 * dx) / dx;
+				const double y = (navlat + north * mtodeglat - ymin + 0.5 * dy) / dy;
+				if (x >= 0.0 && x < n_columns && y >= 0.0 && y < n_rows) {
+					const float topo = data[(int)x * n_rows + (int)y];
+					if (topo > nodatavalue)
+						work[n++] = -topo - bath[i];
+				}
+			}
+		}
+		if (ipass == 0 && n >= MB_PR_GRID_OFFSET_NMIN)
+			*known = true;
+	}
+
+	if (n >= MB_PR_GRID_OFFSET_NMIN) {
+		qsort(work, n, sizeof(double), mb_double_compare);
+		*offset = work[n / 2];
+	}
+	else {
+		status = MB_FAILURE;
+		*error = MB_ERROR_NOT_ENOUGH_DATA;
+	}
+
+	if (verbose >= 2) {
+		fprintf(stderr, "\ndbg2  MBIO function <%s> completed\n", __func__);
+		fprintf(stderr, "dbg2  Return values:\n");
+		fprintf(stderr, "dbg2       soundings:       %d\n", n);
+		fprintf(stderr, "dbg2       known:           %d\n", *known);
+		fprintf(stderr, "dbg2       offset:          %f\n", *offset);
+		fprintf(stderr, "dbg2       error:           %d\n", *error);
+		fprintf(stderr, "dbg2  Return status:\n");
+		fprintf(stderr, "dbg2       status:          %d\n", status);
+	}
+
+	return (status);
+}
+/*--------------------------------------------------------------------*/
 /* Insonified seafloor area of one beam, after the Kongsberg EM technical note
    "Backscattering and Seabed Image Reflectivity" (E. Hammerstad, 2000) and
    X. Lurton, "An Introduction to Underwater Acoustics" (2010):
@@ -5201,8 +5281,9 @@ static void mb_pr_bs_geometry(int verbose, const struct mb_pr_bs_geometry_struct
 	if (use_grid) {
 		double mtodeglon, mtodeglat;
 		mb_coor_scale(verbose, geometry->navlat, &mtodeglon, &mtodeglat);
-		if (mb_pr_get_incidence_grid(verbose, acrosstrack, alongtrack, geometry->sensordepth, geometry->navlon, geometry->navlat,
-		                             mtodeglon, mtodeglat, sin(DTR * geometry->heading), cos(DTR * geometry->heading),
+		if (mb_pr_get_incidence_grid(verbose, acrosstrack, alongtrack, geometry->sensordepth + geometry->grid_offset,
+		                             geometry->navlon, geometry->navlat, mtodeglon, mtodeglat,
+		                             sin(DTR * geometry->heading), cos(DTR * geometry->heading),
 		                             geometry->grid_n_columns, geometry->grid_n_rows, geometry->grid_xmin,
 		                             geometry->grid_ymin, geometry->grid_dx, geometry->grid_dy, geometry->grid_nodatavalue,
 		                             geometry->grid_data, geometry->slope_mode == MBP_AMPCORR_USETOPOSLOPE, &incidence,
@@ -5369,6 +5450,7 @@ int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geom
 		fprintf(stderr, "dbg2       slope_mode:       %d\n", geometry->slope_mode);
 		fprintf(stderr, "dbg2       sensordepth:      %f\n", geometry->sensordepth);
 		fprintf(stderr, "dbg2       altitude:         %f\n", geometry->altitude);
+		fprintf(stderr, "dbg2       grid_offset:      %f\n", geometry->grid_offset);
 		fprintf(stderr, "dbg2       beamwidth_along:  %f\n", beamwidth_along);
 		fprintf(stderr, "dbg2       beamwidth_across: %f\n", beamwidth_across);
 		fprintf(stderr, "dbg2       soundspeed:       %f\n", soundspeed);

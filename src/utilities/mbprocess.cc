@@ -1097,6 +1097,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   double slope;
   double bathy;
   double altitude_use;
+  double grid_offset = 0.0;
+  bool grid_offset_known = false;
   double angle;
   double correction;
 
@@ -5682,6 +5684,22 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
     }
 
     /*--------------------------------------------
+      find the height of the topography grid
+      --------------------------------------------*/
+
+    /* the grid can be deeper or shallower than the corrected soundings, for example when only one of them
+        holds the tide - a ping without enough soundings on the grid takes the offset of the ping before */
+    if (grid != nullptr && grid->data != nullptr && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
+      double grid_mtodeglon, grid_mtodeglat;
+      int grid_error = MB_ERROR_NO_ERROR;
+      mb_coor_scale(verbose, navlat, &grid_mtodeglon, &grid_mtodeglat);
+      mb_pr_get_grid_offset(verbose, nbath, beamflag, bath, bathacrosstrack, bathalongtrack, navlon, navlat,
+                            grid_mtodeglon, grid_mtodeglat, sin(heading * DTR), cos(heading * DTR), grid->n_columns,
+                            grid->n_rows, grid->xmin, grid->ymin, grid->dx, grid->dy, grid->nodatavalue, grid->data,
+                            depthsmooth, &grid_offset_known, &grid_offset, &grid_error);
+    }
+
+    /*--------------------------------------------
       reduce amplitude and sidescan to backscattering strength
       with the insonified area of the actual seafloor
       --------------------------------------------*/
@@ -5731,6 +5749,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           geometry.grid_dy = grid->dy;
           geometry.grid_nodatavalue = grid->nodatavalue;
           geometry.grid_data = grid->data;
+          geometry.grid_offset = grid_offset;
         }
 
         int amp_state_new = amp_state;
@@ -6003,6 +6022,9 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
       headingx = sin(heading * DTR);
       headingy = cos(heading * DTR);
 
+      /* depth of the sonar at its measured height above the grid */
+      const double sensordepth_grid = sensordepth_use + grid_offset;
+
       /* correct the amplitude if desired */
       if (process->mbp_ampcorr_mode == MBP_AMPCORR_ON && *error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA &&
           nampcorrtable > 0 && nampcorrangle > 0) {
@@ -6021,15 +6043,15 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             bool depth_found = false;
             double incidence_across, incidence_along, slope_across, slope_along, range;
             int incidence_error = MB_ERROR_NO_ERROR;
-            if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth_use, navlon, navlat, mtodeglon, mtodeglat,
+            if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth_grid, navlon, navlat, mtodeglon, mtodeglat,
                                          headingx, headingy, grid->n_columns, grid->n_rows, grid->xmin, grid->ymin,
                                          grid->dx, grid->dy, grid->nodatavalue, grid->data,
                                          process->mbp_ampcorr_slope == MBP_SSCORR_USETOPOSLOPE, &angle, &incidence_across,
                                          &incidence_along, &bathy, &depth_found, &slope_across, &slope_along, &range,
                                          &incidence_error) != MB_SUCCESS) {
               if (!depth_found)
-                bathy = bath[i];
-              mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth_use, 0.0, false, &angle,
+                bathy = bath[i] + grid_offset;
+              mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth_grid, 0.0, false, &angle,
                                           &incidence_along, &slope_across, &range, &incidence_error);
               slope = 0.0;
             }
@@ -6069,7 +6091,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             bool depth_found = false;
             double incidence_across, incidence_along, slope_across, slope_along, range;
             int incidence_error = MB_ERROR_NO_ERROR;
-            if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth_use, navlon, navlat, mtodeglon, mtodeglat,
+            if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth_grid, navlon, navlat, mtodeglon, mtodeglat,
                                          headingx, headingy, grid->n_columns, grid->n_rows, grid->xmin, grid->ymin,
                                          grid->dx, grid->dy, grid->nodatavalue, grid->data,
                                          process->mbp_sscorr_slope == MBP_SSCORR_USETOPOSLOPE, &angle, &incidence_across,
@@ -6077,11 +6099,11 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
                                          &incidence_error) != MB_SUCCESS) {
               if (!depth_found) {
                 if (altitude > 0.0)
-                  bathy = altitude + sensordepth_use;
+                  bathy = altitude + sensordepth_grid;
                 else
-                  bathy = altitude_default + sensordepth_use;
+                  bathy = altitude_default + sensordepth_grid;
               }
-              mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth_use, 0.0, false, &angle,
+              mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth_grid, 0.0, false, &angle,
                                           &incidence_along, &slope_across, &range, &incidence_error);
               slope = 0.0;
             }

@@ -111,7 +111,11 @@ by default but, if the \fB\-Q\fP option is used, will instead be
 calculated using the acrosstrack slope in the bathymetry (if available) .
 If the \fB\-T\fP option is used to specify a topography grid of the area
 of interest, then the grazing angle is calculated using that grid rather
-than any bathymetry data within the file being processed.
+than any bathymetry data within the file being processed. Only the height
+of the sonar above the grid is that measured by the soundings: for each
+ping the grid is moved up or down by the median difference between the
+grid and the usable soundings. The grid can thus hold a tide that is not
+applied to the file yet, or refer to another vertical datum.
 Files of tables can be joined in the order of time, for instance to use the
 tables of a whole line for each of its files. \fBmbprocess\fP stops if a table
 does not have the number of angles given in its header.

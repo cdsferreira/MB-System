@@ -183,6 +183,113 @@ TEST(MbPrGetIncidenceGrid, Gaps) {
   EXPECT_NEAR(1000.0, depth, 1e-3);
 }
 
+// Soundings of a ping heading east on the seafloor of a plane grid that deepens to the east by 10 degrees:
+// they lie 500 m ahead of the sonar, from port to starboard, and are shallower than the grid by a given height.
+struct Ping {
+  static constexpr int kBeams = 41;
+  bool known = false;
+  std::vector<char> beamflag;
+  std::vector<double> bath, acrosstrack, alongtrack, work;
+
+  explicit Ping(double height) : beamflag(kBeams, MB_FLAG_NONE), work(kBeams) {
+    for (int i = 0; i < kBeams; i++) {
+      acrosstrack.push_back(50.0 * (i - kBeams / 2));
+      alongtrack.push_back(500.0);
+      bath.push_back(1000.0 + 500.0 * tan(10.0 * kDegToRad) - height);
+    }
+  }
+
+  int Offset(const PlaneGrid &grid, double *offset, int *error) {
+    return mb_pr_get_grid_offset(0, kBeams, beamflag.data(), bath.data(), acrosstrack.data(), alongtrack.data(), 0.0, 0.0,
+                                 grid.mtodeglon, grid.mtodeglat, 1.0, 0.0, grid.n_columns, grid.n_rows, grid.xmin,
+                                 grid.ymin, grid.dx, grid.dy, grid.nodatavalue, grid.data.data(), work.data(), &known,
+                                 offset, error);
+  }
+};
+
+TEST(MbPrGetGridOffset, TideInTheSoundings) {
+  // the nearest cells lie at most half a cell (6 m) before or behind the soundings: 1 m in depth
+  const PlaneGrid grid(1000.0, 10.0, 0.0);
+  double level = -999.0;
+  int error = MB_ERROR_BAD_PARAMETER;
+  EXPECT_EQ(MB_SUCCESS, Ping(0.0).Offset(grid, &level, &error));
+  EXPECT_EQ(MB_ERROR_NO_ERROR, error);
+  EXPECT_NEAR(0.0, level, 1.0);
+  for (const double height : {3.0, -3.0, 50.0}) {
+    double offset = -999.0;
+    EXPECT_EQ(MB_SUCCESS, Ping(height).Offset(grid, &offset, &error));
+    EXPECT_NEAR(height, offset - level, 1e-6);
+  }
+}
+
+TEST(MbPrGetGridOffset, OutliersAndFlaggedSoundings) {
+  const PlaneGrid grid(1000.0, 10.0, 0.0);
+  double level, offset;
+  int error;
+  Ping(3.0).Offset(grid, &level, &error);
+  // a third of the soundings is flagged, a few others are far off
+  Ping ping(3.0);
+  for (int i = 0; i < Ping::kBeams; i += 3) {
+    ping.bath[i] = 100.0;
+    ping.beamflag[i] = MB_FLAG_FLAG + MB_FLAG_MANUAL;
+  }
+  ping.bath[10] = 200.0;
+  ping.bath[11] = 300.0;
+  EXPECT_EQ(MB_SUCCESS, ping.Offset(grid, &offset, &error));
+  EXPECT_NEAR(level, offset, 1e-6);
+  EXPECT_TRUE(ping.known);
+}
+
+TEST(MbPrGetGridOffset, FlaggedPings) {
+  const PlaneGrid grid(1000.0, 10.0, 0.0);
+  Ping ping(3.0);
+  double level;
+  int error;
+  ping.Offset(grid, &level, &error);
+  for (char &flag : ping.beamflag)
+    flag = MB_FLAG_FLAG + MB_FLAG_MANUAL;
+  // a ping after usable ones keeps their offset, the first pings of a file take that of their flagged soundings
+  double offset = 1.5;
+  EXPECT_EQ(MB_FAILURE, ping.Offset(grid, &offset, &error));
+  EXPECT_EQ(1.5, offset);
+  ping.known = false;
+  EXPECT_EQ(MB_SUCCESS, ping.Offset(grid, &offset, &error));
+  EXPECT_NEAR(level, offset, 1e-6);
+  EXPECT_FALSE(ping.known);
+}
+
+TEST(MbPrGetGridOffset, FewSoundingsOnTheGrid) {
+  PlaneGrid grid(1000.0, 10.0, 0.0);
+  Ping ping(3.0);
+  double level;
+  int error;
+  EXPECT_EQ(MB_SUCCESS, ping.Offset(grid, &level, &error));
+  // cells without data and flagged soundings are left out: the offset of the ping before is kept if too few remain
+  for (int i = 0; i < grid.n_columns; i++)
+    for (int j = grid.n_rows / 2; j < grid.n_rows; j++)
+      grid.data[i * grid.n_rows + j] = grid.nodatavalue;
+  double offset = -999.0;
+  EXPECT_EQ(MB_SUCCESS, ping.Offset(grid, &offset, &error));
+  EXPECT_NEAR(level, offset, 1e-6);
+  int nleft = 0;
+  for (int i = Ping::kBeams - 1; i >= 0; i--)
+    if (nleft++ >= MB_PR_GRID_OFFSET_NMIN - 1)
+      ping.beamflag[i] = MB_FLAG_NULL;
+  offset = 1.5;
+  EXPECT_EQ(MB_FAILURE, ping.Offset(grid, &offset, &error));
+  EXPECT_EQ(MB_ERROR_NOT_ENOUGH_DATA, error);
+  EXPECT_EQ(1.5, offset);
+  ping.beamflag[Ping::kBeams - MB_PR_GRID_OFFSET_NMIN] = MB_FLAG_NONE;
+  EXPECT_EQ(MB_SUCCESS, ping.Offset(grid, &offset, &error));
+  EXPECT_NEAR(level, offset, 1e-6);
+  // soundings beside the grid
+  for (double &distance : ping.alongtrack)
+    distance = 5000.0;
+  offset = 1.5;
+  EXPECT_EQ(MB_FAILURE, ping.Offset(grid, &offset, &error));
+  EXPECT_EQ(1.5, offset);
+}
+
 TEST(MbPrGetInsonifiedArea, BeamLimited) {
   double area = 0.0;
   int regime = -1;

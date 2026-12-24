@@ -759,6 +759,43 @@ class KmallProgramsTest(unittest.TestCase):
           self.compareLevels(self.levels(*corrections, *change), before)
           self.assertAlmostEqual(self.processed(*corrections, *change)[0][2], depth - 3.0, delta=0.004)
 
+  def testGridOfOtherTide(self):
+    """A topography grid is used at the height of the soundings: tables and levels do not depend on its tide or vertical datum."""
+    self.writeCorrections()
+    tide = 'TIDEFILE:tide.txt', 'TIDEFORMAT:1'
+    tables = {}
+    for name, changes in ('low', ()), ('high', tide), ('datum', ('DRAFTOFFSET:-200.0',)):  # the last one lies above zero
+      self.processed(*(changes or ('DRAFTOFFSET:0.0',)))
+      with open(os.path.join(self.dir, 'line.mb-1'), 'w') as f:
+        f.write('casep.mb261 261 1.0\n')
+      run('mbgrid', '--input=line.mb-1', '--data-type=2', '--algorithm=1', '--spacing=0.0005/0.0005/degrees!',
+          '--clip=5/2', '--output=' + name, cwd=self.dir)
+      run('mbbackangle', '-F261', '-Iraw.mb261', '-A1', '-A2', '-Q', '-N87/86.0', '-T' + name + '.grd', cwd=self.dir)
+      tables[name] = []
+      for suffix in 'aga', 'sga':
+        with open(os.path.join(self.dir, 'raw.mb261.' + suffix)) as f:
+          tables[name] += [[float(value) for value in line.split()] for line in f if line.strip() and line[0] != '#']
+    self.assertGreater(len([row for row in tables['low'] if row[2] > 0.0]), 100)
+    first = self.rows('mblist', '-F261', '-Iraw.mb261', '-OM')[0][0]
+    with open(os.path.join(self.dir, 'first.esf'), 'wb') as f:
+      f.write(b''.join(struct.pack('>d2i', first, beam, 1) for beam in range(1600)))
+    for grid in 'high', 'datum':
+      with self.subTest(corrections='tables of mbbackangle', grid=grid):
+        for row, other in zip(tables['low'], tables[grid]):
+          for value, value2 in zip(row, other):
+            self.assertAlmostEqual(value, value2, delta=0.01)
+    for name, corrections in (('table', self.LEVEL_TABLES + ('AMPCORRSLOPE:3', 'SSCORRSLOPE:3')),
+                              ('levels', ('BSLEVELMODE:1', 'BSLEVELSLOPE:3'))):
+      before = self.levels('DRAFTOFFSET:0.0', *corrections, 'AMPSSCORRTOPOFILE:low.grd')
+      for grid, changes in ('low', tide), ('high', ()), ('high', tide), ('datum', ()):
+        with self.subTest(corrections=name, grid=grid, changes=changes[:1]):
+          self.compareLevels(self.levels('DRAFTOFFSET:0.0', *corrections, 'AMPSSCORRTOPOFILE:%s.grd' % grid, *changes), before)
+      with self.subTest(corrections=name, flagged='first ping'):  # its sidescan is corrected with the grid, too
+        flagged, other = [self.levels(*corrections, 'AMPSSCORRTOPOFILE:%s.grd' % grid, 'EDITSAVEFILE:first.esf', 'EDITSAVEMODE:1')
+                          for grid in ('low', 'datum')]
+        self.assertLess(len(flagged[0]), 0.6 * len(before[0]))
+        self.compareLevels(other, flagged, number=1000)
+
   def testSpeedOfRawPings(self):
     """The speed of a ping in a raw file is that of the motion sensor, also if its position is corrected in a step."""
     ping = 1619914420.8908

@@ -731,6 +731,11 @@ The commands found in parameter files are:
    AMPSSCORRTOPOFILE
         Sets topography grid used for correcting amplitude
         and sidescan
+        \- the grid is used at the height of the
+          soundings: for each ping it is moved up or
+          down by the median difference to the corrected
+          soundings, so it can hold another tide or
+          refer to another vertical datum
 
  BACKSCATTER LEVEL REDUCTION (written to the parameter file only when on):
    BSLEVELMODE boolean

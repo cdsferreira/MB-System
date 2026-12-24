@@ -1833,6 +1833,11 @@ int main(int argc, char **argv) {
 			int ntable = 0;
 			double time_d_avg = 0.0;
 			double altitude_avg = 0.0;
+			/* how much deeper the topography grids of -T and of BSLEVELSLOPE are than the soundings */
+			double grid_offset = 0.0;
+			double bs_grid_offset = 0.0;
+			bool grid_offset_known = false;
+			bool bs_grid_offset_known = false;
 
 			/* read and process data */
 			while (error <= MB_ERROR_NO_ERROR) {
@@ -1845,6 +1850,25 @@ int main(int argc, char **argv) {
 				/* Apply ESF Edits if available */
 				if (esf.nedit > 0 && error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA) {
 					status = mb_esf_apply(verbose, &esf, time_d, 0, beams_bath, beamflag, &error);
+				}
+
+				/* the grids can be deeper or shallower than the soundings: a grid of processed data holds the
+				   tide and the other depth corrections of mbprocess, the unprocessed soundings do not - a ping
+				   without enough soundings on the grid takes the offset of the ping before */
+				if (error == MB_ERROR_NO_ERROR && kind == MB_DATA_DATA && (corr_topogrid || bs_grid.data != nullptr)) {
+					int grid_error = MB_ERROR_NO_ERROR;
+					mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);
+					if (corr_topogrid)
+						mb_pr_get_grid_offset(verbose, beams_bath, beamflag, bath, bathacrosstrack, bathalongtrack, navlon, navlat,
+						                      mtodeglon, mtodeglat, sin(heading * DTR), cos(heading * DTR), grid.n_columns,
+						                      grid.n_rows, grid.xmin, grid.ymin, grid.dx, grid.dy, grid.nodatavalue, grid.data,
+						                      depthsmooth, &grid_offset_known, &grid_offset, &grid_error);
+					if (bs_grid.data != nullptr)
+						mb_pr_get_grid_offset(verbose, beams_bath, beamflag, bath, bathacrosstrack, bathalongtrack, navlon, navlat,
+						                      mtodeglon, mtodeglat, sin(heading * DTR), cos(heading * DTR), bs_grid.n_columns,
+						                      bs_grid.n_rows, bs_grid.xmin, bs_grid.ymin, bs_grid.dx, bs_grid.dy,
+						                      bs_grid.nodatavalue, bs_grid.data, depthsmooth, &bs_grid_offset_known,
+						                      &bs_grid_offset, &grid_error);
 				}
 
 				/* recalculate the sidescan as mbprocess will (SSRECALCMODE), so that the
@@ -1912,6 +1936,7 @@ int main(int argc, char **argv) {
 							geometry.grid_dy = bs_grid.dy;
 							geometry.grid_nodatavalue = bs_grid.nodatavalue;
 							geometry.grid_data = bs_grid.data;
+							geometry.grid_offset = bs_grid_offset;
 						}
 						int amp_state_new = amp_state;
 						int ss_state_new = ss_state;
@@ -2111,6 +2136,9 @@ int main(int argc, char **argv) {
 					headingx = sin(heading * DTR);
 					headingy = cos(heading * DTR);
 
+					/* depth of the sonar at its measured height above the topography grid */
+					const double sensordepth_grid = sensordepth + grid_offset;
+
 					/* do the amplitude */
 					double altitude_use = 0.0;
 					if (amplitude_on)
@@ -2131,24 +2159,26 @@ int main(int argc, char **argv) {
 									bool depth_found = false;
 									double incidence_across, incidence_along, slope_across, slope_along, range;
 									int incidence_error = MB_ERROR_NO_ERROR;
-									if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth, navlon, navlat, mtodeglon,
+									if (mb_pr_get_incidence_grid(verbose, bathacrosstrack[i], bathalongtrack[i], sensordepth_grid, navlon, navlat, mtodeglon,
 									                             mtodeglat, headingx, headingy, grid.n_columns, grid.n_rows, grid.xmin,
 									                             grid.ymin, grid.dx, grid.dy, grid.nodatavalue, grid.data, corr_slope, &angle,
 									                             &incidence_across, &incidence_along, &bathy, &depth_found, &slope_across,
 									                             &slope_along, &range, &incidence_error) != MB_SUCCESS) {
 										if (!depth_found && beams_bath == beams_amp && bath[i] > sensordepth) {
-											bathy = bath[i];
+											bathy = bath[i] + grid_offset;
 										}
 										else if (!depth_found) {
 											if (altitude > 0.0)
-												bathy = altitude + sensordepth;
+												bathy = altitude + sensordepth_grid;
 											else
-												bathy = altitude_default + sensordepth;
+												bathy = altitude_default + sensordepth_grid;
 										}
-										mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth, 0.0, false, &angle,
+										mb_pr_get_incidence_profile(verbose, bathacrosstrack[i], bathalongtrack[i], bathy - sensordepth_grid, 0.0, false, &angle,
 										                            &incidence_along, &slope_across, &range, &incidence_error);
 										slope = 0.0;
 									}
+									/* from the vertical datum of the grid to that of the soundings */
+									bathy -= grid_offset;
 								}
 								else if (beams_bath == beams_amp) {
 									status = mb_pr_get_bathyslope(verbose, ndepths, depths, depthacrosstrack, nslopes, slopes,
@@ -2250,21 +2280,23 @@ int main(int argc, char **argv) {
 									bool depth_found = false;
 									double incidence_across, incidence_along, slope_across, slope_along, range;
 									int incidence_error = MB_ERROR_NO_ERROR;
-									if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth, navlon, navlat, mtodeglon,
+									if (mb_pr_get_incidence_grid(verbose, ssacrosstrack[i], ssalongtrack[i], sensordepth_grid, navlon, navlat, mtodeglon,
 									                             mtodeglat, headingx, headingy, grid.n_columns, grid.n_rows, grid.xmin,
 									                             grid.ymin, grid.dx, grid.dy, grid.nodatavalue, grid.data, corr_slope, &angle,
 									                             &incidence_across, &incidence_along, &bathy, &depth_found, &slope_across,
 									                             &slope_along, &range, &incidence_error) != MB_SUCCESS) {
 										if (!depth_found) {
 											if (altitude > 0.0)
-												bathy = altitude + sensordepth;
+												bathy = altitude + sensordepth_grid;
 											else
-												bathy = altitude_default + sensordepth;
+												bathy = altitude_default + sensordepth_grid;
 										}
-										mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth, 0.0, false, &angle,
+										mb_pr_get_incidence_profile(verbose, ssacrosstrack[i], ssalongtrack[i], bathy - sensordepth_grid, 0.0, false, &angle,
 										                            &incidence_along, &slope_across, &range, &incidence_error);
 										slope = 0.0;
 									}
+									/* from the vertical datum of the grid to that of the soundings */
+									bathy -= grid_offset;
 								}
 								else if (beams_bath > 0) {
 									status = mb_pr_get_bathyslope(verbose, ndepths, depths, depthacrosstrack, nslopes, slopes,

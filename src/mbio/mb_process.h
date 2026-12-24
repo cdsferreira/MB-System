@@ -1296,6 +1296,13 @@ int mb_pr_get_incidence_grid(int verbose, double acrosstrack, double alongtrack,
                              const float *data, bool use_slope, double *incidence, double *incidence_across,
                              double *incidence_along, double *depth, bool *depth_found, double *slope_across,
                              double *slope_along, double *range, int *error);
+/* fewest soundings of a ping on the topography grid for mb_pr_get_grid_offset() */
+#define MB_PR_GRID_OFFSET_NMIN 5
+int mb_pr_get_grid_offset(int verbose, int nbath, const char *beamflag, const double *bath, const double *bathacrosstrack,
+                          const double *bathalongtrack, double navlon, double navlat, double mtodeglon, double mtodeglat,
+                          double headingx, double headingy, int n_columns, int n_rows, double xmin, double ymin, double dx,
+                          double dy, float nodatavalue, const float *data, double *work, bool *known, double *offset,
+                          int *error);
 /* seafloor geometry of one ping for mb_pr_get_bs_levels() */
 struct mb_pr_bs_geometry_struct {
   int slope_mode;               /* MBP_AMPCORR_IGNORESLOPE, _USESLOPE, _USETOPO or _USETOPOSLOPE */
@@ -1318,6 +1325,7 @@ struct mb_pr_bs_geometry_struct {
   double grid_dy;
   float grid_nodatavalue;
   const float *grid_data;
+  double grid_offset;           /* how much deeper the grid is than the soundings (m), mb_pr_get_grid_offset() */
 };
 int mb_pr_get_bs_levels(int verbose, const struct mb_pr_bs_geometry_struct *geometry, double beamwidth_along,
                         double beamwidth_across, double soundspeed, bool remove_lambert, double bs_normal, double bs_oblique,
