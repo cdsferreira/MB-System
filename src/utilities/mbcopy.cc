@@ -596,7 +596,7 @@ int mbcopy_xse_to_elacmk2(int verbose, struct mbsys_xse_struct *istore, struct m
 /*--------------------------------------------------------------------*/
 int mbcopy_any_to_mbldeoih(int verbose, int kind, int sensorhead, int sensortype,
                            int *time_i, double time_d, double navlon, double navlat, double speed,
-                           double heading, double draft, double altitude, double roll, double pitch, double heave,
+                           double heading, double draft, double sensordepth, double altitude, double roll, double pitch, double heave,
                            double beamwidth_xtrack, double beamwidth_ltrack, int nbath, int namp, int nss, char *beamflag,
                            double *bath, double *amp, double *bathacrosstrack, double *bathalongtrack, double *ss,
                            double *ssacrosstrack, double *ssalongtrack, char *comment, void *ombio_ptr, void *ostore_ptr,
@@ -630,6 +630,7 @@ int mbcopy_any_to_mbldeoih(int verbose, int kind, int sensorhead, int sensortype
     fprintf(stderr, "dbg2       speed:      %f\n", speed);
     fprintf(stderr, "dbg2       heading:    %f\n", heading);
     fprintf(stderr, "dbg2       draft:      %f\n", draft);
+    fprintf(stderr, "dbg2       sensordepth: %f\n", sensordepth);
     fprintf(stderr, "dbg2       altitude:   %f\n", altitude);
     fprintf(stderr, "dbg2       roll:       %f\n", roll);
     fprintf(stderr, "dbg2       pitch:      %f\n", pitch);
@@ -673,7 +674,7 @@ int mbcopy_any_to_mbldeoih(int verbose, int kind, int sensorhead, int sensortype
     if (kind == MB_DATA_DATA) {
       mb_insert_nav(verbose, ombio_ptr, (void *)ostore, time_i, time_d, navlon, navlat, speed, heading, draft, roll, pitch,
                     heave, error);
-      mb_insert_altitude(verbose, ombio_ptr, (void *)ostore, draft, altitude, error);
+      mb_insert_altitude(verbose, ombio_ptr, (void *)ostore, sensordepth, altitude, error);
     }
     status =
         mb_insert(verbose, ombio_ptr, (void *)ostore, kind, time_i, time_d, navlon, navlat, speed, heading, nbath, namp, nss,
@@ -2035,7 +2036,7 @@ int main(int argc, char **argv) {
         if (merge) {
           status =
               mbcopy_any_to_mbldeoih(verbose, kind, sensorhead, sensortype,
-                                               time_i, time_d, navlon, navlat, speed, heading, draft, altitude,
+                                               time_i, time_d, navlon, navlat, speed, heading, draft, sensordepth, altitude,
                                      roll, pitch, heave, imb_io_ptr->beamwidth_xtrack, imb_io_ptr->beamwidth_ltrack,
                                      nbath, namp, nss, mbeamflag, mbath, iamp, mbathacrosstrack, mbathalongtrack, iss,
                                      issacrosstrack, issalongtrack, comment, ombio_ptr, ostore_ptr, &error);
@@ -2043,7 +2044,7 @@ int main(int argc, char **argv) {
         else {
           status =
               mbcopy_any_to_mbldeoih(verbose, kind, sensorhead, sensortype,
-                                               time_i, time_d, navlon, navlat, speed, heading, draft, altitude,
+                                               time_i, time_d, navlon, navlat, speed, heading, draft, sensordepth, altitude,
                                      roll, pitch, heave, imb_io_ptr->beamwidth_xtrack, imb_io_ptr->beamwidth_ltrack,
                                      nbath, namp, nss, ibeamflag, ibath, iamp, ibathacrosstrack, ibathalongtrack, iss,
                                      issacrosstrack, issalongtrack, comment, ombio_ptr, ostore_ptr, &error);

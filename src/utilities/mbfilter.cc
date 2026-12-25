@@ -625,9 +625,10 @@ int mbcopy_any_to_mbldeoih(int verbose, int system, int kind, int *time_i, doubl
 
 		/* insert data */
 		if (kind == MB_DATA_DATA) {
-			mb_insert_altitude(verbose, ombio_ptr, (void *)ostore, draft, altitude, error);
 			mb_insert_nav(verbose, ombio_ptr, (void *)ostore, time_i, time_d, navlon, navlat, speed, heading, draft, roll, pitch,
 			              heave, error);
+			/* the main program passes the sonar depth in draft - it is set last because mb_insert_nav() adds the heave */
+			mb_insert_altitude(verbose, ombio_ptr, (void *)ostore, draft, altitude, error);
 		}
 		status =
 		    mb_insert(verbose, ombio_ptr, (void *)ostore, kind, time_i, time_d, navlon, navlat, speed, heading, nbath, namp, nss,

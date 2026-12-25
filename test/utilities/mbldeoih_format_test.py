@@ -99,6 +99,22 @@ class MbldeoihFormatTest(unittest.TestCase):
         self.Process('line.mb' + file_format, file_format, 'processed.mb' + file_format, '-PDRAFTOFFSET:0.0')
         self.CheckProject('processed.mb' + file_format, file_format, '--remake-mb166-files', '--fix-sensordepth')
 
+  def testSonarDepthOfCopy(self):
+    expected = self.List('line.mb56', '56', 'cr')
+    self.assertGreater(max(abs(heave) for _, heave in expected), 1.1)
+    self.assertEqual(expected, self.List('line.mb71', '71', 'cr'))
+
+  def testSonarDepthInFbtFileOfMbpreprocess(self):
+    self.Run('mbpreprocess', '--input=line.mb56', '--format=56')
+    fbt = [name for name in os.listdir(self.tmp) if name.endswith('.fbt')]
+    self.assertEqual(1, len(fbt))
+    output = fbt[0][:-len('.fbt')]
+    self.assertEqual(self.List(output, output.rsplit('.mb', 1)[1], 'c'), self.List(fbt[0], '71', 'c'))
+
+  def testSonarDepthOfFilteredFile(self):
+    self.Run('mbfilter', '-F56', '-Iline.mb56', '-A2', '-S1/3/3')
+    self.assertEqual(self.List('line.mb56', '56', 'cr'), self.List('line.mb56.ffs', '71', 'cr'))
+
 
 if __name__ == '__main__':
   unittest.main()

@@ -3532,7 +3532,7 @@ int main(int argc, char **argv) {
               mb_insert_nav(verbose, fmbio_ptr, fstore_ptr, time_i, time_d,
                             navlon, navlat, speed, heading, draft,
                             roll, pitch, heave, &error);
-              mb_insert_altitude(verbose, fmbio_ptr, fstore_ptr, draft, altitude, &error);
+              mb_insert_altitude(verbose, fmbio_ptr, fstore_ptr, sensordepth, altitude, &error);
               status = mb_insert(verbose, fmbio_ptr, fstore_ptr, kind, time_i, time_d,
                                   navlon, navlat, speed, heading, obeams_bath, obeams_amp, opixels_ss,
                                   beamflag, bath, amp, bathacrosstrack, bathalongtrack,
