@@ -37,6 +37,7 @@ set(tests
     mbhistogram_test
     mbhistory_test
     mbinfo_test
+    mbio_comments_test
     mblevitus_test
     mblist_test
     mbmakedatalist_test
@@ -65,6 +66,8 @@ set(tests
     mbtime_test
     mbusbl2fnv_test
     mbvoxelclean_test
+    mgd77_header_test
+    proj_files_test
     r2sonic_format_test
     simrad2_dual_head_test)
 

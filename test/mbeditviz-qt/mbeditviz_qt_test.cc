@@ -39,6 +39,17 @@
  *                                  skipped, elsewhere), which need a display,
  *                                  also an area picked in the map opens the 3D
  *                                  soundings view with the soundings inside it
+ *   mbeditviz_qt_test [--gl | --rhi] --copies FILE FORMAT N
+ *                                  the same with N copies of FILE and its .inf
+ *                                  file, made in a temporary directory
+ *   mbeditviz_qt_test --bounds FILE FORMAT [FILE FORMAT ...]
+ *                                  View All with copies of the FILEs and their
+ *                                  .inf files, then the port and starboard
+ *                                  points of each ping: its outermost usable
+ *                                  beams, or the ship's position if it has no
+ *                                  usable beam; the files together must have
+ *                                  pings with usable beams, with unusable
+ *                                  beams only and without beams
  *   mbeditviz_qt_test [--rhi] --parity-qt LIST EDITS N [OFFSET]
  *                                  edit parity, Qt side (the legacy OpenGL
  *                                  backend, where it is built, 77 elsewhere,
@@ -76,6 +87,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSlider>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <chrono>
 #include <cstdio>
@@ -86,6 +98,7 @@
 #include <cmath>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "mbeditviz_qt_bridge.h"
 #include "mbvq_bridge.h"
@@ -93,6 +106,7 @@
 #include "mbeditviz_qt_controller.h"
 #include "mbeditviz_qt_filelist.h"
 #include "mbeditviz_qt_window.h"
+#include "mbview_qt_test_messages.h"
 #include "mbvq.h"
 #include "mbvq_backend.h"
 #ifdef MBVQ_HAVE_RHI
@@ -273,6 +287,31 @@ const QString kViewAll = mbvq::label_text(":::t\"View\":t\"All\"\"Files\"");
 const QString kViewSelected = mbvq::label_text(":::t\"View\":t\"Selected\"\"Files\"");
 const QString kRemove = mbvq::label_text(":::t\"Remove\":t\"Selected\"\"Files\"");
 
+/* The map has the track of each file. A track's line on the seafloor has points
+   between two pings that lie in different cells of the grid. */
+void check_tracks(int files) {
+  struct mbview_struct *data = nullptr;
+  int tracks = 0, crossing = 0, draped = 0, error = MB_ERROR_NO_ERROR;
+  mbview_getdataptr(0, 0, &data, &error);
+  mbview_getnavcount(0, 0, &tracks, &error);
+  const auto cell = [data](const mbev_ping_struct &ping) {
+    return std::make_pair(static_cast<int>((ping.navlonx - data->primary_xmin) / data->primary_dx),
+                          static_cast<int>((ping.navlaty - data->primary_ymin) / data->primary_dy));
+  };
+  for (int i = 0; i < files; i++) {
+    bool crosses = false;
+    for (int j = 1; j < mbev_files[i].num_pings; j++)
+      crosses = crosses || cell(mbev_files[i].pings[j]) != cell(mbev_files[i].pings[j - 1]);
+    crossing += crosses ? 1 : 0;
+    int pings = 0, points = 0;
+    mbview_getnavpointcount(0, 0, i, &pings, &points, &error);
+    draped += points > 0 ? 1 : 0;
+  }
+  check(tracks == files && draped == crossing,
+        "the map has the tracks of the " + std::to_string(files) + " files, " + std::to_string(draped) + " of the " +
+            std::to_string(crossing) + " that cross grid cells with their line on the seafloor");
+}
+
 }  // namespace
 
 /* open the datalist, Edit mode, View All, Apply: files loaded and gridded */
@@ -426,6 +465,75 @@ int parity_ref(const char *datalist, const char *edits_file) {
   return failures == 0 ? 0 : 1;
 }
 
+/* The port and starboard points of all pings. The positions of unusable beams
+   are never calculated, so a ping without a usable beam has only the ship's.
+   arguments: file, format, file, format, ... */
+int swath_bounds(int count, char **arguments) {
+  QTemporaryDir copies;
+  std::string datalist = copies.filePath(QStringLiteral("copies.mb-1")).toLocal8Bit().toStdString();
+  std::ofstream list(datalist);
+  for (int i = 0; i + 1 < count; i += 2) {
+    const QFileInfo file(QString::fromLocal8Bit(arguments[i]));
+    const QString copy = copies.filePath(file.fileName()), inf = QStringLiteral(".inf");
+    check(QFile::copy(file.filePath(), copy) && QFile::copy(file.filePath() + inf, copy + inf),
+          file.fileName().toStdString() + " and its .inf file are copied");
+    list << file.fileName().toStdString() << ' ' << arguments[i + 1] << '\n';
+  }
+  list.close();
+  int qt_argc = 1;
+  char name[] = "mbeditviz_qt_test";
+  char *qt_argv[] = {name, nullptr};
+  QApplication app(qt_argc, qt_argv);
+  MbeditvizWindow window;
+  window.show();
+  char program[] = "mbeditviz-qt";
+  char opt_i[] = "-I";
+  char *args[] = {program, opt_i, datalist.data(), nullptr};
+  window.controller()->init(3, args);
+  spin(200);
+  window.controller()->setEditMode(false);
+  button(&window, kViewAll)->click();
+  spin(200);
+  check(mbev_num_files == count / 2 && mbev_num_files_loaded == mbev_num_files,
+        "View All loads " + std::to_string(mbev_num_files_loaded) + " files");
+
+  const char *kinds[] = {"pings with usable beams have their points at the outermost ones",
+                         "pings with unusable beams only have their points at the ship",
+                         "pings without beams have their points at the ship"};
+  int pings[3] = {0, 0, 0}, right[3] = {0, 0, 0};
+  for (int i = 0; i < mbev_num_files; i++)
+    for (int j = 0; j < mbev_files[i].num_pings; j++) {
+      const struct mbev_ping_struct &ping = mbev_files[i].pings[j];
+      int port = -1, stbd = -1;
+      for (int k = 0; k < ping.beams_bath; k++) {
+        if (mb_beam_check_flag_unusable(ping.beamflag[k]))
+          continue;
+        if (port < 0 || ping.bathacrosstrack[k] < ping.bathacrosstrack[port])
+          port = k;
+        if (stbd < 0 || ping.bathacrosstrack[k] > ping.bathacrosstrack[stbd])
+          stbd = k;
+      }
+      const int kind = port >= 0 ? 0 : (ping.beams_bath > 0 ? 1 : 2);
+      const double *lon = ping.bathlon, *lat = ping.bathlat;
+      pings[kind]++;
+      if (ping.portlon == (kind == 0 ? lon[port] : ping.navlon) && ping.portlat == (kind == 0 ? lat[port] : ping.navlat) &&
+          ping.stbdlon == (kind == 0 ? lon[stbd] : ping.navlon) && ping.stbdlat == (kind == 0 ? lat[stbd] : ping.navlat))
+        right[kind]++;
+      else
+        std::printf("      file %d ping %d: ship %f %f, port %g %g, starboard %g %g\n", i, j, ping.navlon, ping.navlat,
+                    ping.portlon, ping.portlat, ping.stbdlon, ping.stbdlat);
+    }
+  for (int kind = 0; kind < 3; kind++)
+    check(pings[kind] > 0 && right[kind] == pings[kind],
+          std::to_string(right[kind]) + " of " + std::to_string(pings[kind]) + " " + kinds[kind]);
+
+  window.close();
+  spin(200);
+  check(mbev_num_files_loaded == 0, "Quit unloads the files");
+  std::printf("%d failures\n", failures);
+  return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   /* --rhi: the QRhi backend for the modes that draw */
@@ -454,6 +562,11 @@ int main(int argc, char **argv) {
     mbvq::set_backend(mbvq::Backend::Null);
     return parity_ref(argv[2], argv[3]);
   }
+  if (argc >= 4 && argc % 2 == 0 && std::strcmp(argv[1], "--bounds") == 0) {
+    mbvq::set_backend(mbvq::Backend::Null);
+    start_watchdog(100);
+    return swath_bounds(argc - 2, argv + 2);
+  }
   const char *datalist = nullptr;
   bool gl = argc > 1 && std::strcmp(argv[1], "--gl") == 0;
   if (gl) {
@@ -465,11 +578,23 @@ int main(int argc, char **argv) {
       return 77;
     }
   }
+  QTemporaryDir copies;
+  std::string copies_list;
   if (argc == 3 && std::strcmp(argv[1], "--data") == 0)
     datalist = argv[2];
+  else if (argc == 5 && std::strcmp(argv[1], "--copies") == 0) {
+    copies_list = mbvq_test::make_copies(copies, argv[2], argv[3], std::atoi(argv[4]));
+    if (copies_list.empty()) {
+      std::fprintf(stderr, "mbeditviz_qt_test: could not copy %s and its .inf file\n", argv[2]);
+      return 1;
+    }
+    datalist = copies_list.c_str();
+    start_watchdog(100);
+  }
   else if (argc != 1 || gl || rhi) {
-    std::fprintf(stderr, "usage: mbeditviz_qt_test [[--gl | --rhi] --data datalist] | [--rhi] --parity-qt list edits "
-                         "n [offset] | --parity-ref list edits\n");
+    std::fprintf(stderr, "usage: mbeditviz_qt_test [[--gl | --rhi] (--data datalist | --copies file format n)] | "
+                         "--bounds file format [file format ...] | [--rhi] --parity-qt list edits n [offset] | "
+                         "--parity-ref list edits\n");
     return 2;
   }
   /* before any backend or QApplication: asks_for_help() is pure */
@@ -517,6 +642,9 @@ int main(int argc, char **argv) {
     open->hide();
   }
 
+  /* the "Please Wait..." messages */
+  mbvq_test::check_messages([&window](const QString &text, bool on) { window.controller()->showMessage(text, on); }, check);
+
   if (datalist != nullptr) {
     /* open the datalist as -I does */
     char program[] = "mbeditviz-qt";
@@ -537,7 +665,14 @@ int main(int argc, char **argv) {
           "with files the view buttons are enabled");
 
     /* View All loads the files and asks for the grid parameters */
+    mbvq_test::DrawnMessages drawn;
+    QElapsedTimer work;
+    work.start();
     button(&window, kViewAll)->click();
+    qint64 work_ms = work.elapsed();
+    check(drawn.texts.value(0) == QStringLiteral("Loading files...") &&
+              drawn.texts.value(1).startsWith(QStringLiteral("Loading file 1 of ")),
+          "the first two messages are drawn: " + drawn.texts.mid(0, 2).join(QStringLiteral(" ")).toStdString());
     spin(200);
     QDialog *grid = visible_dialog(&window, "Grid Parameters");
     check(grid != nullptr, "View All shows the grid parameters dialog");
@@ -556,9 +691,17 @@ int main(int argc, char **argv) {
                 std::to_string(mbev_grid_n_columns) + " columns)");
 
       /* Apply makes the grid and opens the map view */
+      work.start();
       button(grid, QStringLiteral("Apply"))->click();
+      work_ms += work.elapsed();
+      /* three or more messages for each file; the first two of each work, and
+         what other drawing shows of them, come on top of ten a second */
+      check(drawn.texts.size() <= 6 + work_ms / 100, "loading and gridding " + std::to_string(files) + " files drew " +
+                                                         std::to_string(drawn.texts.size()) + " messages in " +
+                                                         std::to_string(work_ms) + " ms");
       spin(300);
       check(mbev_grid.status == MBEV_GRID_VIEWED && mbvq::window(0) != nullptr, "Apply makes the grid and opens the map");
+      check_tracks(files);
       check(label_containing(&window, "Grid:").contains(QStringLiteral("Dimensions:")), "the status shows the grid");
       check(!button(&window, kViewAll)->isEnabled() && menu_action(&window, "Options", "Generate New Grid")->isEnabled(),
             "with a grid only Generate New Grid is possible");
