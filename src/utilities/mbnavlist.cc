@@ -698,7 +698,9 @@ int main(int argc, char **argv) {
 					roll = aroll[inav];
 					pitch = apitch[inav];
 					heave = aheave[inav];
-					sensordepth = draft - heave;
+					/* the sonar depth of a survey ping is the one that belongs to its soundings */
+					if (kind != MB_DATA_DATA || n > 1)
+						sensordepth = draft - heave;
 
 					/* calculate course made good and distance */
 					mb_coor_scale(verbose, navlat, &mtodeglon, &mtodeglat);

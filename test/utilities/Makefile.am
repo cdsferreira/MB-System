@@ -86,6 +86,9 @@ check_SCRIPTS += mbinfo_test.py
 TESTS += mbio_comments_test.py
 check_SCRIPTS += mbio_comments_test.py
 
+TESTS += mbldeoih_format_test.py
+check_SCRIPTS += mbldeoih_format_test.py
+
 TESTS += mblevitus_test.py
 check_SCRIPTS += mblevitus_test.py
 

@@ -67,8 +67,8 @@ struct mbsys_ldeoih_struct {
 	                      already corrected for heave if needed,
 	                          sensordepth = transducer_depth
 	                          bath = altitude + sensordepth
-	                          sensordepth = draft - heave
-	                          draft = sensordepth + heave */
+	                          sensordepth = draft + heave
+	                          draft = sensordepth - heave */
 	double altitude;   /* meters */
 
 	/* heading and speed */
