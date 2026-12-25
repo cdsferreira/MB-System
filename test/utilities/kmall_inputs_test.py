@@ -838,12 +838,19 @@ class KmallInputsTest(unittest.TestCase):
       self.assertAlmostEqual(distance(after[swath], after[swath + 1]), separation, delta=0.02)
 
   def testSurveyLatencyReadable(self):
-    """All pings can be read after their times have changed by more than the time between two pings."""
+    """All pings can be read with their sidescan after their times have changed by more than the time between two
+    pings."""
+    def pings_and_pixels():
+      return [self.run_program('mblist', '--input=file.mb261', '--format=261', *options)[0]
+              for options in (['--output-format=N'], ['--output-format=N#b', '--pixel-range=A'])]
+    self.preprocess(self.em304)
+    expected = pings_and_pixels()
+    self.assertEqual(len(expected[0].split()), 2)
+    self.assertGreater(len(expected[1].splitlines()), 1000)
     for latency in ('5', '-5'):
       with self.subTest(latency=latency):
         self.preprocess(self.em304, '--time-latency-constant=' + latency, '--time-latency-apply-survey')
-        listing, _ = self.run_program('mblist', '--input=file.mb261', '--format=261', '--output-format=M')
-        self.assertEqual(len(listing.split()), 2)
+        self.assertEqual(pings_and_pixels(), expected)
 
   def testLatencyTable(self):
     """A time latency that changes with time, given as a table in a platform file (without its line with nan): the values of the

@@ -107,12 +107,12 @@ class KmallTwoSwathsTest(unittest.TestCase):
     self.assertEqual(lines[5].split()[0], 'nodata_value')
     return [None if value == lines[5].split()[1] else float(value) for line in lines[6:] for value in line.split()]
 
-  def single_swaths(self):
+  def single_swaths(self, name='raw.mb261'):
     """Makes four files, each with the soundings and pixels of one swath of one ping. The soundings of the others are
     flagged, and their pixels have no value."""
-    with open(os.path.join(self.dir, 'raw.mb261'), 'rb') as f:
+    with open(os.path.join(self.dir, name), 'rb') as f:
       data = f.read()
-    beams = self.beams('raw.mb261', 'M#z')
+    beams = self.beams(name, 'M#z')
     times = sorted({time for time, _, _ in beams})
     names = []
     for number in range(4):
@@ -135,17 +135,17 @@ class KmallTwoSwathsTest(unittest.TestCase):
         f.write(b'ESFVERSION03\nESF Mode: 0\n'.ljust(1024, b'\0'))
         f.write(b''.join(struct.pack('>dii', time, beam, 1) for time, beam in others))
       run('mbset', '-F261', '-I' + name, '-PEDITSAVEFILE:' + name + '.esf', '-PEDITSAVEMODE:1', cwd=self.dir)
-      run('mbprocess', '-F261', '-I' + name, cwd=self.dir)
+      run('mbprocess', '-F261', '-I' + name, '-P', cwd=self.dir)
       names.append('swath%dp.mb261' % number)
       if os.path.exists(os.path.join(self.dir, names[-1] + '.par')):
         os.remove(os.path.join(self.dir, names[-1] + '.par'))
       self.assertEqual(len(self.beams(names[-1], 'M#z')), len(beams) - len(others))
     return names
 
-  def compare_mosaics(self, *options):
+  def compare_mosaics(self, *options, name='raw.mb261'):
     """Compares a mosaic of the file with one of the same swaths in files of their own. A single cell can differ,
     because the edge of a pixel can lie at its center."""
-    cells = list(zip(self.mosaic(['raw.mb261'], *options), self.mosaic(self.single_swaths(), *options)))
+    cells = list(zip(self.mosaic([name], *options), self.mosaic(self.single_swaths(name), *options)))
     self.assertGreater(len([cell for cell in cells if cell != (None, None)]), 300)
     self.assertLess(len([cell for cell in cells if cell[0] != cell[1] and (None in cell or abs(cell[0] - cell[1]) > 0.01)]),
                     3)
@@ -330,8 +330,23 @@ class KmallTwoSwathsTest(unittest.TestCase):
     self.assertEqual(edits[0], edits[1])
 
   def testMbmosaicPixelWidth(self):
-    """mbmosaic takes the width of the sidescan pixels from the pixels of a swath, not from those of two."""
-    self.compare_mosaics('--data-type=4', '--grid-spacing=3/3/meters!')
+    """mbmosaic takes the width of the sidescan pixels from the pixels of a swath, not from those of two. In the second
+    file the first swath of a ping has no pixels far to starboard, and the second one none far to port, so that the
+    outermost pixels of the ping are in different swaths."""
+    with open(os.path.join(self.dir, 'raw.mb261'), 'rb') as f:
+      data = bytearray(f.read())
+    start = 0
+    while start < len(data):
+      size, kind = struct.unpack_from('<I4s', data, start)
+      if kind == b'#XMS':
+        half = struct.unpack_from('<i', data, start + 28)[0] // 2
+        struct.pack_into('<%df' % (half // 2), data, start + 64 + 4 * (half - half // 4), *[-1.0e9] * (half // 2))
+      start += size
+    with open(os.path.join(self.dir, 'edges.mb261'), 'wb') as f:
+      f.write(data)
+    for name in 'raw.mb261', 'edges.mb261':
+      with self.subTest(name=name):
+        self.compare_mosaics('--data-type=4', '--grid-spacing=3/3/meters!', name=name)
 
   def testMbmosaicAngles(self):
     """mbmosaic uses the right angles of the pixels of a second swath for the priorities."""
