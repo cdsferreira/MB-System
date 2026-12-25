@@ -246,6 +246,9 @@
 
 #define MBSYS_KMBES_NANO pow(10.0, -9.0)
 
+/* Largest time latency of a sensor (s) */
+#define MBSYS_KMBES_TIME_LATENCY_MAX 1.0
+
 /* invalid value flags */
 #define MBSYS_KMBES_INVALID_AMP     0x7F
 #define MBSYS_KMBES_INVALID_SS      0x7FFF

@@ -858,17 +858,22 @@ static bool mbsys_kmbes_transmitter_height(void *store_ptr, bool middle_sector, 
     level, to which the soundings are relative. The transducer depth logged in the MRZ is not this
     one, but as if taken 0.2 to 0.3 s after the ping. Like the sonar, use the installation text and
     the motion samples in the file, which the reader keeps, and not the platform model and the
-    attitude, which the user can change (roll and pitch of the vessel, only used if no motion
-    samples have been read yet). Return false without depth sensor. */
+    attitude, which the user can change (roll and pitch of the vessel, only used if the motion
+    samples that the reader keeps do not reach this time: at the start of a file, or if the clock of
+    the sonar was wrong). Return false without depth sensor. */
 static bool mbsys_kmbes_sonar_depth(int verbose, void *mbio_ptr, void *store_ptr, const struct mbsys_kmbes_mrz *mrz,
                                     double time_d, double roll, double pitch, double *depth) {
   if (!mbsys_kmbes_depth_sensor_active(store_ptr))
     return false;
+  const struct mb_io_struct *mb_io_ptr = (const struct mb_io_struct *)mbio_ptr;
+  const int n = mb_io_ptr->nattitude;
   double sonar_heave;
   double sonar_roll;
   double sonar_pitch;
   int interp_error = MB_ERROR_NO_ERROR;
-  if (mb_attint_interp(verbose, mbio_ptr, time_d, &sonar_heave, &sonar_roll, &sonar_pitch, &interp_error) == MB_SUCCESS) {
+  if (n > 1 && time_d >= mb_io_ptr->attitude_time_d[0]
+      && time_d <= mb_io_ptr->attitude_time_d[n - 1] + MBSYS_KMBES_TIME_LATENCY_MAX
+      && mb_attint_interp(verbose, mbio_ptr, time_d, &sonar_heave, &sonar_roll, &sonar_pitch, &interp_error) == MB_SUCCESS) {
     const char *start;
     const char *end;
     double offset;
@@ -2086,10 +2091,13 @@ int mbsys_kmbes_preprocess(int verbose, void *mbio_ptr, void *store_ptr,
             With a depth sensor the logged depth of the transducer is not that of the ping time,
             and not the one that the sonar used for the soundings */
         if (pars->move_soundings && !pars->no_change_survey) {
+          /* the sonar used the motion at the logged time, or at the right time if the change of
+              the time is too large for a latency: then it corrects the clock of the sonar */
+          const double time_d_motion = fabs(time_change) > MBSYS_KMBES_TIME_LATENCY_MAX ? time_d : time_d - time_change;
           double sonar_depth;
           if (!attitude_usable && stored_usable)
             sonar_depth = stored.lever_down - mrz->pingInfo.z_waterLevelReRefPoint_m;
-          else if (!mbsys_kmbes_sonar_depth(verbose, mbio_ptr, store_ptr, mrz, time_d - time_change, roll, pitch, &sonar_depth))
+          else if (!mbsys_kmbes_sonar_depth(verbose, mbio_ptr, store_ptr, mrz, time_d_motion, roll, pitch, &sonar_depth))
             sonar_depth = mrz->pingInfo.txTransducerDepth_m;
           mrz->pingInfo.z_waterLevelReRefPoint_m -= sensordepth - sonar_depth;
         }

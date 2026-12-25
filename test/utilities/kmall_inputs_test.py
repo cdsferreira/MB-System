@@ -852,6 +852,29 @@ class KmallInputsTest(unittest.TestCase):
         self.preprocess(self.em304, '--time-latency-constant=' + latency, '--time-latency-apply-survey')
         self.assertEqual(pings_and_pixels(), expected)
 
+  def testSonarClock(self):
+    """The clock of the sonar was wrong, all other data have the right time: with corrected times of the pings the soundings
+    of an underwater vehicle are those that they are with the right clock, as the sonar used the motion of the right time."""
+    data = vehicle(self.em304)
+    expected = swaths(self.preprocess(data)[0])
+    before = self.soundings()
+    self.assertGreater(len(before), 1000)
+    for error in (3600, -3600, 5, -5):
+      with self.subTest(error=error):
+        wrong = bytearray(data)
+        for start, _, kind, _ in datagrams(data):
+          if kind == b'#MRZ':
+            struct.pack_into('<I', wrong, start + 12, struct.unpack_from('<I', data, start + 12)[0] + error)
+        output, _ = self.preprocess(bytes(wrong), '--time-latency-constant=%d' % error, '--time-latency-apply-survey')
+        self.assertEqual(len(swaths(output)), len(expected))
+        for swath, other in zip(swaths(output), expected):
+          for value, right in zip(swath, other):
+            self.assertAlmostEqual(value, right, delta=0.001)
+        after = self.soundings()
+        self.assertEqual(len(after), len(before))
+        for old, new in zip(before, after):
+          self.assertAlmostEqual(new[1], old[1], delta=0.002)
+
   def testLatencyTable(self):
     """A time latency that changes with time, given as a table in a platform file (without its line with nan): the values of the
     motion sensor are those logged later by the latency, and the swaths are earlier by it. mbmakeplatform can read the table
