@@ -1,0 +1,60 @@
+{
+ "command": "mbeditviz-qt",
+ "summary": "Bathymetry editor and patch test tool (Qt6 version)",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the program version and more information about its work to the stderr stream. Give it twice for debugging output."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Prints a description of the program and its options, then exits."
+  },
+  {
+   "long": "delete-input-file",
+   "short": "Rr",
+   "argument": "none",
+   "value": "",
+   "help": "Deletes the file given with --input after its swath files have been listed. mbgrdviz and mbgrdviz-qt use it for the temporary datalist they pass."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the MBIO format id of the file given with --input. By default it is taken from the \".mbXX\" suffix of the file name.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Lists the swath files of a datalist (or one swath file) as available for editing."
+  },
+  {
+   "long": "simple-mean-grid",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "Grids with the simple mean algorithm instead of the footprint algorithm (see THE GRID PARAMETERS WINDOW)."
+  },
+  {
+   "long": "renderer",
+   "short": "",
+   "argument": "required",
+   "value": "auto|metal|d3d11|d3d12|vulkan|opengl|legacy-gl|null",
+   "help": "Chooses how the map, its profiles and the 3D soundings are drawn, with the values of MB_RENDERER (see ENVIRONMENT), which it overrides. The value can also follow as the next argument (--renderer metal); if the option is given more than once, the last one counts. An unknown or missing value is a usage error. The option has no short form and cannot be abbreviated, and it is looked for before the other options: a file whose name is --renderer or begins with --renderer= is given as"
+  }
+ ],
+ "window": true
+}

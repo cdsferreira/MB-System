@@ -1,0 +1,46 @@
+{
+ "command": "mbm_histplot",
+ "title": "Prepare histogram",
+ "common": [
+  "I",
+  "O",
+  "C",
+  "J",
+  "L",
+  "R",
+  "V",
+  "X"
+ ],
+ "inputs": [
+  {
+   "name": "Data",
+   "type": "text",
+   "file": "{I}",
+   "part": "([^:]+)$"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{O}",
+   "else": "{I}",
+   "strip": "^.*:",
+   "suffix": ".cmd",
+   "makes": [
+    ".cmd",
+    ".ps"
+   ]
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{O}",
+   "main": false,
+   "when": "X",
+   "else": "{I}",
+   "strip": "^.*:",
+   "suffix": ".ps"
+  }
+ ]
+}

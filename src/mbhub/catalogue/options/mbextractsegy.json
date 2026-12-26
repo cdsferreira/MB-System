@@ -1,0 +1,143 @@
+{
+ "command": "mbextractsegy",
+ "summary": "extracts subbottom profiler, center beam reflection, or seismic reflection data from swath data supported by MB-System and rewrites it as a SEGY file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc/us",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "check-route-bearing",
+   "short": "Mm",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbextractsegy to omit data during turns when extracting into line files according to a specified set of waypoints (-R option). The traces will not be output until the heading is within 15 degrees of the next survey line's bearing."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc/us",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format used if the input is read from stdin or from a file. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. The default format is set using the program mbdefaults..",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input file path. If format > 0 (set with the -f option or mbdefaults) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"stdin\"."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "segyfile",
+   "help": "This option sets the output SEGY file path. If neither -O nore -R are invoked, the output SEGY filename (or files if a datalist is being processed) will be the input swath filename with \".segy\" appended."
+  },
+  {
+   "long": "plot-max",
+   "short": "Zz",
+   "argument": "required",
+   "value": "plotmax",
+   "help": "Specifies the trace value corresponding to the maximum grayscale (black) in the section plots. Default: plotmax = 50.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "plot-scale",
+   "short": "Jj",
+   "argument": "required",
+   "value": "xscale/yscale/maxwidth",
+   "help": "Sets the scale of the default section plots. The xscale value is in inches per shot, and the yscale value is in inches per second. The maxwidth value sets the maximum plot width in inches. If xscale and the shot range imply a width greater than maxwidth, then the section will be broken up into multiple plots. Default: xscale = 0.01; yscale = 50.0; maxwidth = 30.0",
+   "reads": [
+    "f/f/f"
+   ]
+  },
+  {
+   "long": "range-threshold",
+   "short": "Uu",
+   "argument": "required",
+   "value": "rangethreshold",
+   "help": "If the -R option is specified, mbextractsegy breaks up the output into files corresponding to survey lines specified in a route file. This option sets the threshold distance in meters used to determine when a waypoint along the route has been reached; the program considers the next waypoint reached when the range to the waypoint becomes smaller than rangethreshold and then ceases to decrease. Default: rangethreshold = 25 m.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "route",
+   "short": "Rr",
+   "argument": "required",
+   "value": "routefile",
+   "help": "This option specifies an mbgrdviz route file containing the intended waypoints of the survey. If routefile is specified, mbextractsegy will output SEGY data in files corresponding to the planned survey lines. The output SEGY file names will be based on lineroot and will include the line number starting with starline, both of which are specified using the -L options.  If neither -O nore -R are invoked, the output SEGY filename (or files if a datalist is being processed) will be the input swath filename with \".segy\" appended."
+  },
+  {
+   "long": "sample-format",
+   "short": "Ss",
+   "argument": "required",
+   "value": "sampleformat",
+   "help": "Sets the sample format desired for use in the output SEGY data, which in turn determines how many SEGY files are output. Each SEGY file will contain one trace per ping (or shot); outputting multiple traces per ping creates multiple SEGY files. The options for sampleformat include:\n  MB_SEGY_SAMPLEFORMAT_NONE 1\n  MB_SEGY_SAMPLEFORMAT_TRACE 2\n  MB_SEGY_SAMPLEFORMAT_ENVELOPE 3\n  MB_SEGY_SAMPLEFORMAT_ANALYTIC 4\nThe input seismic traces may be in three forms. The most basic form is a single acoustic or seismic signal time series with positive and negative values. An analytic signal is complex with the real and imaginary parts represented by two traces with positive and negative values. An envelope signal is calculated as the magnitude of an analytic signal and so forms a single positive-only trace. The sampleformat sets the form of the output trace stored in one or more output SEGY files. If the output sample format differs from the input, then mbextractsegy must make the implied transformation. MB_SEGY_SAMPLEFORMAT_NONE outputs the data in the existing form without transformation. The default value is MB_SEGY_SAMPLEFORMAT_ENVELOPE. In the case of an output MB_SEGY_SAMPLEFORMAT_TRACE, a single trace is output. If the input is an analytic time series, then the output will be a single trace comprised of the real part of the signal. In the case of MB_SEGY_SAMPLEFORMAT_ENVELOPE, if the input is an analytic time series, then the single trace output will be an envelope function calculated from the analytic time series. In the case of MB_SEGY_SAMPLEFORMAT_ANALYTIC, then there will be three traces (and three SEGY files) output, the real part of the analytic data, the imaginary part of the analytic data, and the envelope function calculated from the analytic data.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "start-line",
+   "short": "Ll",
+   "argument": "required",
+   "value": "startline/lineroot",
+   "help": "This option sets the starting line number and the output filename root used when -R is specified so that data are output according to planned survey lines. Default: startline = 1; lineroot = \"sbp\"."
+  },
+  {
+   "long": "time-list",
+   "short": "Qq",
+   "argument": "required",
+   "value": "timelistfile",
+   "help": "This option specifies route file containing the times that the survey reached the intended waypoints. This text file consists of lines of the form:\n  count waypoint longitude latitude heading time_d\nwhere count is just an integer counter starting at 0, waypoint is the waypoint number starting at 0, longitude and latitude are the waypoint position in decimal degrees, heading is the heading in decimal degrees, and time_d is the unix or epoch time (time since 00:00:00 January 1, 1970) in decimal seconds that the survey reached this waypoint. This file can be generated from an mbgrdviz route file and survey data using the program mbroutetime. If routetimefile is specified, mbextractsegy will output SEGY data in files corresponding to the planned survey lines. The output SEGY file names will be based on lineroot and will include the line number starting with starline, both of which are specified using the -L options.  If neither -O nore -R are invoked, the output SEGY filename (or files if a datalist is being processed) will be the input swath filename with \".segy\" appended."
+  },
+  {
+   "long": "time-shift",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timeshift",
+   "help": "This option applies a time shift of timeshift seconds to the timestamps stored in the output SEGY trace headers. A positive timeshift value shifts the trace timestamps later; a negative value shifts them earlier. Default: timeshift = 0.0 (no time shift applied).",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "This option increases the verbosity of mbextractsegy, causing it to print out messages regarding its progress to stdout."
+  }
+ ]
+}

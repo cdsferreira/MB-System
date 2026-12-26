@@ -1,0 +1,77 @@
+{
+ "command": "mbm_arc2grd",
+ "summary": "Macro to convert an ArcGIS ASCII grid to a GMT grid file in the GMT NetCDF grid format",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "arcfile",
+   "help": "Sets the filename of the input ArcGIS ASCII grid."
+  },
+  {
+   "long": "",
+   "short": "Jj",
+   "argument": "required",
+   "value": "projection",
+   "help": "This option specifies the projected coordinate system used for the ArcGIS ASCII grid to be translated to a GMT netCDF grid.\nArcGIS ASCII grid files do not internally specify the coordinate system used. GMT grids also do not necessarily include information about the coordinate system. However, MB-System generates GMT grids that do have a coordinate system definition embedded in the GMT grid header remark field, and then uses that information when displaying the gridded data, either interactively with mbgrdviz or in plots or GeoTiffs generated using the plotting macros mbm_grdplot, mbm_grd3dplot, and mbm_grdtiff. By default, mbgrid and mbmosaic generate grids in Geographic coordinates, meaning that position is defined in longitude and latitude using the WGS84 geographic coordinate system. In both programs, the -J option can be used to specify an alternate, projected coordinate system (PCS). When a PCS is used, position will be defined in eastings and northings (meters) relative to the origin of the particular PCS. Universal Transverse Mercator is the most commonly used PCS in the oceanographic community, but MB-System supports a large number of other PCS's as well. The underlying projection functions derive from the PROJ.4 library originated by Gerald Evenden, then of the U.S. Geological Survey.\nIf the ArcGIS grid that is to be translated for use with MB-System is in geographic components, then no special arguments to mbm_arc2grd are required. However, if the grid is in a projected coordinate system, then that coordinate system must be specified with the -Jprojection option using a PCS identifier from the projection definition list provided at the end of the mbgrid manualbpage.\nFor instance, to fully specify a particular northern UTM zone, set projection = UTMXXN where XX gives the UTM zone (defined from 01 to 60). As an example, a northern UTM zone 12 projection can be specifiedb using -JUTM12N. Southern UTM zones are specified as UTMXXS. The European Petroleum Survey Group (EPSG) has defined a large number of PCS's used worldwide and assigned number id's to each; one can also specify the northern UTM zone 12 projection using its EPSG designation, or -Jepsg32612."
+  },
+  {
+   "long": "",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nodata",
+   "help": "ArcGIS ASCII grids use a value defined in the grid header to delineate regions with no data. By default, mbm_arc2grd translates grid values that match the nodata value in the header to NaN (not-a-number) values in the output GMT grid. This option allows the user to set a different nodata value to be used in the translation."
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "grdfile",
+   "help": "Sets the filename of the output GMT grid file. This file will be in the GMT COARDS NetCDF floating point format."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "required",
+   "value": "title",
+   "help": "This option sets the title string to be embedded in the output GMT netcdf grid file."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbm_arc2grd to print out status messages."
+  },
+  {
+   "long": "",
+   "short": "Xx",
+   "argument": "required",
+   "value": "xname",
+   "help": "This option sets the xname string to be embedded in the output GMT netcdf grid file. This string generally provides both the common name and the relevant units of the x-axis of the grid. For geographic grids this will by default be xname = \"Longitude (degrees)\". For PCS grids this will typically be xname = \"Easting (m)\"."
+  },
+  {
+   "long": "",
+   "short": "Yy",
+   "argument": "required",
+   "value": "yname",
+   "help": "This option sets the yname string to be embedded in the output GMT netcdf grid file. This string generally provides both the common name and the relevant units of the y-axis of the grid. For geographic grids this will by default be yname = \"Latitude (degrees)\". For PCS grids this will typically be yname = \"Northing (m)\"."
+  },
+  {
+   "long": "",
+   "short": "Zz",
+   "argument": "required",
+   "value": "zname",
+   "help": "This option sets the zname string to be embedded in the output GMT netcdf grid file. This string generally provides both the common name and the relevant units of the z-axis of the grid. Commoon values include zname = \"Topography (m)\" or  zname = \"Bathymetry (m)\"."
+  }
+ ]
+}

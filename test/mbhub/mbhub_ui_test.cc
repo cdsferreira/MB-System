@@ -1,0 +1,461 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  mbhub_ui_test.cc  26/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* The widget inside another window, offscreen: open, select, move, save, open again. */
+#include <cstdio>
+#include <cstdlib>
+
+#include <QApplication>
+#include <QTextBlock>
+#include <QScrollBar>
+#include <QSet>
+#include <QPlainTextEdit>
+#include <QAction>
+#include <QImage>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QGraphicsItem>
+#include <QGraphicsScene>
+#include <QMainWindow>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QUndoStack>
+
+#include "hub_canvas.h"
+#include "hub_options.h"
+#include "hub_output.h"
+#include "hub_theme.h"
+#include "hub_widget.h"
+#include "hub_window.h"
+
+static int failures = 0;
+#define CHECK(x)                                                                                                                 \
+  do {                                                                                                                           \
+    if (!(x)) {                                                                                                                  \
+      printf("line %d failed: %s\n", __LINE__, #x);                                                                              \
+      failures++;                                                                                                                \
+    }                                                                                                                            \
+  } while (0)
+
+int main(int argc, char **argv) {
+  setvbuf(stdout, nullptr, _IONBF, 0); // also seen after a crash
+  QApplication app(argc, argv);
+  QTimer::singleShot(10000, [] {
+    printf("no end after 10 s\n");
+    fflush(stdout);
+    _Exit(2);
+  });
+  QTemporaryDir dir;
+  const QString script = dir.filePath("chapter1.cmd");
+  CHECK(QFile::copy(argv[1], script));
+  QTimer::singleShot(0, [&] {
+    QMainWindow host; // stands for the later unified application
+    auto *hub = new hub::HubWidget;
+    host.setCentralWidget(hub);
+    host.resize(1200, 800);
+    host.show();
+    QString error;
+    CHECK(!hub->openScript(dir.filePath("missing"), &error) && !error.isEmpty());
+    CHECK(hub->openScript(script, &error));
+    CHECK(hub->workflow().nodes().size() == 11);
+    CHECK(!hub->isModified());
+
+    /* a script for another shell: said when it is opened, and not run */
+    {
+      QFile f(dir.filePath("other.csh"));
+      CHECK(f.open(QIODevice::WriteOnly) && f.write("#!/bin/csh\nset x = 5\necho $x\n") > 0);
+      f.close();
+      hub::HubWidget h;
+      CHECK(h.openScript(f.fileName(), &error) && h.notice().contains("written for csh"));
+      h.runAll();
+      CHECK(!h.isRunning() && h.notice().startsWith("Not started. This script is written for csh"));
+      CHECK(h.openScript(script, &error) && h.notice().isEmpty());
+    }
+
+    /* the running step: a light that changes, and the drawing follows it */
+    {
+      hub::HubWidget h;
+      QString lines = "#!/bin/bash\n";
+      for (int k = 0; k < 40; k++)
+        lines += QString("mbgrid -I a%1.mb-1 -Oz%1\n").arg(k);
+      h.newScript(lines);
+      hub::Canvas *c = h.canvas();
+      h.resize(1000, 700);
+      h.show();
+      auto wait = [](int ms) {
+        QEventLoop loop;
+        QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+        loop.exec();
+      };
+      auto seen = [c](int n) { // both ends of the node
+        return c->viewport()->rect().contains(c->mapFromScene(c->pinPoint(n, -1, false))) &&
+               c->viewport()->rect().contains(c->mapFromScene(c->pinPoint(n, -1, true)));
+      };
+      auto state = [c](int n, hub::NodeState s) {
+        hub::NodeResult r;
+        r.state = s;
+        c->setResult(n, r);
+      };
+      wait(20);
+      c->resetTransform();
+      c->centerOn(c->pinPoint(0, -1, false));
+      const int items = int(c->scene()->items().size());
+      CHECK(c->followsRun() && seen(0) && !seen(39));
+      const QPointF before = c->mapToScene(0, 0);
+      state(0, hub::NodeState::Running); // in view: nothing moves
+      wait(30);
+      CHECK(c->mapToScene(0, 0) == before && c->scene()->items().size() == items + 1);
+      const QImage a = c->viewport()->grab().toImage();
+      wait(700);
+      CHECK(c->viewport()->grab().toImage() != a);
+      state(0, hub::NodeState::Done);
+      CHECK(c->scene()->items().size() == items);
+      const QImage still = c->viewport()->grab().toImage();
+      wait(150);
+      CHECK(c->viewport()->grab().toImage() == still);
+      state(39, hub::NodeState::Running);
+      wait(700);
+      CHECK(seen(39) && !seen(0) && c->transform().m11() == 1);
+      state(39, hub::NodeState::Failed);
+      c->setFollowsRun(false);
+      state(0, hub::NodeState::Running);
+      wait(550);
+      CHECK(!seen(0));
+      c->setFollowsRun(true); // at once
+      wait(550);
+      CHECK(seen(0));
+      state(1, hub::NodeState::Running); // without an end of step 1
+      state(39, hub::NodeState::Running);
+      h.newScript("echo\n"); // in mid-move
+      wait(100);
+      CHECK(c->scene()->items().size() <= 2);
+    }
+
+    /* the running line is marked and in view, in the script and in the output */
+    if (hub::Runner::supported()) {
+      hub::HubWidget h;
+      QString lines = "#!/bin/bash\n";
+      for (int k = 0; k < 120; k++)
+        lines += "\n";
+      h.newScript(lines + "sleep 0.5; echo one\necho two\n");
+      h.setFolder(dir.path());
+      h.resize(1000, 700);
+      h.show();
+      auto view = [&h](const char *name) {
+        for (QPlainTextEdit *t : h.findChildren<QPlainTextEdit *>())
+          if (t->accessibleName() == name)
+            return t;
+        return static_cast<QPlainTextEdit *>(nullptr);
+      };
+      QPlainTextEdit *text = view("Script"), *out = view("Output");
+      CHECK(text && out && text->isVisible());
+      QEventLoop loop;
+      int marked = 0;
+      QObject::connect(h.runner(), &hub::Runner::nodeStarted, &loop, [&](int n) {
+        const auto a = text->extraSelections(), b = out->extraSelections();
+        marked += a.size() == 1 && a[0].cursor.blockNumber() == (n == 0 ? 121 : n == 1 ? 121 : 122) && b.size() == 1 &&
+                  b[0].cursor.block().text() == QStringList{"sleep 0.5", "echo one", "echo two"}.value(n);
+        if (n == 0)
+          CHECK(text->isVisible() && text->verticalScrollBar()->value() > 60 && text->viewport()->rect().contains(text->cursorRect(a[0].cursor)));
+      });
+      QSet<int> alphas; // the marks pulse with the node
+      QObject::connect(h.canvas(), &hub::Canvas::pulsed, &loop, [&](qreal) {
+        for (QPlainTextEdit *t : {text, out})
+          for (const auto &e : t->extraSelections())
+            alphas << e.format.background().color().alpha();
+      });
+      QObject::connect(h.runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+      h.runAll();
+      loop.exec();
+      CHECK(marked == h.workflow().nodes().size());
+      CHECK(alphas.size() >= 3);
+      CHECK(text->extraSelections().isEmpty() && out->extraSelections().isEmpty());
+    }
+
+    /* on top or not, the window stays open */
+    {
+      hub::HubWindow w;
+      w.show();
+      for (QAction *a : w.findChildren<QAction *>())
+        if (a->text() == "Keep Window on &Top")
+          for (int k = 0; k < 2; k++) {
+            const bool on = !a->isChecked();
+            a->toggle();
+            CHECK(w.isVisible() && w.windowFlags().testFlag(Qt::WindowStaysOnTopHint) == on);
+          }
+    }
+
+    /* settings: shown when no step is selected, changed there, undone */
+    {
+      auto *h = new hub::HubWidget;
+      h->newScript("#!/bin/bash\n# cell size\nSIZE=50/50m! # meters\nNAME=\"A B\"\nTITLE=$NAME:x\nmbgrid -I a.mb-1 -E$SIZE -Oz\nmbm_grdplot -I z.grd -L$TITLE\necho end\n");
+      QTreeWidget *list = nullptr;
+      for (QTreeWidget *t : h->findChildren<QTreeWidget *>())
+        if (t->accessibleName() == "Settings of the script")
+          list = t;
+      CHECK(list && !list->isHidden() && list->topLevelItemCount() == 3);
+      CHECK(list->topLevelItem(0)->text(1) == "50/50m!" && list->topLevelItem(0)->text(2) == "1");
+      CHECK(list->topLevelItem(1)->text(1) == "A B" && list->topLevelItem(1)->text(2) == "2"); // through TITLE
+      const QString before = h->workflow().text();
+      auto change = [&](int row, const char *value) {
+        list->topLevelItem(row)->setText(1, value);
+        QCoreApplication::processEvents();
+        return h->workflow().text();
+      };
+      CHECK(change(0, "25/25m!").contains("# cell size\nSIZE=25/25m! # meters\nNAME=\"A B\"\n"));
+      const QString now = h->workflow().text();
+      CHECK(change(0, "25 25") == now && list->topLevelItem(0)->text(1) == "25/25m!"); // $SIZE has no quotes
+      CHECK(change(1, "My survey; 1").contains("NAME=\"My survey; 1\"\n"));
+      CHECK(change(1, "").contains("NAME=\nTITLE"));
+      h->undo();
+      h->undo();
+      h->undo();
+      CHECK(h->workflow().text() == before);
+      h->canvas()->selectNode(0);
+      CHECK(list->isHidden());
+      delete h;
+    }
+
+    hub->canvas()->selectNode(6);
+    CHECK(hub->canvas()->selectedNode() == 6);
+    auto named = [hub](const char *name) {
+      for (QTreeWidget *t : hub->findChildren<QTreeWidget *>())
+        if (t->accessibleName() == name)
+          return t;
+      return static_cast<QTreeWidget *>(nullptr);
+    };
+    auto button = [hub](const char *text) {
+      for (QPushButton *b : hub->findChildren<QPushButton *>())
+        if (b->text() == text)
+          return b;
+      return static_cast<QPushButton *>(nullptr);
+    };
+    auto field = [hub](const char *start) {
+      for (QLineEdit *l : hub->findChildren<QLineEdit *>())
+        if (l->placeholderText().startsWith(start) || l->accessibleName() == start)
+          return l;
+      return static_cast<QLineEdit *>(nullptr);
+    };
+    QTreeWidget *used = named("Options of this step"), *available = named("Options to add");
+    CHECK(used->topLevelItemCount() == 6 && available->topLevelItemCount() == 10);
+    const QString before = hub->workflow().text();
+
+    /* an option far down in a long list is chosen when another node is selected */
+    field("Search")->setText("e");
+    available->setCurrentItem(available->topLevelItem(available->topLevelItemCount() - 1));
+    for (int i : {0, 10, 5, 6})
+      hub->canvas()->selectNode(i);
+
+    /* search, add with a value, remove, undo */
+    field("Search")->setText("no data exist border");
+    CHECK(available->topLevelItemCount() >= 1);
+    field("Search")->setText("--clip");
+    CHECK(available->topLevelItem(0)->text(0) == "--clip, -C");
+    hub->options()->setStyle(hub::OptionStyle::Short);
+    CHECK(available->topLevelItem(0)->text(0) == "-C" && used->topLevelItem(0)->text(0) == "-A");
+    available->setCurrentItem(available->topLevelItem(0));
+    CHECK(!button("Add Option")->isEnabled()); // the value is missing
+    field("Value of the new option")->setText("10/2");
+    CHECK(button("Add Option")->isEnabled());
+    if (argc > 3)
+      CHECK((QApplication::processEvents(), host.grab().save(argv[3])));
+    button("Add Option")->click();
+    CHECK(hub->workflow().text().contains("-OMeteor_M86-1C_75m_bathy_F5 -C10/2\n") && hub->isModified());
+    CHECK(hub->canvas()->selectedNode() == 6 && used->topLevelItemCount() == 7);
+    CHECK(!button("Remove Option")->isEnabled());
+    used->setCurrentItem(used->topLevelItem(5)); // the output: the plot loses its grid
+    button("Remove Option")->click();
+    CHECK(hub->workflow().nodes()[6].outputs[0].file == "grid.grd" && !hub->workflow().nodes()[9].inputs[0].linked);
+    used->topLevelItem(0)->setText(1, "3"); // as typed into the value
+    QApplication::processEvents();
+    CHECK(hub->workflow().nodes()[6].title == "Grid amplitude");
+    for (int i = 0; i < 3; i++)
+      hub->undo();
+    CHECK(hub->workflow().text() == before && !hub->isModified());
+    hub->redo();
+    hub->undo();
+    hub->canvas()->selectNode(6);
+
+    QApplication::processEvents();
+    if (argc > 2) // a picture of the window, to look at
+      CHECK(host.grab().save(argv[2]));
+
+    QGraphicsItem *moved = hub->canvas()->scene()->selectedItems().value(0);
+    CHECK(moved != nullptr);
+    moved->setPos(1234, 567);
+    CHECK(hub->isModified());
+    CHECK(hub->saveScript(script, &error) && !hub->isModified());
+    CHECK(QFile::exists(script + ".mbhub"));
+
+    hub::HubWidget again; // two at once
+    CHECK(again.openScript(script, &error));
+    CHECK(again.workflow().nodes()[6].position == QPointF(1234, 567));
+    CHECK(!again.canvas()->image(1).isNull());
+    CHECK(hub->openScript(script, &error)); // open again in the same widget
+
+    /* every node selected once when its window closes, and when another script replaces it */
+    for (int i = 0; i < 11; i++) {
+      auto *closing = new hub::HubWidget;
+      CHECK(closing->openScript(script, &error));
+      closing->canvas()->selectNode(i);
+      CHECK(closing->openScript(script, &error) && closing->canvas()->selectedNode() == -1);
+      closing->canvas()->selectNode(i);
+      CHECK(closing->canvas()->selectedNode() == i);
+      delete closing;
+    }
+
+    /* a run: the state of each step, no changes meanwhile, out of date after a change */
+    const QString steps = dir.filePath("steps.cmd");
+    {
+      QFile f(steps);
+      CHECK(f.open(QIODevice::WriteOnly));
+      f.write("sleep 0.3\nls -a\nfalse\necho never\n");
+    }
+    CHECK(hub->openScript(steps, &error) && hub->folder() == QFileInfo(steps).absolutePath());
+    QEventLoop loop;
+    QObject::connect(hub->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+    hub->canvas()->selectNode(1);
+    button("Run All")->click();
+    CHECK(hub->isRunning() && !button("Run All")->isEnabled() && button("Stop")->isEnabled());
+    CHECK(hub->result(3).state == hub::NodeState::Waiting && !hub->openScript(script, &error));
+    used->setCurrentItem(used->topLevelItem(0));
+    CHECK(!button("Remove Option")->isEnabled());
+    loop.exec();
+    CHECK(hub->result(1).state == hub::NodeState::Done && hub->result(2).state == hub::NodeState::Failed);
+    CHECK(hub->result(3).state == hub::NodeState::None && hub->output()->text().contains("steps.cmd"));
+    CHECK(button("Remove Option")->isEnabled());
+    button("Remove Option")->click();
+    CHECK(hub->workflow().text().contains("\nls\n") && hub->result(1).state == hub::NodeState::Outdated);
+    CHECK(hub->result(0).state == hub::NodeState::Done);
+    hub->canvas()->selectNode(1);
+    button("Run This Step")->click();
+    loop.exec();
+    CHECK(hub->result(1).state == hub::NodeState::Done);
+    if (argc > 4)
+      CHECK((QApplication::processEvents(), host.grab().save(argv[4])));
+
+    /* several steps: Shift and a click, or a frame */
+    {
+      QFile f(steps);
+      CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      f.write("echo one\necho two\necho three\necho four\n");
+    }
+    CHECK(hub->openScript(steps, &error));
+    {
+      hub::Canvas *c = hub->canvas();
+      c->fitAll();
+      QApplication::processEvents();
+      auto mouse = [c](QEvent::Type type, const QPoint &at, Qt::KeyboardModifiers m) {
+        QMouseEvent e(type, at, c->viewport()->mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, m);
+        QApplication::sendEvent(c->viewport(), &e);
+      };
+      auto click = [&](int node, Qt::KeyboardModifiers m) {
+        const QPoint at = c->mapFromScene(hub->workflow().nodes()[node].position + QPointF(60, 12));
+        mouse(QEvent::MouseButtonPress, at, m);
+        mouse(QEvent::MouseButtonRelease, at, m);
+      };
+      click(3, Qt::NoModifier);
+      click(1, Qt::ShiftModifier);
+      CHECK(c->selectedNodes() == QVector<int>({1, 3}) && c->selectedNode() == -1);
+      click(0, Qt::ControlModifier);
+      click(3, Qt::ShiftModifier);
+      CHECK(c->selectedNodes() == QVector<int>({0, 1}) && !button("Run From Here")->isEnabled());
+      CHECK(!hub->moveSelected(1) && hub->notice().contains("single step"));
+      click(3, Qt::ShiftModifier);
+      button("Run 3 Steps")->click();
+      loop.exec();
+      CHECK(hub->result(0).state == hub::NodeState::Done && hub->result(1).state == hub::NodeState::Done);
+      CHECK(hub->result(2).state == hub::NodeState::None && hub->result(3).state == hub::NodeState::Done);
+      CHECK(c->selectedNodes().size() == 3); // kept, to run them again
+      c->selectNode(-1);
+      CHECK(c->selectedNodes().isEmpty());
+      const QRect all = c->mapFromScene(c->scene()->itemsBoundingRect()).boundingRect().adjusted(-6, -6, 6, 6);
+      mouse(QEvent::MouseButtonPress, all.topLeft(), Qt::ShiftModifier);
+      mouse(QEvent::MouseMove, all.center(), Qt::ShiftModifier);
+      mouse(QEvent::MouseMove, all.bottomRight(), Qt::ShiftModifier);
+      mouse(QEvent::MouseButtonRelease, all.bottomRight(), Qt::ShiftModifier);
+      CHECK(c->selectedNodes().size() == 4 && c->dragMode() == QGraphicsView::ScrollHandDrag);
+      c->selectNodes({1, 2});
+      hub->deleteSelected();
+      CHECK(hub->workflow().text() == "echo one\necho four\n");
+      hub->undo();
+      CHECK(hub->workflow().text() == "echo one\necho two\necho three\necho four\n");
+      c->selectNodes({0, 1, 2, 3});
+      hub->deleteSelected();
+      CHECK(hub->workflow().nodes().isEmpty());
+    }
+
+    /* a wrong value: red in the list, and the run does not start unless asked for */
+    {
+      QFile f(steps);
+      CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      f.write("true\nmbgrid -I a -Eabc -O b\n");
+    }
+    CHECK(hub->openScript(steps, &error));
+    hub->canvas()->selectNode(1);
+    CHECK(used->topLevelItem(1)->foreground(1).color() == QColor("#c62828") && used->topLevelItem(1)->toolTip(1).contains("abc"));
+    CHECK(used->topLevelItem(0)->toolTip(1).isEmpty());
+    hub->canvas()->selectNode(0);
+    button("Run All")->click();
+    CHECK(!hub->isRunning() && hub->result(0).state == hub::NodeState::None && hub->result(1).state == hub::NodeState::Failed);
+    CHECK(hub->notice().contains("Step 2, mbgrid") && hub->canvas()->selectedNode() == 1);
+    hub->canvas()->selectNode(0);
+    button("Run This Step")->click(); // the step before it is in order
+    loop.exec();
+    CHECK(hub->result(0).state == hub::NodeState::Done && hub->notice().isEmpty());
+
+    /* the same for an input file that is not there */
+    {
+      QFile f(steps);
+      CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      f.write("true\nmbm_grdplot -Inofile.grd\n");
+    }
+    CHECK(hub->openScript(steps, &error));
+    button("Run All")->click();
+    CHECK(!hub->isRunning() && hub->result(1).state == hub::NodeState::Failed && hub->notice().contains("nofile.grd is not there"));
+
+    auto *closing = new hub::HubWidget; // closed in the middle of a run
+    CHECK(closing->openScript(steps, &error) && closing->run(0, 0));
+    delete closing;
+    app.quit();
+  });
+  app.exec();
+  /* every program with described files has a kind of work, and so a colour */
+  hub::Catalog all;
+  CHECK(all.load());
+  int described = 0;
+  for (const QString &name : all.names())
+    if (!all.command(name)->described.isEmpty() && name != "bash" && ++described && hub::workOf(name) == hub::Work::Other) {
+      printf("no kind of work: %s\n", qPrintable(name));
+      failures++;
+    }
+  CHECK(described > 90);
+
+  printf("%d failures\n", failures);
+  return failures != 0;
+}

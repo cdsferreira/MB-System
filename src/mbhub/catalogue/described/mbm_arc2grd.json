@@ -1,0 +1,24 @@
+{
+ "command": "mbm_arc2grd",
+ "title": "ArcGIS to grid",
+ "common": [
+  "I",
+  "O",
+  "J",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "ArcGIS grid",
+   "type": "arcgrid",
+   "file": "{I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{O}"
+  }
+ ]
+}

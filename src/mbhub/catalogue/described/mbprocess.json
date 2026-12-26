@@ -1,0 +1,7 @@
+{
+ "command": "mbprocess",
+ "title": "Process swath data",
+ "common": ["input", "threads", "force", "print-status", "verbose"],
+ "inputs": [{"name": "Swath data", "type": "datalist", "file": "{input:datalist.mb-1}", "reads_listed_files": true, "beside": [".par", ".esf", ".nve", ".svp", ".tde", ".gps.tde", ".aga", ".sga"]}],
+ "outputs": [{"name": "Processed files", "type": "swath", "content": "processed"}]
+}

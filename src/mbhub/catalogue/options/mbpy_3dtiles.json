@@ -1,0 +1,245 @@
+{
+ "command": "mbpy_3dtiles",
+ "summary": "Create an executable shellscript which will make the standard 3D products of a survey (GLBs, OGC 3D Tiles tilesets and X3DOM and CesiumJS pages) with mbgrd2gltf, mbgrid, mbmesh, mbglb2tiles and mbphoto2tiles",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "the survey directory [the current directory]"
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "the shellscript is ROOT.sh, in the survey directory unless ROOT has a path [3dtiles]"
+  },
+  {
+   "long": "subdir",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "a subdirectory of the survey directory to process, which can be repeated; those that are not there are left out [multibeam, lidar]"
+  },
+  {
+   "long": "grid",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the grid file of each subdirectory [ZTopo.grd]"
+  },
+  {
+   "long": "datalist",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the datalist of each subdirectory [datalistp.mb-1]"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated shellscript"
+  },
+  {
+   "long": "force",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "make every product again; without it a command is run only if one of its outputs is missing or older than one of its inputs, by modification times (FORCE=1 does the same for a shellscript that was made without --force)"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print how the GeoOrigin and the lift were set, and the commands, each marked will run or skipped, with the reason, as the modification times are now"
+  },
+  {
+   "long": "geoorigin",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the GeoOrigin of every program, with the height above the ellipsoid; there is one for the survey [the center of the grid of the reference subdirectory and the mean of its heights, from gmt grdinfo]"
+  },
+  {
+   "long": "lift",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "how far every tileset is lifted above the ellipsoid, so that GeoTileset refines it [enough to put the lowest point of the lowest grid of the survey 10 m above it, to a meter]"
+  },
+  {
+   "long": "reference-subdir",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the subdirectory whose grid sets the GeoOrigin and the lift of the whole survey [multibeam]"
+  },
+  {
+   "long": "lod",
+   "short": "L",
+   "argument": "required",
+   "value": "",
+   "help": "mbmesh: the smallest feature size [0.1]"
+  },
+  {
+   "long": "threads",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "mbmesh: chunks reconstructed at once, and mbphoto2tiles: tiles of the surface made at once [8]"
+  },
+  {
+   "long": "no-label-chunks",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "mbmesh: do not draw the outline and the name of each chunk in the page"
+  },
+  {
+   "long": "x3dom-url",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the X3DOM script of the pages of mbglb2tiles and of the survey; a GeoTileset needs a build that has it [./x3dom-full.js]. It is relative to each page, so that every page needs to find it there"
+  },
+  {
+   "long": "no-cesium-html",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "do not make the pages for CesiumJS (--cesium-html of each program)"
+  },
+  {
+   "long": "cesium-url",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the directory of the CesiumJS build of the pages for CesiumJS [each program"
+  },
+  {
+   "long": "images-subdir",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the subdirectory with the imagelist of stereo images, which mbphoto2tiles makes into a GLB of posed image planes, with the same GeoOrigin [images]"
+  },
+  {
+   "long": "imagelist",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the imagelist of the images subdirectory [imagelistc.mb-2, the imagelist with the corrections of the images, if there is one, else imagelist.mb-2]"
+  },
+  {
+   "long": "max-overlap",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "mbphoto2tiles: leave out an image whose plane overlaps the planes already kept by more than this fraction of its width, a number from 0 to 1; 1 leaves nothing out [0.1]. It sets which images make the image planes and the texture of the surface"
+  },
+  {
+   "long": "surface-grid",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "drape the mosaic of the images over this grid, a path relative to the survey directory, for example multibeam/ZTopo.grd, as a surface tileset, mosaic_on_<dir> of the images subdirectory, where <dir> is the first directory of PATH. mbphoto2tiles has one grid, so it also gives the distance of each image [no surface]"
+  },
+  {
+   "long": "surface-name",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "the name of the tileset of --surface-grid, a directory of the images subdirectory [mosaic_on_<dir>]"
+  },
+  {
+   "long": "photogrammetry-grid",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "experimental: grid the soundings of photogrammetry, the datalist of the photogrammetry subdirectory, with mbgrid, and make a GLB and a tileset of the grid. --surface-grid photogrammetry/ZTopo.grd then drapes the mosaic over it. The soundings have outliers that the mean takes along"
+  },
+  {
+   "long": "photogrammetry-subdir",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "with --photogrammetry-grid: the subdirectory with the soundings as a datalist [photogrammetry]"
+  },
+  {
+   "long": "photogrammetry-datalist",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "with --photogrammetry-grid: the datalist of the photogrammetry subdirectory [datalist.mb-1]"
+  },
+  {
+   "long": "photogrammetry-spacing",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "with --photogrammetry-grid, mbgrid: the spacing of the grid [0.0625]"
+  },
+  {
+   "long": "no-images",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "do not make the tileset and the GLB of the images"
+  },
+  {
+   "long": "no-survey-page",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "do not make the survey page, mbmesh_survey.html"
+  },
+  {
+   "long": "mbgrd2gltf-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "more options for each mbgrd2gltf, as one quoted string, with "
+  },
+  {
+   "long": "mbgrid-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "with --photogrammetry-grid, more options for its mbgrid, which come after the macro"
+  },
+  {
+   "long": "mbmesh-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "more options for each mbmesh that reads a datalist"
+  },
+  {
+   "long": "mbglb2tiles-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "more options for each mbglb2tiles"
+  },
+  {
+   "long": "mbphoto2tiles-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "more options for mbphoto2tiles"
+  },
+  {
+   "long": "survey-page-args",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "more options for the survey page only, the mbmesh --input . command, as one quoted string, for example --survey-page-args="
+  }
+ ]
+}

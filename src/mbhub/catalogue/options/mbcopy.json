@@ -1,0 +1,170 @@
+{
+ "command": "mbcopy",
+ "summary": "Copy swath sonar bathymetry data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "amplitude-to-db",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Converts the beam amplitudes of the survey pings from linear magnitudes to dB (20 log10) while a GSF file (format 121) is copied to GSF. GSF asks for beam amplitudes in dB, but some programs write magnitudes, for example the R2Sonic GSF files of Qimera 1.5.4, recognisable by the amplitude scale factor multiplier of 1. The dB values are stored in steps of 0.01 dB where the field size of the file allows (two byte fields), in coarser steps otherwise. Amplitudes of 0 (no amplitude) become 0 dB, as GSF amplitudes have no value for no data. Converted pings carry MB-System's application flag 0x2000 in their ping flags. The snippets (the sidescan of GSF files) of the same pings are converted too, where their samples have at least 16 bits: GSF stores snippets as unsigned integers without a scale, so MB-System stores the dB values as (dB + 300) x 100, with 0 meaning no value, and marks the snippets with its own flag 0x80000000 in their applied_corrections field. Other GSF readers do not know these conventions and read the stored numbers as magnitudes. mbcopy stops with an error at the first ping whose amplitudes are not linear magnitudes: stored with a multiplier other than 1 (in dB already), converted before, reduced by mbprocess, or mean calibrated amplitudes. The option needs GSF input and output and cannot be combined with merging (-M). Unless -N is given, a comment saying so is written into the output file. Convert R2Sonic files before mbprocess reduces their backscatter (BSLEVELMODE in mbprocess(1))."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/f"
+   ]
+  },
+  {
+   "long": "comment-file",
+   "short": "Cc",
+   "argument": "required",
+   "value": "commentfile",
+   "help": "Text file containing comments which are inserted into the beginning of the output data stream.  This option is typically used to insert a data pedigree statement at the beginning of data processing."
+  },
+  {
+   "long": "bathymetry-only",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "This option only works when the output format is MBLDEOIH (format 71). When -D is invoked, mbcopy only outputs swath bathymetry data (any amplitude and sidescan data found in the input are ignored). The MB-System program mbdatalist uses this option to generate \"fast bathymetry\" or \"fbt\" files. See the MB-System manual page for information on the use and utility of \"fbt\" files."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/f"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "iformat/oformat/mformat",
+   "help": "Sets the format for the input and output swath sonar data using MBIO integer format identifiers. If only informat is specified, then outformat is assumed to be the same. If bathymetry merging is specified with the -M option, then the optional mergeformat specifies the format of the merge file. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. When the informat and outformat values are both associated with the same swath sonar sonar system (e.g. the Atlas Hydrosweep DS system), then the complete data stream contained in the input file can be copied to the output file.  If the two formats are associated with two different swath sonar systems, then only the time stamp, navigation, and beam values will be copied.  The use of ping averaging also causes a partial data stream to be passed, even when compatible or identical input and output formats are specified (see the -P option). Default: informat = 11; outformat = 11.",
+   "reads": [
+    "d/d/d"
+   ]
+  },
+  {
+   "long": "frequency-range",
+   "short": "Kk",
+   "argument": "required",
+   "value": "fmin/fmax",
+   "help": "Copies only the survey pings whose sonar frequency lies between fmin and fmax (kHz, both included); all other records (comments excepted when -N is given) are copied as usual. This splits a file in which a multifrequency sonar logged its frequencies ping by ping into one file per frequency, for example the GSF files (format 121) of R2Sonic sonars in MultiMode. The frequency of each ping is the one the sonar logged, read through the MBIO function mb_sonarsettings, which today only formats 89 (Reson 7k3) and 121 (GSF, R2Sonic pings only) provide; other input formats are refused. mbcopy stops with an error at the first survey ping whose frequency is not recorded, and the option cannot be combined with ping averaging (-P > 1); fmin must not be above fmax. Unless -N is given, the range is written as a comment into the output file, and in verbose mode the number of pings left out is given at the end.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Data file from which the input data will be read. If no input file is specified, the input will be read from stdin. Default: infilename = stdin."
+  },
+  {
+   "long": "lonflip",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "merge-file",
+   "short": "Mm",
+   "argument": "required",
+   "value": "mergefile",
+   "help": "If a merge file is specified then the bathymetry data and flags from the merge file will be written to the output file along with the remaining data from the input file. This can be used to merge two processing streams, one for bathymetry data and the other for other data sets. The input file and merge file must both be based on the same raw data. The pings are matched by their times, and a ping without a partner in the merge file is left out of the output file. So is a ping with another number of beams in the merge file; mbcopy reports how many pings it left out for this reason."
+  },
+  {
+   "long": "strip-comments",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbcopy generates a set of comment records at the beginning of the output stream which record when, how, and by whom mbcopy was run.  If the -N flag is given once, these comments are not included in the output stream, and, in addition, any preexisting comment records in the input data stream are not passed to the output data stream. However, the -N option does not affect the insertion of comments from a text file if specified using the -C option. If the -N flag is given a second time (i.e. -N -N), then, in addition to stripping comments as described above, only raw bathymetry, navigation, heading, and attitude data records are passed through to the output stream (supported for formats that distinguish these record types, e.g. Reson 7k formats). Specifying -N more than twice is an error and causes mbcopy to exit immediately."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "outfile",
+   "help": "Data file to which the output data will be written. If no output file is specified, the output will be written to stdout. Default: outfilename = stdout."
+  },
+  {
+   "long": "ping-average",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Sets the ping averaging of the input data. If pings = 1, then no ping averaging is performed. If pings > 0, then that number of input pings will be averaged to produce one output ping.  If pings = 0, then the ping averaging will automatically be done so that the along-track ping spacing is equal to the across-track beam spacing. If ping averaging is used (pings != 1), then only a partial data stream can be copied (see the -F option). Default: pings = 1 (no ping averaging).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "sleep-factor",
+   "short": "Qq",
+   "argument": "required",
+   "value": "sleep_factor",
+   "help": "Causes the program to sleep before writing each data record, thus simulating a simple data logger. The amount of time slept is the time between the previous and current pings times the value sleep_factor. Default: sleep_factor = 1.0",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be copied. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be copied. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbcopy works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbcopy works in a \"verbose\" mode and outputs the program version being used, all error status messages, and the number of records input and output."
+  }
+ ]
+}

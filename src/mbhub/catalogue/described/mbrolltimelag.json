@@ -1,0 +1,30 @@
+{
+ "command": "mbrolltimelag",
+ "title": "Roll time lag",
+ "common": [
+  "input",
+  "output",
+  "lag-range",
+  "npings",
+  "nav-channel",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Time lags",
+   "type": "text",
+   "file": "{output}_timelagest.txt",
+   "else": "{input:datalist.mb-1}",
+   "strip": "\\.mb-?[0-9]+$",
+   "suffix": "_timelagest.txt"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "command": "mbm_grdinfo",
+ "title": "Grid statistics",
+ "common": [
+  "I",
+  "R",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

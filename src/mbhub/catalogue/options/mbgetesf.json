@@ -1,0 +1,85 @@
+{
+ "command": "mbgetesf",
+ "summary": "Extract swath bathymetry data flags into an edit save file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbgetesf works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbgetesf works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The --end-time option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "E",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. See the --begin-time option above. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format for the input and output swath data using MBIO integer format identifiers. These utilities uses the MBIO library and will read any swath data format supported by MBIO. A list of the swath data formats currently supported by MBIO and their identifier values is given in the MBIO manual page.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Data file from which the input data will be read. If no input file is specified, the input will be read from stdin. Default: infile = stdin."
+  },
+  {
+   "long": "kluge",
+   "short": "Kk",
+   "argument": "required",
+   "value": "value",
+   "help": "Applies a kluge fix for a problem with EM300/EM3000 data stored in HDCS format (MBIO format id 151). If kluge = 1, then the beam flag values read in each ping are shifted down by one beam (with the last beam flagged null), correcting for a beam indexing offset found in some HDCS EM300/EM3000 datasets. This kluge is applied only when the input data format is 151 and has no effect otherwise. Default: kluge = 0 (no kluge applied).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "mode",
+   "short": "Mm",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies which beam flag values are output as edit events. If mode = 1, then only flagged beams are output. If mode = 2, then flagged and null beams are output. If mode = 3, then an edit event will be output for every beam, including those that are \"good\" (neither flagged nor null). The mode values of 4 to 6 cause the output \"edit save file\" to have an embedded special mode that implicitly sets all beam flags not specified with an edit event to a default value. If mode=5 then the default value is null, if mode=6 then the default value is good, and if mode=4 then the default value is good for most formats and null for the few formats that have more null than valid beams. The default modes are used by programs mbpreprocess and mbeditviz when generating and using \"global edit files\" (\"*.gef\" suffix) that are used to completely specify the beam flag state of a raw swath bathymetry file. Default: mode = 1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "esffile",
+   "help": "Specifies output edit save file to which the edit events will be written. If no edit save file is specified, the output will be written to stdout. Default: esffile = stdout."
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "command": "mbphins2fnv",
+ "summary": "converts iXblue PHINS binary navigation and attitude frames to an MB-System fast navigation (fnv) text file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the program name, a short description and the usage, then exits."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the file names, the date used, and at the end the numbers of valid frames, reordered frames, records written and gaps longer than 0.1 s, and the time span. Given twice, it also prints each dropped frame."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the PHINS binary file to read. This option is required."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the fnv file to write. By default the output is the input file name with .fnv appended."
+  },
+  {
+   "long": "date",
+   "short": "Dd",
+   "argument": "required",
+   "value": "yyyymmdd",
+   "help": "Sets the date of the start of the file, instead of taking it from the file name. Characters other than digits are ignored, so 2023/10/08 and 2023-10-08 are also accepted. This option is required when the file name holds no date."
+  }
+ ]
+}

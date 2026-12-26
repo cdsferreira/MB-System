@@ -1,0 +1,47 @@
+{
+ "command": "mbm_xyplot",
+ "title": "Prepare xy plot",
+ "common": [
+  "I",
+  "O",
+  "J",
+  "R",
+  "S",
+  "L",
+  "N",
+  "V",
+  "X"
+ ],
+ "inputs": [
+  {
+   "name": "Data",
+   "type": "text",
+   "file": "{I}",
+   "part": "([^:]+)$"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{O}",
+   "else": "{I}",
+   "strip": "^.*:",
+   "suffix": ".cmd",
+   "makes": [
+    ".cmd",
+    ".ps"
+   ]
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{O}",
+   "main": false,
+   "when": "X",
+   "else": "{I}",
+   "strip": "^.*:",
+   "suffix": ".ps"
+  }
+ ]
+}

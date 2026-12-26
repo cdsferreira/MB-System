@@ -1,0 +1,43 @@
+{
+ "command": "mbgrdviz",
+ "summary": "Simple interactive 2D/3D visualization of GMT grids",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, MBgrdviz outputs limited information to the stderr stream. If the -V flag is given, then MBgrdviz works in a \"verbose\" mode and outputs the program version being used, all error status messages, and a large amount of other information including all of the beams flagged or zeroed."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "grid-file",
+   "short": "Ii",
+   "argument": "required",
+   "value": "grdfile",
+   "help": "Sets a GMT grid file to be read and displayed at startup. This option is usually used only when MBgrdviz is started automatically from some other process."
+  },
+  {
+   "long": "overlay-file",
+   "short": "Jj",
+   "argument": "required",
+   "value": "grdfile",
+   "help": "Sets a GMT grid file to be read and displayed as an overlay at startup. This option has no effect unless the -I option is also used to specify a primary grid file."
+  },
+  {
+   "long": "test",
+   "short": "Tt",
+   "argument": "none",
+   "value": "",
+   "help": "Sets a test grid to be calculated and displayed at startup.This allows the program to be tested even when a grid file is unavailable."
+  }
+ ],
+ "window": true
+}

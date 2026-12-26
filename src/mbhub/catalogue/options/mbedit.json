@@ -1,0 +1,87 @@
+{
+ "command": "mbedit",
+ "summary": "Interactive editor used to flag bad bathymetry values in swath sonar bathymetry data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, MBedit outputs information to the stderr stream regarding the number of records loaded and dumped.  If this flag is given, then MBedit works in a \"verbose\" mode and outputs the program version being used, all error status messages, and a large amount of other information including all of the beams flagged or zeroed."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Sets the starting time for data allowed in the input data; pings with times before the starting time will be ignored. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "browse",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "Starts up the program in \"browse\" mode. If a file is opened in browse mode (either at startup or later), none of the edited data will be output to a file. The default is to output the edited data to a file."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Sets the ending time for data allowed in the input data; pings with times after the ending time will be ignored. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format at startup for the input and output swath sonar data using MBIO integer format identifiers. This value can also be set interactively when specifying the input file. This program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. By default the format id value is inferred using the MB-System convention of an \".mbXX\" suffix (the XX corresponds to the MBIO format id).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "gui-mode",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "This flag causes the program to treat the Done button as equivalent to the Quit button. This option is used when MBedit is started automatically by some other process and only a single file is to edited."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the data file from which the input data will be read at startup. This option is usually used only when MBedit is started automatically from some other process. The --format option can be used to set the data format id if the filename does not conform to the MB-System convention of an \".mbXX\" suffix (the XX corresponds to the MBIO format id). If the --browse option is not used to specify browse mode, then the edit save output file is automatically set as infile with \".esf\" appended."
+  },
+  {
+   "long": "run-mbprocess",
+   "short": "Xx",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbprocess to run automatically on an input swath data file when the mbedit editing session is completed. This option effectively means that the corresponding processed swath data is generated or updated immediately. The program mbprocess will not be invoked if the editing session is in the browse mode."
+  },
+  {
+   "long": "use-edit-save",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "This option is usually used only when MBedit is started automatically from some other process together with the --input option. Normally, when a file specified with --input already has an existing edit save file, MBedit pops up a dialog box at startup asking the user whether to use the previous edits. If this flag is given, this dialog is skipped and any existing edit save file for that input file is used automatically, exactly as if the user had answered \"yes.\" This option has no effect if no edit save file exists for the input file specified with --input."
+  }
+ ],
+ "window": true
+}

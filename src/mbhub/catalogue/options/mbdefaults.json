@@ -1,0 +1,93 @@
+{
+ "command": "mbdefaults",
+ "summary": "Set or list default mbio parameters for reading and writing swath sonar data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "file-io-buffer",
+   "short": "Bb",
+   "argument": "required",
+   "value": "fileiobuffer",
+   "help": "Sets the file i/o block buffer size for certain formats (currently formats 88 and 58). The fileiobuffer value is in kilobytes, so fileiobuffer = 1000 corresponds roughly to a one megabyte buffer. This option allows users to optimize i/o speed of certain large and complex data formats (e.g Reson 7k and current generation Kongsberg multibeam) by increasing the block buffer size from the system default. Making the buffer size larger generally has benefit only when reading over a network; this option has little impact for filesystems mounted from locally attached hard drives. At MBARI, where our primary data storage is accessed over a gigabit ethernet network, setting fileiobuffer = 10000 achieves an 8% run time reduction for mbprocess. Default: fileiobuffer = 0, which corresponds to the system default.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "ps-display",
+   "short": "Dd",
+   "argument": "required",
+   "value": "psdisplay",
+   "help": "Sets the program used for displaying Postscript graphics files on a screen; this facility is used by shellscripts created through macros like mbm_plot. The default Postscript display utility is gv. Another common Postscript display utilities is ghostview; past postscript viewers included pageview (for Sun workstations) and xpsview (for Silicon Graphics workstations)."
+  },
+  {
+   "long": "fbt-version",
+   "short": "Ff",
+   "argument": "required",
+   "value": "fbtversion",
+   "help": "Set the version of fbt files created by mbdatalist and mbprocess. If fbtversion = 2, \"old\", or \"OLD\", then the pre-5.3.1897 version of format 71 will be used to write the \"fast bathymetry\" or \"*.fbt\" files. If fbtversion = 3, \"new\", or \"NEW\", then the new, 5.3.1897-or-later version of format 71 will be used to write the \"fast bathymetry\" or \"*.fbt\" files."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "image-display",
+   "short": "Ii",
+   "argument": "required",
+   "value": "imagedisplay",
+   "help": "Sets the program used for displaying Tiff image files on a screen; this facility is used by shellscripts created through macros like mbm_grdtiff. The default image display utility is xv. Other common image display utilities are gimp (GNU image processing) and gqview."
+  },
+  {
+   "long": "lonflip",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "mbview-settings",
+   "short": "Mm",
+   "argument": "required",
+   "value": "Pcolortable/colortable_mode/shade_mode",
+   "help": "Sets the default colortable, colortable mode, and shading mode for the programs MBgrdviz and MBeditviz. The colortable identifiers are similar to those used for mbm_grdplot:\n  0 = Haxby colortable\n  1 = Bright colortable\n  2 = Muted colortable\n  3 = Grayscale colortable\n  4 = Flat Gray colortable\n  5 = Sealevel 1 colortable\n  6 = Sealevel 2 colortable\nThe colortable_mode refers to whether low values are represented by \"cool\" colors (e.g. blue) and high values by \"hot\" colors (e.g. red), which corresponds to colortable_mode = 0, or the opposite, which corresponds to colortable_mode = 1.\nThe shade_mode value determines whether shading is off (shade_mode = 0), done by illumination(shade_mode = 1), or done using slope magnitude (shade_mode = 2). Shading by overlay cannot be a default because overlay data are not always defined.\nSets the default colortable and colortable mode for displays of slope using the programs MBgrdviz and MBeditviz. The colortable and colortable mode identifiers are the same as given above for -MP.\nSets the default colortable and colortable mode for displays of overlay data using the programs MBgrdviz and MBeditviz. The colortable and colortable mode identifiers are the same as given above for -MP.\nSets the default parameters for shading by illumination using the programs MBgrdviz and MBeditviz. The elevation and azimuth values are in degrees.\nSets the default parameter for shading by slope magnitude using the programs MBgrdviz and MBeditviz."
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "use-lock-files",
+   "short": "Uu",
+   "argument": "required",
+   "value": "yes|no",
+   "help": "Sets whether MB-System uses the file locking mechanism to insure that a swath file is only processed or edited by a single program at a time. To revert to pre-lockfile behavior for mbedit, mbeditviz, mbclean, mbareaclean, mbnavedit, and mbprocess, use -U0 or  -Uno. To reinstate use of lock files, use -U1 or  -Uyes."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbdefaults outputs only a list of the default values to the stdout stream.  If the -V flag is given, then mbdefaults works in a \"verbose\" mode and also outputs the program version being used."
+  },
+  {
+   "long": "project",
+   "short": "Ww",
+   "argument": "required",
+   "value": "mbproject",
+   "help": "Sets the name of the default project. This will be used by MB-System database management utilities yet to be created. Default: project = \"none\"."
+  }
+ ]
+}

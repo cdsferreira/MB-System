@@ -1,0 +1,35 @@
+{
+ "command": "mbmakedatalist",
+ "title": "List swath files",
+ "common": [
+  "input",
+  "suffix",
+  "output",
+  "format",
+  "ignore-processed",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath files",
+   "type": "swath",
+   "content": "suffix",
+   "option": "suffix"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Datalist",
+   "type": "datalist",
+   "file": "{output:datalist.mb-1}",
+   "content": "suffix",
+   "option": "suffix"
+  }
+ ],
+ "new": [
+  {
+   "option": "suffix",
+   "value": ".all"
+  }
+ ]
+}

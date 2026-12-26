@@ -1,0 +1,44 @@
+{
+ "command": "mbgpstide",
+ "title": "Tides from GPS",
+ "common": [
+  "input",
+  "output",
+  "setparameters",
+  "interval",
+  "geoid",
+  "offset",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".par"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{output}"
+  },
+  {
+   "name": "Tide files",
+   "type": "tide",
+   "beside": ".gps.tde",
+   "unless": "output"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "when": "setparameters",
+   "main": false
+  }
+ ]
+}

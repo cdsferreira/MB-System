@@ -1,0 +1,32 @@
+{
+ "command": "mbsegypsd",
+ "title": "SEG-Y spectra",
+ "common": [
+  "input",
+  "output",
+  "fft-length",
+  "time-sweep",
+  "trace-range",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "SEG-Y file",
+   "type": "segy",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{output}.grd"
+  },
+  {
+   "name": "Mean spectrum",
+   "type": "text",
+   "file": "{output}_psd.txt",
+   "main": false
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "command": "mbpy_grd3dplot",
+ "title": "Prepare 3D plot",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "view",
+  "exaggeration",
+  "color-mode",
+  "title",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{input}"
+  },
+  {
+   "name": "Shading grid",
+   "type": "grid",
+   "file": "{intensity-file}",
+   "main": false
+  },
+  {
+   "name": "Draped grid",
+   "type": "grid",
+   "file": "{drape-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": ".sh",
+   "makes": [
+    ".sh",
+    ".{format:pdf}"
+   ],
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".{format:pdf}",
+   "when": "execute",
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  }
+ ]
+}

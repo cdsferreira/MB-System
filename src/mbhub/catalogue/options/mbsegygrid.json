@@ -1,0 +1,135 @@
+{
+ "command": "mbsegygrid",
+ "summary": "Generate time vs. trace number grids of seismic data from segy files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "agc",
+   "short": "Bb",
+   "argument": "required",
+   "value": "agcmaxvalue/agcwindow",
+   "help": "This option causes the application of automatic gain control (AGC). At each sample, a time interval window seconds long centered on the sample is considered. The sample value is multiplied by a scaling factor calculated as maxvalue divided by the maximum original value in the time interval. This approach can emphasize coherent arrivals regardless of amplitude level. If window is not specified, then the window is taken to be the trace length in time so that the entire trace is normalized using the same scale factor, and all traces has the same maximum value of maxvalue.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "decimation",
+   "short": "Dd",
+   "argument": "required",
+   "value": "decimatex/decimatey",
+   "help": "Sets the decimation of traces (decimatex) and samples (decimatey) used in generating the output grid. The downsampling of the data is actually accomplished by averaging the values within each grid bin rather than omitting traces or samples.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "distance-plot",
+   "short": "Rr",
+   "argument": "required",
+   "value": "distancebin/startlon/endlon/startlat/endlat",
+   "help": "If the -R option is used, then the profile will represent a line between start and end positions specified using longitude and latitude values in decimal degrees. This line segment is divided into binning cells according to cellsize in meters, and the x-dimension of the grid will be the distance along the line (in meters) divided by the cell size and any decimation specified with option -D. Effectively, the location of each trace will be projected onto the line segment and the segment added to the appropriate cell. Where cells have multiple traces, the traces will be averaged.",
+   "reads": [
+    "f/f/f/f/f"
+   ]
+  },
+  {
+   "long": "filter",
+   "short": "Ff",
+   "argument": "required",
+   "value": "filtermode/filterwindow",
+   "help": "Sets the application of low-pass filtering to the trace data. The filtering is applied by convolving a filter function of length window seconds with the trace. Currently the only available filter is a cosine taper, set using mode = 1.",
+   "reads": [
+    "d/f"
+   ]
+  },
+  {
+   "long": "gain",
+   "short": "Gg",
+   "argument": "required",
+   "value": "gainmode/gain[/gainwindow[/gaindelay]]",
+   "help": "Sets the application of gain to the trace data. The mode value determines how the gain is applied. If mode = 0, no gain is applied.If mode = 1, the gain is applied starting from the beginning of the trace. If  mode = 2, the gain is applied starting at the seafloor (assuming that a seafloor pick has been defined in the segy data file). The gain value sets the gain applied as follows. If G = gain and t is the time in seconds since the start of gain application, then each sample is multiplied by a factor of (1 + (G * t)). The parameter window, if given, sets the length of the time interval in seconds that gain is applied. When the gain is windowed, trace values after the end of the gain window are zeroed.",
+   "reads": [
+    "d/f/f/f"
+   ]
+  },
+  {
+   "long": "geometry",
+   "short": "Cc",
+   "argument": "required",
+   "value": "geometrymode",
+   "help": "Sets the geometry mode used to locate trace samples in the output grid. If mode = 0 (the default), a simple vertical geometry is used in which each sample is placed directly below its trace location. If mode = 1, the trace's recorded pitch angle is used to correct the vertical (y-axis) location of each sample, projecting the samples along the pitched ray path rather than straight down.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the input segy seismic data file to be gridded."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "fileroot",
+   "help": "Sets the filename for the output GMT netCDF format grid."
+  },
+  {
+   "long": "scale-to-distance",
+   "short": "Aa",
+   "argument": "required",
+   "value": "shotscale/timescale",
+   "help": "This option causes the x-axis to be rescaled from shot number to distance in meters and the y-axis to be rescaled from time in seconds to depth in meters. The shotscale value represents the shot spacing in meters and the timescale value is the scaling from time to depth (typically 750 m/s for the water column).",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "time-sweep",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timesweep[/timedelay]",
+   "help": "Sets the time range of seismic data to be gridded. The sweep specifies the number of seconds of data comprising the y-axis of the grid. The number of samples follows from the sample interval of the data, and any decimation applied using -D. The optional delay value sets the sweep start time, again in seconds. The y-dimension of the output grid is determined by sweep / sampleinterval / decimatey, where the sampleinterval is a parameter read with the seismic data.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "trace-mode",
+   "short": "Ss",
+   "argument": "required",
+   "value": "tracemode[/tracestart/traceend[/chanstart/chanend]]",
+   "help": "This option sets the range of traces that are gridded, and thus determines the x-dimension of the output grid (also impacted by any decimation specified with -D). If mode = 0, then start and end refer to shot numbers. This typically is useful for subbottom data or seismic data in shot gather form. If mode = 1, then start and end refer to CMP (or RP or CDP) numbers. This typically is useful for seismic reflection data in stacked or CMP gather forms. If the data are multichannel seismic reflection or seismic refraction in either shot or CMP gathers, the start and end of the channels selected for gridding is set using the optional schan and echan, respectively. The x-dimension of the output grid is determined by (end - start + 1) * (echan - schan + 1) / decimatex. If mode=2, then  start and end refer to shot numbers and all traces within that range of shot numbers are plotted. Effectively the channel numbers are ignored by setting all trace channels to 0 and plotting channel 0.",
+   "reads": [
+    "d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsegygrid prints out information regarding its controlling parameters during execution; the -V option causes the program to also print out statements indicating its progress."
+  },
+  {
+   "long": "window",
+   "short": "Ww",
+   "argument": "required",
+   "value": "windowmode/windowstart/windowend",
+   "help": "This option can be used to limit the data being gridded to a particular time window in various ways. This option does not impact the definition of the overall grid bounds, but does restrict the data gridded to samples within particular times of interest. If mode = 1, then start and end are simply start and end times of good data in seconds. If mode = 2, then start and end are relative to the time of the bottom return. In this case start is often negative so that the grid shows data above the seafloor, and then down into the subsurface. Finally, if mode = 3, then start and end are relative to the time corresponding to the sonar depth.",
+   "reads": [
+    "d/f/f"
+   ]
+  }
+ ]
+}

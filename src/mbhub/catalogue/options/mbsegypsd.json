@@ -1,0 +1,102 @@
+{
+ "command": "mbsegypsd",
+ "summary": "Calculates the power spectral densisty function (PSD) of each trace in a segy file, outputting the PSD estimates as a GMT grid file with trace number along the x axis and frequency along the y axis",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsegypsd prints out information regarding its controlling parameters during execution; the -V option causes the program to also print out statements indicating its progress."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "decimate",
+   "short": "Dd",
+   "argument": "required",
+   "value": "decimatex",
+   "help": "Sets the decimation of traces (decimatex) used in generating the output grid.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "fft-length",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nfft",
+   "help": "Sets the FFT length (nfft) used to calculate the PSD estimate for each trace by ensemble averaging; the trace is broken into segments of length nfft samples. Default: nfft = 1024.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the input segy seismic data file to be gridded."
+  },
+  {
+   "long": "log-scale",
+   "short": "Ll",
+   "argument": "none",
+   "value": "",
+   "help": "Sets the PSD grid output to be in dB/Hz."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "root",
+   "help": "Sets the filename root for the output GMT netCDF format grid."
+  },
+  {
+   "long": "shot-scale",
+   "short": "Aa",
+   "argument": "required",
+   "value": "shotscale[/frequencyscale]",
+   "help": "This option causes the x-axis to be rescaled from shot number to distance in meters. The shotscale value represents the shot spacing in meters, and the frequencyscale value is also recorded as a scaling factor. Both values must be supplied together, separated by a slash. Default: shotscale = 1.0, frequencyscale = 1.0 (no rescaling).",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "time-sweep",
+   "short": "Tt",
+   "argument": "required",
+   "value": "sweep[/delay]",
+   "help": "The sweep value sets the time range of seismic data to be processed in seconds. The optional delay value sets the sweep start time, again in seconds.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "trace-range",
+   "short": "Ss",
+   "argument": "required",
+   "value": "mode[/start/end[/schan/echan]]",
+   "help": "This option sets the range of traces that are gridded, and thus determines the x-dimension of the output grid (also impacted by any decimation specified with -D). If mode = 0, then start and end refer to shot numbers. This typically is useful for subbottom data or seismic data in shot gather form. If mode = 1, then start and end refer to CMP (or RP or CDP) numbers. This typically is useful for seismic reflection data in stacked or CMP gather forms. If the data are multichannel seismic reflection or seismic refraction in either shot or CMP gathers, the start and end of the channels selected for gridding is set using the optional schan and echan, respectively. The x-dimension of the output grid is determined by (end - start + 1) * (echan - schan + 1) / decimatex.",
+   "reads": [
+    "d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "window",
+   "short": "Ww",
+   "argument": "required",
+   "value": "mode/start/end",
+   "help": "This option can be used to limit the data being processed to a particular time window in various ways. This option does not impact the definition of the overall grid bounds, but does restrict the data processed to samples within particular times of interest. If mode = 1, then start and end are simply start and end times of good data in seconds. If mode = 2, then start and end are relative to the time of the bottom return. In this case start is often negative so that the grid shows data above the seafloor, and then down into the subsurface. Finally, if mode = 3, then start and end are relative to the time corresponding to the sonar depth.",
+   "reads": [
+    "d/f/f"
+   ]
+  }
+ ]
+}

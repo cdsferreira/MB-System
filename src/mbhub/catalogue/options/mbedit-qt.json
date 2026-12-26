@@ -1,0 +1,123 @@
+{
+ "command": "mbedit-qt",
+ "summary": "Interactive editor used to flag bad bathymetry values in swath sonar bathymetry data (Qt6 version)",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Prints more information to stderr."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Prints a description of the program and exits."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Pings before this time are ignored. Default: 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "browse",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "Starts in browse mode: no edits are written."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Pings after this time are ignored. Default: 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the MBIO format id for the --input options that follow it. By default it is inferred from the file name. A format of -1 means a datalist.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "gui-mode",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "Done also quits the program, for use when another program starts mbedit-qt for one file."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Adds a swath file, or the files of a datalist, to the list of files to edit. The first is loaded at startup. May be given several times."
+  },
+  {
+   "long": "run-mbprocess",
+   "short": "Xx",
+   "argument": "none",
+   "value": "",
+   "help": "Runs mbprocess on a file when it is closed, if its edits were saved."
+  },
+  {
+   "long": "use-edit-save",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "Applies an existing edit save file of the first input file without asking."
+  },
+  {
+   "long": "dump",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Without a window, prints one line per ping of the input files: file, record, time, number of beams, and the numbers of good, null, manual, filter, sonar and other flagged beams. Nothing is written."
+  },
+  {
+   "long": "replay",
+   "short": "",
+   "argument": "required",
+   "value": "script",
+   "help": "Without a window, runs a script of editing actions, one per line, for testing."
+  },
+  {
+   "long": "export",
+   "short": "",
+   "argument": "required",
+   "value": "image",
+   "help": "Without a window, writes an image of the first pings of the first input file. Nothing else is written. The default size is 1400x900."
+  },
+  {
+   "long": "size",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "reference",
+   "short": "",
+   "argument": "required",
+   "value": "grid",
+   "help": "Loads this grid as a reference surface (see REFERENCE SURFACE)."
+  }
+ ],
+ "window": true
+}

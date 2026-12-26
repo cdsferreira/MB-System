@@ -1,0 +1,36 @@
+{
+ "command": "mbnavedit-qt",
+ "title": "Edit navigation",
+ "common": [
+  "input",
+  "format",
+  "browse",
+  "run-mbprocess",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true,
+   "beside": [
+    ".nve",
+    ".par"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edited navigation",
+   "type": "navigation",
+   "beside": ".nve"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  }
+ ]
+}

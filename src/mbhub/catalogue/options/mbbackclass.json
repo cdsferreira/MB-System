@@ -1,0 +1,140 @@
+{
+ "command": "mbbackclass",
+ "summary": "Classifies backscatter grids with sediment samples and validates the classification",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "area",
+   "short": "Aa",
+   "argument": "required",
+   "value": "name",
+   "help": "Starts the area name; the following --level-grid options belong to it. The name is used in the output file names. Without --area all level grids belong to one area."
+  },
+  {
+   "long": "bootstrap",
+   "short": "Bb",
+   "argument": "required",
+   "value": "count",
+   "help": "Number of bootstrap resamples for the 90 % intervals (default 2000; 0 = no intervals)."
+  },
+  {
+   "long": "class-map",
+   "short": "Cc",
+   "argument": "required",
+   "value": "file",
+   "help": "With --label-column, merges labels into classes: lines \"label = class\" (labels compared without regard to case; lines starting with # are comments). Samples whose label is not in the file are left out and their labels listed in the report. The classes are numbered in order of their first line. Without a class map each label is a class, numbered in order of first appearance in the sample file."
+  },
+  {
+   "long": "combine",
+   "short": "Mm",
+   "argument": "none",
+   "value": "",
+   "help": "Also classifies with all level grids of an area together and writes the class map root_combined.grd. Needs at least two level grids per area. With --training-areas the map from the training areas uses all level grids too."
+  },
+  {
+   "long": "grain-columns",
+   "short": "Gg",
+   "argument": "required",
+   "value": "gravel,sand,mud",
+   "help": "The columns holding the weight percentages of gravel, sand and mud. Samples without a gravel or mud value are left out. The classes are numbered 1 mud-rich, 2 sand, 3 coarse."
+  },
+  {
+   "long": "grain-rule",
+   "short": "Qq",
+   "argument": "required",
+   "value": "gravel/mud",
+   "help": "The limits of the grain size classes in percent (default 5/10)."
+  },
+  {
+   "long": "group-column",
+   "short": "Kk",
+   "argument": "required",
+   "value": "name",
+   "help": "The column holding the station (or any other group) of each sample. Samples of one group are left out together in the validation and drawn together for the intervals; samples without a value are groups of their own."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the program name, version, a short description and the usage, and exits."
+  },
+  {
+   "long": "id-column",
+   "short": "Dd",
+   "argument": "required",
+   "value": "name",
+   "help": "The column holding the sample names (default: the first column)."
+  },
+  {
+   "long": "label-column",
+   "short": "Ll",
+   "argument": "required",
+   "value": "name",
+   "help": "The column holding the class label of each sample. Give either this option or --grain-columns."
+  },
+  {
+   "long": "level-grid",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "A backscatter grid of the current area. May be given up to 10 times per area."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "root",
+   "help": "The root of the output file names (default mbbackclass); see OUTPUT."
+  },
+  {
+   "long": "position-columns",
+   "short": "Pp",
+   "argument": "required",
+   "value": "lon,lat",
+   "help": "The columns holding longitude and latitude. Default: the first pair found of X,Y; LON,LAT; LONG,LAT; LONGITUDE,LATITUDE."
+  },
+  {
+   "long": "radius",
+   "short": "Rr",
+   "argument": "required",
+   "value": "metres",
+   "help": "The radius around a sample within which its level is taken (default 25 m)."
+  },
+  {
+   "long": "samples",
+   "short": "Ss",
+   "argument": "required",
+   "value": "file",
+   "help": "The sample file: comma-, tab- or space-separated text (the separator found in the header line), with a header line naming the columns. Fields of comma- or tab-separated files may be quoted with double quotes, which may hold separators and line breaks. Lines starting with # are comments."
+  },
+  {
+   "long": "smooth",
+   "short": "Ww",
+   "argument": "required",
+   "value": "cells",
+   "help": "The width of the moving mean applied to the level grids, an odd number of cells (default 5; 0 or 1 = no smoothing)."
+  },
+  {
+   "long": "theme-grid",
+   "short": "Tt",
+   "argument": "required",
+   "value": "file",
+   "help": "The grid of acoustic themes (whole numbers from 1) of the current area, from mbbackara. At most one per area; areas without one have no theme classes."
+  },
+  {
+   "long": "training-areas",
+   "short": "Yy",
+   "argument": "required",
+   "value": "file",
+   "help": "Fits the classes also to polygons of known seafloor. Each polygon starts with a line \"> type = class\" or, for a class of one type, \"> class\", followed by its corners, one longitude and latitude per line (at least 3; the polygon closes itself). The class must be one of the samples' classes; a type may have several polygons. Where polygons overlap, the type named first in the file counts. Lines starting with # are comments. Writes the class map root_trained.grd, from the first level grid or, with --combine, from all."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the progress; given twice, also debug output."
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "command": "mbphotogrammetry",
+ "title": "Photogrammetry",
+ "common": [
+  "input",
+  "output",
+  "platform-file",
+  "calibration-file",
+  "trim",
+  "bin-size",
+  "algorithm",
+  "threads",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "List of images",
+   "type": "imagelist",
+   "file": "{input:imagelist.mb-1}"
+  },
+  {
+   "name": "Camera calibration",
+   "type": "calibration",
+   "file": "{calibration-file}",
+   "main": false
+  },
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{platform-file}",
+   "main": false
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{navigation-file}",
+   "main": false
+  },
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{tide-file}",
+   "main": false
+  },
+  {
+   "name": "Image quality",
+   "type": "text",
+   "file": "{image-quality-file}",
+   "main": false
+  },
+  {
+   "name": "Survey line",
+   "type": "route",
+   "file": "{survey-line-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Soundings",
+   "type": "swath",
+   "file": "{output}.mb251",
+   "unless": [
+    "survey-line-file",
+    "output-number-pairs"
+   ]
+  }
+ ]
+}

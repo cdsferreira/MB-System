@@ -1,0 +1,392 @@
+{
+ "command": "mbpy_plot",
+ "summary": "Create an executable shellscript which will generate a GMT modern-mode map of swath sonar data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "swath data file or datalist [datalist.mb-1]"
+  },
+  {
+   "long": "data-format",
+   "short": "F",
+   "argument": "required",
+   "value": "",
+   "help": "MB-System format id of the input, -1 for a datalist [from mbformat]"
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "output root name: writes ROOT.sh and ROOT.<format> [default: input"
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "output format: pdf, png, ps, jpg, tif, eps, ... [pdf]"
+  },
+  {
+   "long": "title",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot title [default: "
+  },
+  {
+   "long": "colorbar-label",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale label [by color mode: "
+  },
+  {
+   "long": "dpi",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "resolution of the mbswath image and of a raster output"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated script immediately"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print progress and a brief summary"
+  },
+  {
+   "long": "region",
+   "short": "R",
+   "argument": "required",
+   "value": "",
+   "help": "map region [default: data bounds, padded]"
+  },
+  {
+   "long": "projection",
+   "short": "J",
+   "argument": "required",
+   "value": "",
+   "help": "GMT map scale/projection spec, e.g. "
+  },
+  {
+   "long": "pagesize",
+   "short": "P",
+   "argument": "required",
+   "value": "",
+   "help": "page size code (a, b, c, ... a4, ...) [a]"
+  },
+  {
+   "long": "portrait",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force portrait orientation"
+  },
+  {
+   "long": "landscape",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force landscape orientation"
+  },
+  {
+   "long": "scale-location",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale bar placement [b]"
+  },
+  {
+   "long": "tick-info",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "raw -B basemap tick spec override"
+  },
+  {
+   "long": "length-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "GMT distance scale bar spec, e.g. "
+  },
+  {
+   "long": "timestamp",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "add a GMT time stamp (-U), optionally with a label"
+  },
+  {
+   "long": "color-mode",
+   "short": "G",
+   "argument": "required",
+   "value": "",
+   "help": "1 bathymetry color fill, 2 bathymetry shaded relief, 3 bathymetry shaded by amplitude, 4 amplitude fill, 5 sidescan fill"
+  },
+  {
+   "long": "filtered",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "plot filtered amplitude/sidescan (mbswath -Z<mode>F)"
+  },
+  {
+   "long": "color-control",
+   "short": "W",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "color-flip",
+   "short": "D",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the color palette"
+  },
+  {
+   "long": "no-nice-interval",
+   "short": "Y",
+   "argument": "none",
+   "value": "",
+   "help": "use a direct linear color stretch instead of rounded intervals"
+  },
+  {
+   "long": "stretch-color",
+   "short": "S",
+   "argument": "none",
+   "value": "",
+   "help": "histogram-equalize the color stretch (using mbhistogram)"
+  },
+  {
+   "long": "zbounds",
+   "short": "Z",
+   "argument": "required",
+   "value": "",
+   "help": "range of the colored quantity (depth, or amplitude/sidescan for color modes 4/5)"
+  },
+  {
+   "long": "shade",
+   "short": "A",
+   "argument": "required",
+   "value": "",
+   "help": "magnitude and illumination azimuth (mode 2) or amplitude zero level (mode 3), as in mbm_plot -A"
+  },
+  {
+   "long": "magnitude",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "shading magnitude [2.5 for mode 2]"
+  },
+  {
+   "long": "azimuth",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "illumination azimuth for mode 2 [0]"
+  },
+  {
+   "long": "zero-level",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "amplitude giving zero shading for mode 3 [from the amplitude range]"
+  },
+  {
+   "long": "shade-flip",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the shading (mode 2: azimuth + 180; mode 3 stretched shade: gray scale)"
+  },
+  {
+   "long": "stretch-shade",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "equalize the amplitude shading for mode 3 (Gaussian mbhistogram)"
+  },
+  {
+   "long": "contour",
+   "short": "C",
+   "argument": "required",
+   "value": "",
+   "help": "plot bathymetry contours, optionally at these intervals and sizes [auto]"
+  },
+  {
+   "long": "contour-algorithm",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "mbcontour -Z contour algorithm (-MMZ)"
+  },
+  {
+   "long": "contour-nplot",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "number of pings contoured at a time (-MMN)"
+  },
+  {
+   "long": "navigation",
+   "short": "N",
+   "argument": "required",
+   "value": "",
+   "help": "plot the navigation track, optionally with time ticks/annotations (hours), or F/FP to annotate file names (FP perpendicular to the track)"
+  },
+  {
+   "long": "nav-names",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "annotate file names on the track, optionally perpendicular (-MNA)"
+  },
+  {
+   "long": "ping-ticks",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "ping number ticks and annotations (-MNP) [50/100/0.1]"
+  },
+  {
+   "long": "footprint",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "beam footprint parameters, mbswath -A (-MMA) [1]"
+  },
+  {
+   "long": "swath-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "amplitude/sidescan scaling, mbswath -D (-MMD)"
+  },
+  {
+   "long": "begin-time",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot data from this time (-MMB)"
+  },
+  {
+   "long": "end-time",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot data until this time (-MME)"
+  },
+  {
+   "long": "speedmin",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "minimum ship speed (-MMS)"
+  },
+  {
+   "long": "timegap",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "time gap threshold (-MMT)"
+  },
+  {
+   "long": "lonflip",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "longitude range: -1 -360..0, 0 -180..180, 1 0..360 (-MML) [0]"
+  },
+  {
+   "long": "coast",
+   "short": "T",
+   "argument": "none",
+   "value": "",
+   "help": "plot coastline [dry fill 200, pen 1p when nothing else is set]"
+  },
+  {
+   "long": "coast-resolution",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "[f]"
+  },
+  {
+   "long": "coast-dry-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-wet-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-lake-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-river",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-boundary",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "national boundary spec (repeatable)"
+  },
+  {
+   "long": "coast-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "xy-overlay",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "an xy data file to overlay, e.g. "
+  },
+  {
+   "long": "text",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "a text label, e.g. "
+  },
+  {
+   "long": "gmt-default",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "override a GMT default (repeatable)"
+  }
+ ]
+}

@@ -1,0 +1,81 @@
+{
+ "command": "mbabsorption",
+ "summary": "calculates the absorption of sound in sea water in dB/km as a function of frequency, temperature, salinity, sound speed, and depth",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbabsorption outputs only a single absorption value to the stdout stream.  If the -V flag is given, then mbabsorption works in a \"verbose\" mode and also outputs the parameters used to calculate the absorption."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "sound-speed",
+   "short": "Cc",
+   "argument": "required",
+   "value": "soundspeed",
+   "help": "Specifies the water sound speed in m/sec. If the option is not used, the water sound speed will be calculated from the temperature, salinity, and depth.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "depth",
+   "short": "Dd",
+   "argument": "required",
+   "value": "depth",
+   "help": "Sets the depth in meters at which the sound absorption should be calculated. Default: depth = 0.0 m (i.e. the sea surface).",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "frequency",
+   "short": "Ff",
+   "argument": "required",
+   "value": "frequency",
+   "help": "Sets the sound frequency in kHz at which the sound absorption should be calculated. Default: frequency = 200 kHz.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "ph",
+   "short": "Pp",
+   "argument": "required",
+   "value": "ph",
+   "help": "Sets the pH value at which the sound absorption should be calculated. Default: ph = 8.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "salinity",
+   "short": "Ss",
+   "argument": "required",
+   "value": "salinity",
+   "help": "Sets the salinity in per mil at which the sound absorption should be calculated. Default: salinity = 35 per mil.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "temperature",
+   "short": "Tt",
+   "argument": "required",
+   "value": "temperature",
+   "help": "Sets the temperature in degrees C at which the sound absorption should be calculated. Default: temperature = 10.0 degrees C.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

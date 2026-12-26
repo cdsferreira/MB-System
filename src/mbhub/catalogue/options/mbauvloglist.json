@@ -1,0 +1,127 @@
+{
+ "command": "mbauvloglist",
+ "summary": "Lists table data from an MBARI AUV mission log file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes the program to be verbose."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "altitude-file",
+   "short": "Aa",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies an ascii altitude file containing time and altitude values (one \"time altitude\" pair per line, in seconds and meters) to be merged (interpolated) with the primary log file data. The merged altitude values can be output using the mergeAltitude valuename in the -O option."
+  },
+  {
+   "long": "angles-degrees",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "Scales angular values to be in degrees instead of radians."
+  },
+  {
+   "long": "clip-to-nav",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "If merging with external navigation has been specified with the -N option, then the -C option causes input records with times before the beginning or after the end of the external navigation to not be output by mbauvloglist. The default behavior is to output all records, and for the values merged from the external navigation to be zero when outside the navigation time bounds."
+  },
+  {
+   "long": "decimate",
+   "short": "Dd",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets a decimation factor for the output records. If decimate is greater than 1, then only every decimateth input record is output; the intervening records are skipped. Default: decimate = 1 (no decimation, all records output).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input MBARI AUV mission log filename."
+  },
+  {
+   "long": "lonflip",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values output. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: mbauvloglist uses the user default lonflip set using mbdefaults.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "nav-file",
+   "short": "Nn",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies a navigation file in the \"fnv\" format that contains position, heading, sensor depth, and attitude data. Values merged (interpolated) from these data can be specified for output using the\n  mergeLon\n  mergeLat\n  mergeHeading\n  mergeSpeed\n  mergeDraft\n  mergeSensordepth\n  mergeRoll\n  mergePitch\n  mergeHeave\nvaluenames in the -O option. The merged values will be zero when the primary output data timestamp is from before the beginning or after the end of the navigation data. The -C option can be used to suppress output of records with timestamps outside the start and end bounds of the navigation."
+  },
+  {
+   "long": "output-field",
+   "short": "Oo",
+   "argument": "required",
+   "value": "name",
+   "help": "Causes mbauvloglist to output the specified value. This option can be given multiple times, and the values will be output in the order specified. The valid valuename strings consist of those defined in the header of the log file being parsed, plus the following:\n  zero\n  timeTag\n  timeInterval\n  mergeLon\n  mergeLat\n  mergeHeading\n  mergeSpeed\n  mergeDraft\n  mergeSensordepth\n  mergeRoll\n  mergePitch\n  mergeHeave\n  calcConductivity\n  calcTemperature\n  calcPressure\n  calcSalinity\n  calcSoundspeed\n  calcPotentialTemperature\n  calcDensity\n  calcKTime\n  calcKSpeed\n  calcPSpeed\nThe timeTag value corresponds to the record time tag reformatted as specified with -Ftime_i as:\n  year,month,day,hour,minute,second,microsecond\nor with -Ftime_j options as:\n  year,julien_day,hour,minute,second,microsecond\nAll of the other special values are double values. The timeInterval is the time interval between the current record and the prior record. The values beginning with \"merge\" derive from interpolation of data from an external navigation file specified using the -N option. Those beginning with \"calc\" are defined only when the input file is fastcatlog.log, which contains both raw conductivity, temperature, and pressure values from a SeaBird SBE49 Fastcat CTD and temperature, pressure, and salinity values derived from the raw values. If the -Rid option is used, then the temperature, conductivity, salinity, and pressure values will be recalculated using the calibration coefficients referenced by the id value. Those beginning with \"calcK\" are defined only when the input file is kearfott.log, which contains the output of the Kearfott inertial navigation system. The calcKtime value is a timestamp calculated by adding the Kearfott second-of-day value (utcTime) to the start of day (in seconds) from the overall timestamp (time). The calcKspeed is the lateral (x-y) speed calculated from the x and y rate values (mVbodyxK and mVbodyyK) in the kearfott.log file. The calcPSpeed value is the analogous lateral (x-y) speed calculated from the phins_vnorth and phins_veast velocity components found in a Phins inertial navigation log file."
+  },
+  {
+   "long": "output-mode",
+   "short": "Mm",
+   "argument": "required",
+   "value": "mode",
+   "help": "Specifies the output mode. If mode = 0, then the output is ASCII text with tab delimiters between fields. If mode = 1, then the output is ASCII text with comma delimiters between fields. If mode = 2, then the output is binary with no values or breaks between fields. Default: ASCII text with tab delimiters.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "print-format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the printing format (in fprintf() style) of the next value specified using the -O option. By default, mbauvloglist uses the print format specified in the log file header. If the -F option has been used, using it again with printformat equal to \"default\" will reset the print format to that specified in the log file header."
+  },
+  {
+   "long": "print-header",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "Prints out the log file header."
+  },
+  {
+   "long": "recalculate-ctd",
+   "short": "Rr",
+   "argument": "required",
+   "value": "id",
+   "help": "This option is meaningful only when the input file is fastcatlog.log, which contains both raw conductivity, temperature, and pressure values from a SeaBird SBE49 Fastcat CTD and temperature, pressure, and salinity values derived from the raw values. If the -Rid option is used, then the temperature, conductivity, salinity, and pressure values will be recalculated using the calibration coefficients referenced by the id value. As of July 2017, the only calibration coefficients defined are referenced by id=1, for the SeaBird SBE49 Fastcat CTD used on MBARI Mapping AUV 1 during 2016 and 2017.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "scale",
+   "short": "Xx",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the output scaling factor multiplied by any following floating point values specified using the -O option. Initially this value is 1.0 so that by default no scaling occurs. If the -X option has been used, using it again with scale equal to 1.0 will restore no scaling for any following -O invocations. Default: scale=1.0",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

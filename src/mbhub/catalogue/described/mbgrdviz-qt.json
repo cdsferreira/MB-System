@@ -1,0 +1,22 @@
+{
+ "command": "mbgrdviz-qt",
+ "title": "View grids",
+ "common": [
+  "grid-file",
+  "overlay-file",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{grid-file}"
+  },
+  {
+   "name": "Overlay",
+   "type": "grid",
+   "file": "{overlay-file}"
+  }
+ ],
+ "outputs": []
+}

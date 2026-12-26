@@ -1,0 +1,70 @@
+{
+ "command": "mbm_makesvp",
+ "summary": "Macro to extract sound speed and depth data from a datalist of swath files, and generate a sound velocity profile model from averages of the sound speed values in regular depth ranges",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "If -A is specified, the sound speed profile is prepended with a zero depth value equal to the shallowest calculated value, and appended with a full ocean depth (11000 meters) value equal to the deepest calculated corrected for pressure using a correction of 0.0167 * delta_depth in m/sec."
+  },
+  {
+   "long": "",
+   "short": "Dd",
+   "argument": "required",
+   "value": "depthinterval",
+   "help": "Sets the size in meters of the depth bins used to calculate an average sound speed versus depth model. The default value is 25 meters."
+  },
+  {
+   "long": "",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format for the input data. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. By default (no -F option given), the format is determined automatically by running mbformat on the input file."
+  },
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "inputfile",
+   "help": "Sets the input filename. If format > 0 (set with the -f option) then the swath sonar data contained in infile is read and processed. If format < 0 (the default), then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the inputfile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read any swath sonar format supported by MBIO. However, not all formats contain sound speed or CTD information, and useful results can only be expected from data actually including the relevant values. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. The default input filename is \"datalist.mb-1\"."
+  },
+  {
+   "long": "",
+   "short": "Mm",
+   "argument": "required",
+   "value": "mode",
+   "help": "If -M0 is used, then sound speed values are extracted directly from data records containing CTD or SSV values. If -M1 is used, then sound speed values are extracted from the sonar survey data records (e.g. the sound speed values used for beamforming). Default: mode=0."
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "output",
+   "help": "Sets the name of the output file for the sound speed versus depth model. By default, the model is output to the stdout stream."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "required",
+   "value": "factor",
+   "help": "Sets a multiplicative factor applied to each sound speed value before the model is calculated and output. Default: factor = 1.0."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbm_makesvp to print out status messages."
+  }
+ ]
+}

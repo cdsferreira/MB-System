@@ -1,0 +1,12 @@
+{
+ "command": "mbdatalist",
+ "title": "List or check swath files",
+ "titles": [
+  {"option": "datalistp", "title": "List processed files"},
+  {"option": "make-ancilliary", "title": "Create ancillary files"},
+  {"option": "update-ancilliary", "title": "Update ancillary files"}],
+ "common": ["input", "datalistp", "update-ancilliary", "make-ancilliary", "processed", "verbose"],
+ "inputs": [{"name": "Datalist", "type": "datalist", "file": "{input:datalist.mb-1}"}],
+ "outputs": [{"name": "Processed datalist", "type": "datalist", "when": "datalistp", "file": "{input:datalist.mb-1}", "rule": "datalistp", "content": "processed"}],
+ "new": [{"option": "datalistp", "value": ""}]
+}

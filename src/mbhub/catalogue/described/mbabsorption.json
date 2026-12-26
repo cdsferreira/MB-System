@@ -1,0 +1,20 @@
+{
+ "command": "mbabsorption",
+ "title": "Sound absorption",
+ "common": [
+  "sound-speed",
+  "depth",
+  "frequency",
+  "ph",
+  "salinity",
+  "temperature"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

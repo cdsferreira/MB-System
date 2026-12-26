@@ -1,0 +1,63 @@
+{
+ "command": "mbdumpesf",
+ "summary": "Output beam edits from a binary edit save file, either in the binary form or as an ASCII text dump",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbdumpesf outputs one line for each edit event in the input esf file.  If the --verbose flag is given, then mbdumpesf also outputs the total number of each type of edit event at the end of the listing."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "\"Edit save file\" (esf file) from which the edit events will be read."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies output esf file. If this option is not used, then the edit event stream will be output to stdout as a sequence of ASCII text lines."
+  },
+  {
+   "long": "ignore-unflag",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbdumpesf to not output any unflag edit events read from the input."
+  },
+  {
+   "long": "ignore-flag",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbdumpesf to not output any flag edit events read from the input."
+  },
+  {
+   "long": "ignore-filter",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbdumpesf to not output any filter edit events read from the input."
+  },
+  {
+   "long": "ignore-zero",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbdumpesf to not output any zero edit events read from the input."
+  }
+ ]
+}

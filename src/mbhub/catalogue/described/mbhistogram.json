@@ -1,0 +1,29 @@
+{
+ "command": "mbhistogram",
+ "title": "Histogram",
+ "common": [
+  "input",
+  "data-type",
+  "bins",
+  "value-range",
+  "gaussian",
+  "intervals",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ],
+ "new_output": "histogram.txt"
+}

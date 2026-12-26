@@ -1,0 +1,28 @@
+{
+ "command": "mbmakeplatform",
+ "title": "Create platform file",
+ "common": ["swath", "output", "platform-type-surface-vessel", "verbose"],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{swath}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{input}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{output}"
+  }
+ ],
+ "repeatable": true,
+ "new": [{"option": "platform-type-surface-vessel", "value": ""}, {"option": "output", "value": "platform.plf"}]
+}

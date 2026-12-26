@@ -1,0 +1,8 @@
+{
+ "command": "mbm_makedatalist",
+ "title": "List swath files",
+ "common": ["S", "O", "I", "P", "V"],
+ "inputs": [{"name": "Swath files", "type": "swath", "content": "suffix", "option": "S"}],
+ "outputs": [{"name": "Datalist", "type": "datalist", "file": "{O:datalist.mb-1}", "content": "suffix", "option": "S"}],
+ "new": [{"option": "S", "value": ".all"}]
+}

@@ -1,0 +1,61 @@
+{
+ "command": "mbgrd2octree",
+ "summary": "Translates a topography grid to a TRN octree topography model for use with the MB-System TRN (terrain relative navigation) tools",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The --verbose option causes mbgrd2octree to print out status and debug messages; repeating it (e.g. as -V -V) redirects this output to stderr and increases the level of detail reported."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "val1/val2/val3/val4",
+   "help": "Sets an optional bounding filter on the grid nodes used to build the octree, given as four slash-separated numeric values that must satisfy val1 < val2 and val3 < val4. Grid nodes are excluded whenever their north coordinate is less than val3 or greater than val4, or whenever their east coordinate is greater than val1 or less than val2. Setting val1 or val2 to -1 disables that particular east/west test. Because val1 must be less than val2, supplying two finite (non--1) values for both normally causes every node to be excluded on the east/west axis, so in practice at most one of the two east/west values should be set to something other than -1. If --bounds/-R is omitted altogether, no additional bounding filter is applied beyond the fixed depth-range and no-data checks described above.",
+   "reads": [
+    "f/f/f/f"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "inputGridFile",
+   "help": "Sets the filename of the input topography grid. This must be readable as a netCDF grid with \"x\"/\"y\" (or \"lon\"/\"lat\") dimension variables and a \"z\" data variable. If the supplied name does not already end in \".grd\", the suffix \".grd\" is appended to it. This option (or the equivalent short option -I) must be specified."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "outputOctreeFile",
+   "help": "Sets the filename of the output TRN octree file. If the supplied name does not already end in \".bo\", the suffix \".bo\" is appended to it. This option (or the equivalent short option -O) must be specified."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  }
+ ]
+}

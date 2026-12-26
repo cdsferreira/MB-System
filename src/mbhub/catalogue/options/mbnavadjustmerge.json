@@ -1,0 +1,838 @@
+{
+ "command": "mbnavadjustmerge",
+ "summary": "Command line tool to create and modify MBnavadjust projects, including creating new projects, importing swath data, changing project settings, merging projects, adding global ties, setting tie modes, automatically picking crossing ties, checking for new crossings, exporting or importing crossing ties, and pre-generating the triangular meshes",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option increases the verbosity of MBnavadjustmerge, which means that more information than by default is output to the stderr stream of the shell."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes MBnavadjustmerge to output a list of the possible command line options, and then exit."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "project-base",
+   "help": "--input=project-add The --input option defines an existing, input MBnavadjust project. A project may be defined by a relative or absolute path to the project *.nvh file or the project *.dir directory. This option can be used twice to specify two input projects. The first use of --input defines the base input project, and the second defines the add input project. In the case where the --output option is used to define an output project, the two input projects will both be copied to the new output project (project-base first followed by project-add). If the output option is not specified, then the project-base project is used as the output, and the project-add project is added on to the project-base project. If only the base input project is specified, then that project will be modified according to one or more of the \"add\", \"delete\", \"skip\", or \"set\" commands."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "project-output",
+   "help": "This option defines the new MBnavadjust output project. The two input projects will both be copied to the new output project (project-base first followed by project-add). If the output option is not specified, then the project-base project is used as the output, and the project-add project is added on to the project-base project."
+  },
+  {
+   "long": "create-project",
+   "short": "",
+   "argument": "required",
+   "value": "project-path",
+   "help": "This option creates a new, empty MBnavadjust project at project-path, exactly as the File->New menu item does in mbnavadjust. As with --input, a project may be defined by a relative or absolute path to the project *.nvh file or the project *.dir directory. This option cannot be combined with --input. Any of the section-length, section-soundings, contour-interval, color-interval, tick-interval, label-interval, decimation, smoothing, or zoffsetwidth settings options given on the same command line are applied to the new project as it is created; any not given default to the same values used by mbnavadjust for a new project. Other modification commands (e.g. --import, --find-crossings, --autopick) given on the same command line are then applied to the newly created project."
+  },
+  {
+   "long": "section-length",
+   "short": "",
+   "argument": "required",
+   "value": "km",
+   "help": "This option sets the maximum swath data section length in kilometers, exactly as the Max Section Length (km) slider does in the mbnavadjust Controls window. This setting only affects how files imported afterward (in the same command, or in a later command) are broken up into sections; it does not resection files already imported into the project.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "section-soundings",
+   "short": "",
+   "argument": "required",
+   "value": "count",
+   "help": "This option sets the maximum number of soundings (not pings) that may be included in a single swath data section, exactly as the Max # Soundings in Section slider does in the mbnavadjust Controls window. Like --section-length, this only affects files imported afterward.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "contour-interval",
+   "short": "",
+   "argument": "required",
+   "value": "meters",
+   "help": "This option sets the depth interval in meters for the bathymetric contours used in the mbnavadjust Nav Err window, exactly as the Contour Interval (m) slider does in the Controls window.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "color-interval",
+   "short": "",
+   "argument": "required",
+   "value": "meters",
+   "help": "This option sets the depth interval in meters at which the color of the bathymetric contours changes, exactly as the Color Interval (m) slider does in the mbnavadjust Controls window. This should be a multiple of the contour interval.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "tick-interval",
+   "short": "",
+   "argument": "required",
+   "value": "meters",
+   "help": "This option sets the depth interval in meters at which contours have downhill facing tickmarks, exactly as the Tick Interval (m) slider does in the mbnavadjust Controls window. This should be a multiple of the contour interval.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "label-interval",
+   "short": "",
+   "argument": "required",
+   "value": "meters",
+   "help": "This option sets the depth interval in meters at which bathymetric contours are annotated with their depth value.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "decimation",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "This option sets the ping decimation used when calculating bathymetric contours for the mbnavadjust Nav Err window, exactly as the Decimation slider does in the Controls window. A value of 1 uses all soundings; a value of 2 uses soundings from every second ping, and so on.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "smoothing",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "This option sets the importance of smoothing in the adjusted navigation model calculated by Action->Invert Navigation in mbnavadjust, exactly as the Inversion Smoothing slider does in the Controls window. Larger values yield a smoother model, smaller values a rougher model; the default is 3.0 and the useful range is about 0.10 to 10.0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "zoffsetwidth",
+   "short": "",
+   "argument": "required",
+   "value": "meters",
+   "help": "This option sets the width in meters of the vertical offset search range used when computing the bathymetric misfit grid for a crossing (both interactively in the mbnavadjust Nav Err window and by --autopick).",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "import",
+   "short": "",
+   "argument": "required",
+   "value": "path[:format]",
+   "help": "This option imports swath data into the project, exactly as the File->Import Swath Data menu item does in mbnavadjust. If path refers to a single swath data file, the format id must be given explicitly as path:format; unlike the graphical file selection dialog, the MB-System filename suffix convention is not used to infer the format here. If no format is given, path is instead read as a recursive MB-System datalist naming one or more swath files (see the MB-System manual page for a description of recursive datalists), and the format of each listed file is taken from the datalist. As with the interactive import, each file is broken into sections according to the current section-length and section-soundings settings, and any new crossings with previously imported data are found automatically. This option may be given more than once on the same command line to import multiple files or datalists in sequence. Swath files that continue in time from the file imported immediately before them are treated as part of the same survey; a time gap starts a new survey, unless --import-as-survey is used instead."
+  },
+  {
+   "long": "import-as-survey",
+   "short": "",
+   "argument": "required",
+   "value": "path[:format]",
+   "help": "This option behaves exactly like --import, except that every file imported by this option (including a multi-file datalist) is forced into a single new survey regardless of any time gaps between files, exactly as selecting the Survey file mode does in the mbnavadjust file import dialog."
+  },
+  {
+   "long": "find-crossings",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option searches for new crossings among the swath data sections already imported into the project, exactly as the Action->Check For New Crossings menu item does in mbnavadjust. The percentage of overlap is also recalculated for all existing crossings. This happens automatically as data are imported with --import, so --find-crossings is mainly useful after a --merge-surveys, after inserting or removing a discontinuity, or after merging two projects."
+  },
+  {
+   "long": "autopick",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option automatically picks navigation ties at crossings that have not yet been analyzed, exactly as the Action->Auto-Pick Offsets menu item does in mbnavadjust. For each qualifying crossing, the swath data are loaded, a three-dimensional (longitude, latitude, and vertical offset) bathymetric misfit grid is computed, and a tie is added at the offset with the smallest misfit if the uncertainty in that minimum is small relative to the size of the overlap region; otherwise the crossing is left unset. As with interactive auto-picking, unsupervised offset picks are frequently erroneous, so the resulting ties should be reviewed (e.g. in mbnavadjust, or with --export-tie-list) before relying on them for a navigation inversion. By default all unanalyzed crossings are considered; use --autopick-crossing-type, --autopick-scope, and the associated survey/file/section options to narrow the crossings considered, and --autopick-overlap-threshold to change the minimum overlap percentage required."
+  },
+  {
+   "long": "autopick-horizontal",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option behaves exactly like --autopick, except that only the horizontal (longitude and latitude) offset of the minimum misfit is used; the vertical offset is left unchanged. This corresponds to the horizontal-only auto-pick behavior available in the interactive mbnavadjust \"Nav Err\" window, and is appropriate when the data are already corrected for vertical offsets (e.g. tides)."
+  },
+  {
+   "long": "autopick-crossing-type",
+   "short": "",
+   "argument": "required",
+   "value": "all|mediocre|good|better|true",
+   "help": "This option limits which crossings --autopick or --autopick-horizontal consider, mirroring the crossing-type items under the View menu in mbnavadjust: all considers any crossing meeting the overlap threshold (the default), mediocre requires at least 10% overlap, good at least 25% overlap, better at least 50% overlap, and true restricts to crossings where the navigation tracks actually cross (\"true crossings\")."
+  },
+  {
+   "long": "autopick-scope",
+   "short": "",
+   "argument": "required",
+   "value": "all|survey|withsurvey|block|file|withfile|withsection",
+   "help": "This option limits which crossings --autopick or --autopick-horizontal consider by survey, file, or section, mirroring the View->Show Only Selected ... items in mbnavadjust: all considers every crossing (the default); survey restricts to crossings where both sections belong to the survey given by --autopick-survey; withsurvey restricts to crossings where either section belongs to that survey; block restricts to crossings between the two surveys given by --autopick-survey and --autopick-survey2; file restricts to crossings where both sections belong to the file given by --autopick-file; withfile restricts to crossings where either section belongs to that file; and withsection restricts to crossings involving the specific section given by --autopick-file and --autopick-section."
+  },
+  {
+   "long": "autopick-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the survey used to filter crossings when --autopick-scope is survey, withsurvey, or block (as the first of the two surveys in the block case).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "autopick-survey2",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the second survey used to filter crossings when --autopick-scope is block.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "autopick-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option sets the file used to filter crossings when --autopick-scope is file, withfile, or withsection.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "autopick-section",
+   "short": "",
+   "argument": "required",
+   "value": "section",
+   "help": "This option sets the section (within the file given by --autopick-file) used to filter crossings when --autopick-scope is withsection.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "autopick-overlap-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "percent",
+   "help": "This option sets the minimum percentage of overlap a crossing must have to be considered by --autopick or --autopick-horizontal, overriding the default threshold of 10%. This is a floor applied in addition to whatever minimum overlap is implied by --autopick-crossing-type.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "invert-navigation",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option solves the network of navigation ties and crossings for a corrected navigation model, exactly as the Action->Invert Navigation menu item does in mbnavadjust. The inversion is a sparse least-squares solve over all files and sections in the project using their current ties and global ties; it requires that ties already exist (e.g. from --autopick or --set-tie) and updates the project's navigation solution and per-section offsets in place. This does not modify the swath data files themselves; use --apply-navigation afterward to do so."
+  },
+  {
+   "long": "update-grids",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option regenerates the project's reference bathymetry grids from the current navigation solution, exactly as the Action->Update Grids menu item does in mbnavadjust. This is normally run after --invert-navigation so that the reference grids reflect the corrected navigation, and requires mbdatalist, mbgrid, and mbprocess to be available."
+  },
+  {
+   "long": "apply-navigation",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option writes the current navigation solution out to the swath data files' processing parameters, exactly as the Action->Apply Navigation menu item does in mbnavadjust. This is normally the last step in a navigation adjustment workflow, run after --invert-navigation; running it before an inversion has been computed for the project has no effect on the data files."
+  },
+  {
+   "long": "set-global-tie",
+   "short": "",
+   "argument": "required",
+   "value": "file:section[:snav]/xoffset/yoffset/zoffset[/xsigma/ysigma/zsigma]",
+   "help": "This options sets a global tie for a navigation point in the project. Global ties are ties to the global reference frame, which generally means GPS positions (e.g. WGS84). The file and section id's must be specified, along with the x (east-west), y (north-south), and z (vertical positive up) offset values in meters. If the snav id (navigation point id) is not specified, it is assumed to be 0, the first navigation point in the specified section. If the uncertainties in the global tie (xsigma, ysigma, zsigma) are not specified, then xsigma = ysigma = 10 m and zsigma = 0.5 m are assumed.",
+   "reads": [
+    "d:d/f/f/f",
+    "d:d/f/f/f/f/f/f",
+    "d:d:d/f/f/f",
+    "d:d:d/f/f/f/f/f/f"
+   ]
+  },
+  {
+   "long": "set-global-tie-relative",
+   "short": "",
+   "argument": "required",
+   "value": "file:section[:snav]/xoffset/yoffset/zoffset[/xsigma/ysigma/zsigma]",
+   "help": "This option sets a global tie in the same manner as --set-global-tie, except that the offset values are relative to the navigation of the current inversion model rather than to the original navigation.",
+   "reads": [
+    "d:d/f/f/f",
+    "d:d/f/f/f/f/f/f",
+    "d:d:d/f/f/f",
+    "d:d:d/f/f/f/f/f/f"
+   ]
+  },
+  {
+   "long": "set-global-tie-xyz",
+   "short": "",
+   "argument": "required",
+   "value": "file:section[:snav]",
+   "help": "This option sets the mode of the existing specified global tie in the MBnavadjust project to be \"XYZ\". This means all three coordinates of the tie will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d:d",
+    "d:d:d"
+   ]
+  },
+  {
+   "long": "set-global-tie-xyonly",
+   "short": "",
+   "argument": "required",
+   "value": "file:section[:snav]",
+   "help": "This option sets the mode of the existing specified global tie in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of the tie will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d:d",
+    "d:d:d"
+   ]
+  },
+  {
+   "long": "set-global-tie-zonly",
+   "short": "",
+   "argument": "required",
+   "value": "file:section[:snav]",
+   "help": "This option sets the mode of the existing specified global tie in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of the tie will be used as a constraint in the inversion for an optimal navigation model.",
+   "reads": [
+    "d:d",
+    "d:d:d"
+   ]
+  },
+  {
+   "long": "set-all-global-ties-xyz",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all global ties in the MBnavadjust project to be \"XYZ\". This means all three coordinates of the tie will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-all-global-ties-xyonly",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all global ties in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of the tie will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-all-global-ties-zonly",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all global ties in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of the tie will be used as a constraint in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "unset-global-tie",
+   "short": "",
+   "argument": "required",
+   "value": "file:section",
+   "help": "This option unsets (deletes) the specified global tie in the MBnavadjust project.",
+   "reads": [
+    "d:d"
+   ]
+  },
+  {
+   "long": "unset-all-global-ties",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option unsets (deletes) all global ties in the MBnavadjust project."
+  },
+  {
+   "long": "shift-global-tie",
+   "short": "",
+   "argument": "required",
+   "value": "file:section/shiftx/shifty/shiftz",
+   "help": "This option shifts the offset values of the specified global tie in the MBnavadjust project by the specified x, y, and z amounts in meters.",
+   "reads": [
+    "d:d/f/f/f"
+   ]
+  },
+  {
+   "long": "shift-all-global-ties",
+   "short": "",
+   "argument": "required",
+   "value": "shiftx/shifty/shiftz",
+   "help": "This option shifts the offset values of all global ties in the MBnavadjust project by the specified x, y, and z amounts in meters.",
+   "reads": [
+    "f/f/f"
+   ]
+  },
+  {
+   "long": "add-crossing",
+   "short": "",
+   "argument": "required",
+   "value": "file1:section1/file2:section2",
+   "help": "This option adds the specified crossing to the MBnavadjust project.",
+   "reads": [
+    "d/d",
+    "d:d/d:d"
+   ]
+  },
+  {
+   "long": "set-tie",
+   "short": "",
+   "argument": "required",
+   "value": "file1[:section1]/file2[:section2]/[xoffset]/[yoffset]/zoffset[/xsigma/ysigma/zsigma]",
+   "help": "This option adds the specified tie to the MBnavadjust project. If the corresponding crossing does not already exist, it will be created. If a section is not specified, then it is assumed to be the first value, i.e. 0. If the tie offsets are specified but the uncertainties (xsigma, ysigma, zsigma) are not specified, then xsigma = ysigma = 10 m and zsigma = 0.5 m are assumed.\nThis option modifies the z offset value of the specified tie in the MBnavadjust project. If a section is not specified, then it is assumed to be the first value, i.e. 0. The specified tie must already exist, and this command changes the z offset value while leaving the x and y offsets and the uncertainties unchanged."
+  },
+  {
+   "long": "set-tie-xyz",
+   "short": "",
+   "argument": "required",
+   "value": "file1:section1/file2:section2",
+   "help": "This option sets the mode of the existing specified tie in the MBnavadjust project to be \"XYZ\". This means all three coordinates of the tie will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d/d",
+    "d:d/d:d"
+   ]
+  },
+  {
+   "long": "set-tie-xyonly",
+   "short": "",
+   "argument": "required",
+   "value": "file1:section1/file2:section2",
+   "help": "This option sets the mode of the existing specified tie in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of the tie will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d/d",
+    "d:d/d:d"
+   ]
+  },
+  {
+   "long": "set-tie-zonly",
+   "short": "",
+   "argument": "required",
+   "value": "file1:section1/file2:section2",
+   "help": "This option sets the mode of the existing specified tie in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of the tie will be used as a constraint in the inversion for an optimal navigation model.",
+   "reads": [
+    "d/d",
+    "d:d/d:d"
+   ]
+  },
+  {
+   "long": "set-ties-xyz-all",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all ties in the MBnavadjust project to be \"XYZ\". This means all three coordinates of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-ties-xyonly-all",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all ties in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-ties-zonly-all",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets the mode of all ties in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-ties-xyz-with-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option sets the mode of all ties involved with the specified file in the MBnavadjust project to be \"XYZ\". This means all three coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-xyonly-with-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option sets the mode of all ties involved with the specified file in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-zonly-with-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option sets the mode of all ties involved with the specified file in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-ties-xyz-with-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties involved with the specified survey in the MBnavadjust project to be \"XYZ\". This means all three coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-xyonly-with-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties involved with the specified survey in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-zonly-with-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties involved with the specified survey in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-xyz-by-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties between two sections in the specified survey in the MBnavadjust project to be \"XYZ\". This means all three coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-xyonly-by-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties between two sections in the specified survey in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-zonly-by-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option sets the mode of all ties between two sections in the specified survey in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "set-ties-xyz-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2",
+   "help": "This option sets the mode of all ties between sections of the specified two surveys in the MBnavadjust project to be \"XYZ\". This means all three coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "set-ties-xyonly-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2",
+   "help": "This option sets the mode of all ties between sections in the specified two surveys in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "set-ties-zonly-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2",
+   "help": "This option sets the mode of all ties between sections in the specified two surveys in the MBnavadjust project to be \"Z\". This means only the vertical coordinate of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "set-ties-zoffset-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2/zoffset",
+   "help": "This option resets the zoffset value of all ties between sections in the specified two surveys.",
+   "reads": [
+    "d/d/f"
+   ]
+  },
+  {
+   "long": "set-ties-xyonly-by-time",
+   "short": "",
+   "argument": "required",
+   "value": "dt",
+   "help": "This option sets the mode of all ties with nav points separated in time by dt or larger in the MBnavadjust project to be \"XY\". This means only the horizontal coordinates of these ties will be used as constraints in the inversion for an optimal navigation model."
+  },
+  {
+   "long": "unset-tie",
+   "short": "",
+   "argument": "required",
+   "value": "file1:section1/file2:section2",
+   "help": "This option unsets (deletes) the specified tie in the MBnavadjust project.",
+   "reads": [
+    "d:d/d:d"
+   ]
+  },
+  {
+   "long": "unset-ties-with-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option unsets (deletes) all ties involved with the specified file in the MBnavadjust project.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "unset-ties-with-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option unsets (deletes) all ties involved with the specified survey in the MBnavadjust project.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "unset-ties-by-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option unsets (deletes) all ties between two sections in the specified survey in the MBnavadjust project.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "unset-ties-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2",
+   "help": "This option unsets (deletes) all ties between sections of the specified two surveys in the MBnavadjust project.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "unset-ties-all",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "This option unsets (deletes) all ties in the MBnavadjust project. The command --unset-all-ties is also accepted."
+  },
+  {
+   "long": "unset-all-ties",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "skip-unset-crossings",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets all unset crossings in the input projects to be skipped. This does not apply to any new crossings between the two merged projects."
+  },
+  {
+   "long": "unset-skipped-crossings",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets all skipped crossings in the MBnavadjust project to be unset (back to \"unanalyzed\" status). This does not apply to any new crossings between the two merged projects."
+  },
+  {
+   "long": "unset-skipped-crossings-by-block",
+   "short": "",
+   "argument": "required",
+   "value": "survey1/survey2",
+   "help": "This option sets all skipped crossings in the specified two surveys to be unset.",
+   "reads": [
+    "d/d",
+    "d:d"
+   ]
+  },
+  {
+   "long": "unset-skipped-crossings-between-surveys",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option sets all skipped crossings between different surveys in the input projects to be unset. This does not apply to any new crossings between the two merged projects."
+  },
+  {
+   "long": "insert-discontinuity",
+   "short": "",
+   "argument": "required",
+   "value": "file:section",
+   "help": "This option inserts a navigation discontinuity immediately after the specified file and section.",
+   "reads": [
+    "d:d"
+   ]
+  },
+  {
+   "long": "remove-discontinuity",
+   "short": "",
+   "argument": "required",
+   "value": "file:section",
+   "help": "This option removes a navigation discontinuity immediately after the specified file and section (if the discontinuity exists).",
+   "reads": [
+    "d:d"
+   ]
+  },
+  {
+   "long": "merge-surveys",
+   "short": "",
+   "argument": "required",
+   "value": "survey1:survey2",
+   "help": "This option merges two surveys.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "update-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option updates the beam flags (which soundings are valid and which are ignored) for the specified file's sections to match the current processed version of that swath file. Pings in each section are matched to pings in the current processed file by timestamp, and only the beam-flag byte is changed; the section's navigation, attitude, bathymetry, amplitude, and sidescan values are all preserved unchanged. This allows bad soundings removed by re-editing (e.g. with mbclean or mbedit) after the file was originally imported to be excluded from the mbnavadjust project as well. If a matched ping's beam count differs from what is stored in the project (e.g. because the file has been reprocessed with a different sonar model or binning), that ping's flags are left unchanged and a warning is printed. The coverage mask and triangulated surface for every updated section are automatically recomputed to reflect the new flags.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "update-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option updates the beam flags for every file in the specified survey (block), as described above for --update-file.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "update-all-files",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option updates the beam flags for every file in the project, as described above for --update-file."
+  },
+  {
+   "long": "import-tie-list",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Import a listing of navigation ties that has been exported from a different mbnavadjust project using the --export-tie-list command."
+  },
+  {
+   "long": "export-tie-list",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Output the current navigation ties as a text file that can be imported into a different mbnavadjust project using the --import-tie-list command. The ties that are output reflect all modifications specified by other commands."
+  },
+  {
+   "long": "triangulate",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This command causes mbnavadjustmerge to pre-generate triangular meshes used by mbnavadjust for contouring each section as part of the graphical analysis of crossings. These meshes are stored within the project directory as a *.tri file in parallel with each *.mb71 section file. Any section triangle mesh files that already exist are not recreated. The region including each section is divided into a grid with a cell size determined by the scale value set by the --triangulate-scale option; the triangle vertices are selected as the least deep (shoalest) soundings within each grid cell."
+  },
+  {
+   "long": "triangulate-all",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This command causes mbnavadjustmerge to pre-generate triangular meshes used by mbnavadjust for contouring each section as part of the graphical analysis of crossings. All section triangle mesh files are created; any pre-existing triangle files are overwritten."
+  },
+  {
+   "long": "triangulate-section",
+   "short": "",
+   "argument": "required",
+   "value": "file:section",
+   "help": "This command causes mbnavadjustmerge to pre-generate the triangular mesh for the specified section.",
+   "reads": [
+    "d:d"
+   ]
+  },
+  {
+   "long": "triangulate-scale",
+   "short": "",
+   "argument": "required",
+   "value": "scale",
+   "help": "This option sets the scale (size) of the triangles generated by the --triangulate or --triangulate-all commands. By default, the scale is calculated as 1/100 of the width or height (whichever is longer) of the region covered by the section.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "unset-short-section-ties",
+   "short": "",
+   "argument": "required",
+   "value": "min_length",
+   "help": "This option unsets (deletes) all ties for which one or both data sections have a navigation track length less than min_length.",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "skip-short-section-crossings",
+   "short": "",
+   "argument": "required",
+   "value": "min_length",
+   "help": "This option sets all crossings for which one or both data sections have a navigation track length less than min_length to \"skipped\" mode. Any ties associated with these crossings are deleted.",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "remove-short-sections",
+   "short": "",
+   "argument": "required",
+   "value": "min_length",
+   "help": "This option merges all data sections with a navigation track length less than min_length into the immediately prior section in the same file.",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "remove-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "This option removes the specified file (identified by its numerical id in the project) from the MBnavadjust project, along with all of its sections, crossings, and ties. The ids of all later files shift down by one, and survey and block ids are renumbered so that they remain contiguous; the file that followed the removed file starts a new block. Commands are applied in the order given, so any later command on the same command line must use the new ids. The option may be given more than once.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "remove-survey",
+   "short": "",
+   "argument": "required",
+   "value": "survey",
+   "help": "This option removes all files of the specified survey (identified by its numerical id in the project, as shown in the MBnavadjust survey lists) from the project, along with all of their sections, crossings, and ties. A survey here is a group of files imported together (e.g. with --import-as-survey), not a continuity block. The ids of all later surveys and files shift down, and later commands on the same command line must use the new ids. The option may be given more than once.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "remake-mb166-files",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbnavadjustmerge to remake the navigation files inside the project, fixing problems caused by a since-fixed bug."
+  },
+  {
+   "long": "fix-sensordepth",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbnavadjustmerge to recalculate the sensordepth values in the project file from the imported swath data, fixing problems caused by a since-fixed bug."
+  }
+ ]
+}

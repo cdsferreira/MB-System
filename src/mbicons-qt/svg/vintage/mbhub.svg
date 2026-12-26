@@ -1,0 +1,29 @@
+<!-- MB-System application icon for mbhub, vintage style (after the MB-System logo; Haxby colours). -->
+<!-- Source of icons/vintage/<size>x<size>/mbhub.png, made by render_icons.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>mbhub</title>
+  <defs>
+    <clipPath id="clip"><rect x="24" y="24" width="208" height="208"/></clipPath>
+  </defs>
+  <rect x="14" y="14" width="228" height="228" fill="#000000"/>
+  <rect x="19" y="19" width="218" height="218" fill="#7ce2fb"/>
+  <path d="M19,237 L19,19 L237,19 L232,24 L24,24 L24,232 Z" fill="#d8f7ff"/>
+  <path d="M237,19 L237,237 L19,237 L24,232 L232,232 L232,24 Z" fill="#2a8fb0"/>
+  <g clip-path="url(#clip)">
+    <path d="M94,146 C122,146 114,98 142,98" fill="none" stroke="#000000" stroke-width="9"/>
+    <path d="M94,146 C122,146 114,98 142,98" fill="none" stroke="#2539af" stroke-width="5"/>
+    <path d="M94,146 C122,146 114,190 142,190" fill="none" stroke="#000000" stroke-width="9"/>
+    <path d="M94,146 C122,146 114,190 142,190" fill="none" stroke="#2539af" stroke-width="5"/>
+    <rect x="34" y="112" width="60" height="54" rx="6" fill="#f4fbff" stroke="#000000" stroke-width="3"/>
+    <path d="M34,132 L34,118 Q34,112 40,112 L88,112 Q94,112 94,118 L94,132 Z" fill="#2539af" stroke="#000000" stroke-width="3"/>
+    <rect x="142" y="64" width="78" height="54" rx="6" fill="#f4fbff" stroke="#000000" stroke-width="3"/>
+    <path d="M142,84 L142,70 Q142,64 148,64 L214,64 Q220,64 220,70 L220,84 Z" fill="#8aecae" stroke="#000000" stroke-width="3"/>
+    <rect x="142" y="156" width="78" height="54" rx="6" fill="#f4fbff" stroke="#000000" stroke-width="3"/>
+    <path d="M142,176 L142,162 Q142,156 148,156 L214,156 Q220,156 220,162 L220,176 Z" fill="#ff7a4a" stroke="#000000" stroke-width="3"/>
+    <circle cx="94" cy="146" r="6.5" fill="#2539af" stroke="#000000" stroke-width="2.5"/>
+    <circle cx="142" cy="98" r="6.5" fill="#2539af" stroke="#000000" stroke-width="2.5"/>
+    <circle cx="142" cy="190" r="6.5" fill="#2539af" stroke="#000000" stroke-width="2.5"/>
+  </g>
+  <text x="30" y="66" font-family="Times New Roman, Times, serif" font-weight="bold"
+        font-style="italic" font-size="50" fill="#000000" letter-spacing="-2">MB</text>
+</svg>

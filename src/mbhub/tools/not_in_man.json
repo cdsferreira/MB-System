@@ -1,0 +1,50 @@
+{
+ "mbpreprocess": {
+  "ignore-water-column": {
+   "value": "",
+   "help": "Leaves the water column, image and beamformed records out of the output files. Only the Teledyne Reson s7k drivers (formats 88 and 89) use this option."
+  },
+  "kluge-time-jumps": {
+   "value": "SECONDS",
+   "help": "Corrects jumps in the time stamps of the survey pings: a time step that differs from the mean step by this many seconds or more is replaced by the expected step."
+  },
+  "kluge-ancilliary-time-jumps": {
+   "value": "SECONDS",
+   "help": "Corrects jumps in the time stamps of the ancillary data (e.g. altitude and attitude): a time step that differs from the mean step by this many seconds or more is replaced by the expected step."
+  },
+  "kluge-mbaripressure-time-jumps": {
+   "value": "SECONDS",
+   "help": "Corrects jumps in the time stamps of the sensor depth (MBARI Mapping AUV pressure data): a time step that differs from the mean step by this many seconds or more is replaced by the expected step."
+  },
+  "kluge-beam-tweak": {
+   "value": "FACTOR",
+   "help": "Changes the beam angles by a factor in the recalculation of the bathymetry (beam pattern and Snell's law), for formats whose driver supports it, e.g. Imagenex DeltaT and 3D at Depth lidar."
+  },
+  "kluge-soundspeed-tweak": {
+   "value": "FACTOR",
+   "help": "Changes the sound speed at the sonar by a factor in the recalculation of the beam angles, for formats whose driver supports it, e.g. Imagenex DeltaT."
+  },
+  "kluge-zero-attitude-correction": {
+   "value": "",
+   "help": "Recalculates the bathymetry with the attitude correction set to zero, for formats whose driver supports it, e.g. Imagenex DeltaT."
+  },
+  "kluge-fix-wissl-timestamps": {
+   "value": "",
+   "help": "Corrects the time stamps of 3D at Depth WiSSL lidar data and recalculates the bathymetry."
+  }
+ },
+ "mbmakeplatform": {
+  "sensor-flipsign-heading": {
+   "value": "",
+   "help": "Sets the heading of the current sensor to be applied with the opposite sign. Use it between an add-sensor or modify-sensor option and --end-sensor."
+  },
+  "sensor-flipsign-roll": {
+   "value": "",
+   "help": "Sets the roll of the current sensor to be applied with the opposite sign. Use it between an add-sensor or modify-sensor option and --end-sensor."
+  },
+  "sensor-flipsign-pitch": {
+   "value": "",
+   "help": "Sets the pitch of the current sensor to be applied with the opposite sign. Use it between an add-sensor or modify-sensor option and --end-sensor."
+  }
+ }
+}

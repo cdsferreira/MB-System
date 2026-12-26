@@ -1,0 +1,226 @@
+{
+ "command": "mbmosaic",
+ "summary": "Mosaic amplitude or sidescan data from swath mapping sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbmosaic prints out information regarding its controlling parameters during execution; the -V option causes the program to also print out statements indicating its progress."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "altitude-default",
+   "short": "Zz",
+   "argument": "required",
+   "value": "bathdef",
+   "help": "Sets the default depth used for calculating grazing angles for amplitude or sidescan values where depths are not available. Default: bath_default = 1000.0",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "average",
+   "short": "Kk",
+   "argument": "required",
+   "value": "db|linear",
+   "help": "Sets how amplitude or sidescan values are averaged into a cell when Gaussian weighted mean mosaicing is on (-F). With db (the default, and the behaviour of earlier versions) the values in dB are averaged. With linear the cell value is the weighted mean of the linear intensities 10^(value/10), given in dB, which is what a mean backscattering strength is; for speckle the dB mean lies 1 to 3 dB below it, by an amount that changes with the texture of the seafloor. The standard deviation grid (-M) stays that of the dB values. Use linear only for values in dB; it has no effect on the angle and slope data types (-A5 to -A7) or without -F."
+  },
+  {
+   "long": "border",
+   "short": "Bb",
+   "argument": "required",
+   "value": "border",
+   "help": "Sets the border of a smoothly interpolated grid to the value border wherever no data exist, provided border > 0.0. Default: border = 0.0",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "--bounds=factor -Rfactor\nThe first form sets the longitude and latitude bounds of the output grid. By default (if the -Rwest/east/south/north option is not specified) the program will set the grid bounds to be the area encompassing all of the data in the input files. The second form (-Rfactor) expands the automatically calculated bounds by the multiplicative factor.The value factor must be greater than one; if factor = 1.1 then the grid bounds will be expanded to the east and west by an amount 0.05 times the data bounds east-west extend and to the north and south by an amount 0.05 times the data bounds north-south extent. If the user uses the -E option to set the grid spacing, then the dimensions will be calculated from the grid bounds and spacing. In these circumstances rounding errors will usually require that the eastern and northern bounds be adjusted to fit exactly with the grid dimensions and spacing. Default: If the -Rwest/east/south/north option is not specified, the program will set the grid bounds to be the area encompassing all of the data in the input files.",
+   "reads": [
+    "bounds",
+    "f"
+   ]
+  },
+  {
+   "long": "data-type",
+   "short": "Aa",
+   "argument": "required",
+   "value": "datatype",
+   "help": "Sets the type of data to be read and mosaiced.\n  datatype = 3, amplitude data will be mosaiced.\n  datatype = 4, sidescan data will be mosaiced.\n  datatype = 5, flat bottom grazing angle will be mosaiced.\n  datatype = 6, acrosstrack grazing angle will be mosaiced.\n  datatype = 7, acrosstrack slope will be mosaiced.\nMosaicing of bathymetry is not supported, and so datatype values of 1 (bathymetry) and 2 (topography) are not allowed. Bathymetry and topography should be gridded with mbgrid. If \"F\" is appended to datatype, then mbmosaic will attempt to mosaic amplitude or sidescan data that have been filtered with mbfilter. If the desired filtered data files do not exist, data input will fail and mbmosaic will exit with an error message. Filtered amplitude data are stored in ancillary files ending with \".ffa\", and filtered sidescan files end in \".ffs\". Appending \"F\" to mode values of 5-7 will have no effect. Default: datatype = 4 (sidescan).",
+   "rule": {
+    "pattern": "[3-7][Ff]?",
+    "says": "3 (amplitude) or 4 (sidescan), with F for filtered values"
+   }
+  },
+  {
+   "long": "directional-priority",
+   "short": "Uu",
+   "argument": "required",
+   "value": "bearing/factor[/mode]",
+   "help": "Enables prioritizing data points according to their look azimuth or to the platform heading at ping time.\nIf mode = 0 or is absent, then the look azimuth criteria is applied, with bearing being interpreted as the desired look azimuth. Data on the port side of the swath have a look azimuth equal to the heading - 90 degrees, and data on the starboard side have a look azimuth equal to the heading + 90 degrees). The factor value modulates how rapidly the priority degrades away from the preferred look azimuth. The priority (p) for a data point is assigned as follows:\n  p = cos(f * (Ap - Aa))\nwhen -90 < (f * (Ap - Aa)) < 90 and\n  p = 0\notherwise, where f = factor, Ap = bearing, and Aa is the actual look azimuth of the data point. If factor = 1.0, the priority will be 1.0 at bearing and will fall to zero for look azimuths more than 90 degrees away from bearing. If factor > 1.0, the range of nonzero priorities will shrink closer to bearing (e.g. if factor = 2.0, nonzero priorities will be restricted to look azimuths within 45 degrees of bearing). If factor < 1.0, the range of nonzero priorities will expand (e.g. if factor = 0.5, only look azimuths 180 degrees away from bearing will have a zero priority).\nIf mode = 1 then the heading criteria is applied, with bearing being interpreted as the desired heading. The factor value modulates how rapidly the priority degrades away from the preferred heading. The priority (p) for a data point is assigned as follows:\n  p = cos(f * (Hp - Ha))\nwhen -90 < (f * (Hp - Ha)) < 90 and\n  p = 0\notherwise, where f = factor, Ap = bearing, and Aa is the actual heading of the data point. If factor = 1.0, the priority will be 1.0 at bearing and will fall to zero for headings more than 90 degrees away from bearing. If factor > 1.0, the range of nonzero priorities will shrink closer to bearing (e.g. if factor = 2.0, nonzero priorities will be restricted to headings within 45 degrees of bearing). If factor < 1.0, the range of nonzero priorities will expand (e.g. if factor = 0.5, only headings 180 degrees away from bearing will have a zero priority).",
+   "reads": [
+    "f/f/d"
+   ]
+  },
+  {
+   "long": "extend",
+   "short": "Xx",
+   "argument": "required",
+   "value": "extend",
+   "help": "Extends the size of the internal (working) grid so that the output grid is a subset from the center of a larger grid.   This allows data outside the output grid to guide the spline interpolation (-C) of data gaps which happen to lie at the edge of the output grid. Data are read only from pings whose navigation lies within the bounds of the internal grid (with a small margin for a projected grid), so the extension also adds data near the edges of the output grid from pings outside it, which can change the cells near the edges. The amount of extension is extend times the grid width/height to each side, rounded down to whole cells: extend is a fraction, not a distance or a number of cells. Thus, if extend=0.1, then the internal grid will have 1.2 times the width and height of the output grid (1.44 times as many cells), and if extend=1.0, then the internal grid will have dimensions three times the output grid (nine times as many cells). The internal grid needs memory for all of its cells, and can have at most 2147483647 cells. Default: extend = 0.0",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "extra-grids",
+   "short": "Mm",
+   "argument": "none",
+   "value": "",
+   "help": "Causes two additional grids to be output. One is a grid containing the standard deviation of the data within each grid cell relative to the grid value, the other contains the number of data points in each grid cell. This option is ignored unless the Gaussian weighted mean mosaicing is enabled with the -F option."
+  },
+  {
+   "long": "grid-dimensions",
+   "short": "Dd",
+   "argument": "required",
+   "value": "xdim/ydim",
+   "help": "Sets the dimensions of the output grid.  This option is superceded if the user specifies the grid spacing with the -E option. Default:  xdim = ydim = 101.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "grid-format",
+   "short": "Gg",
+   "argument": "required",
+   "value": "gridkind",
+   "help": "This option sets the format of the output grid file. The default is to output a current generation GMT COARDS-compliant netCDF 4-byte float grid.  To output a different grid format, specify a two-letter GMT grid format id listed below, or use the full GMT grid format syntax, which allows for scaling and offsets of the data. The GMT grid format ids are:\n  -----------------------------\n  GMT 4 netCDF standard formats\n  -----------------------------\n  nb GMT netCDF format (8-bit integer, COARDS, CF-1.5)\n  ns GMT netCDF format (16-bit integer, COARDS, CF-1.5)\n  ni GMT netCDF format (32-bit integer, COARDS, CF-1.5)\n  nf GMT netCDF format (32-bit float, COARDS, CF-1.5)\n  nd GMT netCDF format (64-bit float, COARDS, CF-1.5)\n  -----------------------------\n  GMT 3 netCDF legacy formats\n  -----------------------------\n  cb GMT netCDF format (8-bit integer, depreciated)\n  cs GMT netCDF format (16-bit integer, depreciated)\n  ci GMT netCDF format (32-bit integer, depreciated)\n  cf GMT netCDF format (32-bit float, depreciated)\n  cd GMT netCDF format (64-bit float, depreciated)\n  -----------------------------\n  GMT native binary formats\n  -----------------------------\n  bm GMT native, C-binary format (bit-mask)\n  bb GMT native, C-binary format (8-bit integer)\n  bs GMT native, C-binary format (16-bit integer)\n  bi GMT native, C-binary format (32-bit integer)\n  bf GMT native, C-binary format (32-bit float)\n  bd GMT native, C-binary format (64-bit float)\n  -----------------------------\n  Miscellaneous grid formats\n  -----------------------------\n  rb SUN raster file format (8-bit standard)\n  rf GEODAS grid format GRD98 (NCEI)\n  sf Golden Software Surfer format 6 (32-bit float)\n  sd Golden Software Surfer format 7 (64-bit float)\n  af Atlantic Geoscience Center AGC (32-bit float)\n  ei ESRI Arc/Info ASCII Grid Interchange format (ASCII integer)\n  ef ESRI Arc/Info ASCII Grid Interchange format (ASCII float)\n  gd Import/export via GDAL 19\nThe full GMT grid format string has the form:\n  =id[/scale/offset[/nan]]\nwhere id is one of the GMT format ids listed above, and the other values are optional. If scale and offset are given, the data will be multiplied by scale and offset by offset prior to being output. The nan value sets the value used for \"not-a-number\".\nFor backward compatibility with earlier versions of MB-System, the user may also specify the grid format using a numeric identifier between 1-4.\n  gridkind = 1: ASCII table\n  gridkind = 2: binary file (GMT version 1 GRD file)\n  gridkind = 3: netCDF file (GMT version 2 GRD file)\n  gridkind = 4: Arc/Info and ArcView ASCII grid\nNote that the following arguments are equivalent because they all produce a standard GMT netCDF 4-byte float grid:\n  no -G specified\n  -Gnf\n  -G=nf\nShould the user wish to produce a grid in native binary floats, then the following two arguments will work:\n  -Gbf\n  -G=bf\nShould the user wish to produce a grid in native short int format with a scaling factor of 10, an offset of 32000, and a NaN value of 32767, then the following arguments will suffice:\n  -G=bs/10/32000/32767\nIf any of the GMT output formats are specified, then mbmosaic also outputs shellscripts which run GMT programs to provide preliminary color fill maps of the gridded data. These shellscripts are generated using the mbm_grdplot macro.\nIf gridkind is 4, =ei, or =ef, the output grids will be in the ESRI ASCII grid format.  Arc/Info ASCII grids use \"square\" bins, meaning that the longitude and latitude grid cell spacings must be identical. Thus, whenever these options are used, the -E option must also be used in a way which ensures equal grid cell spacings (see the -E documentation above). Default: gridkind = \"=nf\"."
+  },
+  {
+   "long": "grid-spacing",
+   "short": "Ee",
+   "argument": "required",
+   "value": "dx[/dy][/units][!]",
+   "help": "Sets the grid cell spacing to dx in longitude and dy in latitude, or in easting and northing for a projected grid (-J). If only dx is given (-Edx or -Edx/units), dy is set to the same value in the same units. The units are given once, for both values; they may also follow the last value without a slash (-E10/10km). If dy = 0.0, then the latitude cell spacing will be set equal to the longitude cell spacing (after conversion to degrees, if necessary); the cells of a geographic grid are then square in degrees, not in meters. If units is not specified, the dx and dy values are assumed to be in meters, also for a geographic grid: -E0.001/0.001 asks for cells of 1 mm, and -E0.001/0.001/degrees for cells of roughly 100 m. Valid values for units, in upper or lower case, are \"meters\" (or \"m\", \"meter\", \"metre\", \"metres\"), \"km\" (\"kilometer\", \"kilometers\", \"kilometre\", \"kilometres\"), \"feet\" (\"ft\", \"foot\"), \"mi\" (statute miles; \"mile\", \"miles\"), \"nmi\" (nautical miles), \"cm\", \"mm\", \"degrees\" (\"deg\", \"degree\"), \"arcmin\" (\"arcminute\", \"arcminutes\", \"min\", \"minute\", \"minutes\"), and \"arcsec\" (\"arcsecond\", \"arcseconds\", \"sec\", \"second\", \"seconds\"). Any other word is read as before by its first letter, as meters (m), km (k) or feet (f), as arcmin or arcsec if it begins with one of these names, and otherwise as degrees, and mbmosaic prints a warning. For a geographic grid, spacing values not in degrees are converted to degrees using the lengths of a degree of longitude and of a degree of latitude at the central latitude of the grid. For a projected grid, spacing values are converted to meters, angles with the same lengths of a degree. This holds whatever the units of the projection: values without units are always in meters. If the coordinates of the projection are not in meters (some US State Plane systems use feet, for example EPSG:3452), the calculations are still done in meters, and the bounds and the cell spacing of the output grid are then converted to the units of the projection, which are also named in the axis names of the grid: with such a projection -E3/3/feet! gives cells of 3 feet, and -E1/1/meters! cells of 1 m, or 3.280833 feet. \"feet\" are the feet of the projection if it is in feet (often US survey feet, 0.3048006 m), and otherwise international feet (0.3048 m). By default, the grid spacing is calculated from the grid bounds and the grid dimensions. When the user uses the -E option to set the cell spacings, the grid dimensions are calculated using the grid bounds and grid cell spacings. However, adjustments to the grid cell spacings are usually required to keep the grid bounds as specified; they are slight for large grids but can be large for grids of few cells. Appending an ! to the end of the -E arguments forces mbmosaic to use the exact grid cell spacing values specified by moving the east and north grid bounds. A grid needs at least 2 x 2 cells, and the internal grid (the output grid with the extension set by -X) can have at most 2147483647 cells; mbmosaic stops with a message otherwise. Default: If neither the -E or -D options are specified, the program sets the grid cell spacing to be 0.02 times the maximum sonar altitude in the input files.",
+   "reads": [
+    "spacing"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "filelist",
+   "help": "Sets the filename of the file containing a list of the input swath sonar data files and their formats.  In the datalist file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: datalist = datalist.mb-1"
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "root",
+   "help": "Sets the character string to be used as the root of the output filenames. For example, if the grid is output as a GMT version 2 GRD format (netCDF) file (the default), then its filename is \"root.grd\". If the -G1 option is used to specify an ascii format grid, then the output grid filename will be \"root.asc\". If the -G2 option is used to specify a version 1 GRD format (binary) grid, then the output grid filename will be \"root.grd1\". If the output grid is in the GMT version 2 GRD format, a shellscript which will allow the contents of the grid to viewed using GMT programs is also output with the filename \"root.grd.cmd\"."
+  },
+  {
+   "long": "pings",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Sets the ping averaging of the input data. If pings > 0, then that number of input pings will be averaged to produce one output ping.  If pings = 0, then the ping averaging will automatically be done so that the along-track ping spacing is equal to the across-track beam spacing. Default: pings = 1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "priority-range",
+   "short": "Ff",
+   "argument": "required",
+   "value": "priority_range[/weight]",
+   "help": "Turns on Gaussian weighted mean mosaicing. The priority_range value determines which data points are used in the mosaicing. The minimum priority threshold for each bin is the highest priority value found among the samples in that bin minus the priority_range value. Only samples with priorities greater than this threshold are used in the Gaussian weighted mean mosaicing. The default is to simply set each bin's value equal to the value of the highest priority sample in that bin. The weight value, if present, causes priorities to be also used to weight values. A weight of 0 (the default) indicates priorities are not used as weights. A weight of 1 indicates the Gaussian weight of each value is multiplied by its priority to get the value weight. A weight of 2 indicates the Gaussian weight of each value is multiplied by the square of its priority to get the value weight.",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "priority-source",
+   "short": "Yy",
+   "argument": "required",
+   "value": "priority_source",
+   "help": "Enables priortization of data points based on their apparent grazing angle (this angle is arctan(x/z) where x is acrosstrack distance and z is sonar altitude, so that the center of the swath has an apparent grazing angle of zero, the port swath edge has a large negative angle, and the starboard swath edge has a large positive angle). A number of predefined priority tables are available and can be accessed by setting priority_source to a number from 1 to 8. These priority tables include:\npriority_source = 1:\n  Angle (deg) Priority\n  ---------------------\n  -60 1.0\n  0 0.0\n  60 1.0\npriority_source = 2:\n  Angle (deg) Priority\n  ---------------------\n  -67 1.0\n  0 0.0\n  67 1.0\npriority_source = 3:\n  Angle (deg) Priority\n  ---------------------\n  -75 1.0\n  0 0.0\n  75 1.0\npriority_source = 4:\n  Angle (deg) Priority\n  ---------------------\n  -85 1.0\n  0 0.0\n  85 1.0\npriority_source = 5:\n  Angle (deg) Priority\n  ---------------------\n  -60 0.0\n  0 1.0\n  60 0.0\npriority_source = 6:\n  Angle (deg) Priority\n  ---------------------\n  -67 0.0\n  0 1.0\n  67 0.0\npriority_source = 7:\n  Angle (deg) Priority\n  ---------------------\n  -75 0.0\n  0 1.0\n  75 0.0\npriority_source = 8:\n  Angle (deg) Priority\n  ---------------------\n  -85 0.0\n  0 1.0\n  85 0.0\nAlternatively, if priority_source specifies a file name, then the data priority table will be read from this file. The priority file should contain two columns: apparent grazing angles in degrees from vertical followed by data priority values between 0.0 and 1.0. The first line of the file should contain the minimum, or port-most grazing angle followed by the associated priority. The following lines should contain increasingly large grazing angles (and associated priorities) up to the maximum, or starboard-most, grazing angle. The highest priority assigned should be one, and the lowest zero. Priorities for grazing angles less than the minimum or greater than the maximum will be zero. See the examples below for a further explanation of the use of priority_source."
+  },
+  {
+   "long": "projection",
+   "short": "Jj",
+   "argument": "required",
+   "value": "projection",
+   "help": "By default, mbmosaic generates grids in Geographic coordinates, meaning that position is defined in longitude and latitude using the WGS84 geographic coordinate system. The -J option can be used to specify an alternate, projected coordinate system (PCS). When a PCS is used, position will be defined in eastings and northings (usually in meters) relative to the origin of the particular PCS. Universal Transverse Mercator is the most commonly used PCS in the oceanographic community, but mbmosaic supports a large number of other PCS's as well. The underlying projection functions derive from the PROJ.4 library written by Gerald Evenden, then of the U.S. Geological Survey.\nThe projection argument for the -J option can be either a PCS identifier from the projection definition list provided at the end of this manual page, or simply -JU to specify using UTM in whatever zone is appropriate for the grid bounds specified with the -R option.\nFor instance, to fully specify a particular northern UTM zone, set projection = UTMXXN where XX gives the UTM zone (defined from 01 to 60). As an example, a northern UTM zone 12 projection can be specified using -JUTM12N. Southern UTM zones are specified as UTMXXS. The European Petroleum Survey Group (EPSG) has defined a large number of PCS's used worldwide and assigned number id's to each; one can also specify the northern UTM zone 12 projection using its EPSG designation, or -Jepsg32612. When the projected coordinate system is fully specified by the -J option, then the grid bounds may be specified using -R in either longitude and latitude or in eastings and northings. Eastings and northings are given in the units of the projected coordinate system, which are feet for some US State Plane systems.\nIf projection is a geographic coordinate system (e.g. EPSG:4326), the grid is in longitude and latitude, as without -J. The navigation of the input data is taken to be in the WGS84 datum. If the system has another datum (e.g. EPSG:4267 for NAD27 or EPSG:4269 for NAD83), the positions are converted to it with the transformation that PROJ selects for the area, bounds given with -R are in that datum, and the system is named in the grid remark (e.g. \"Projection: EPSG:4267\"). Such a transformation is typically accurate to a few meters, and for some datums (e.g. EPSG:6318, NAD83(2011)) PROJ defines no shift from WGS84. The program stops with an error if the grid is not inside the area of use of the system. Other MB-System programs treat the positions of geographic grids as WGS84, so a grid in another datum is displaced from the swath data there, by up to hundreds of meters for older datums.\nFor the best conversion to older datums PROJ needs files with the local datum shifts, e.g. us_noaa_conus.tif and us_noaa_cnhpgn.tif for NAD27. This also holds for projected coordinate systems in these datums (e.g. EPSG:26710 for NAD27 / UTM zone 10N). If a file is missing, PROJ uses a less accurate conversion, and mbmosaic prints a warning with the name of the file. See PROJ GRID FILES in the manual page of mbgrid.\nAlternatively, one may indicate a UTM projection without specifying the zone by using -JU. In this case, the UTM zone will be inferred from the midpoint of the specified longitude and latitude bounds, and then the longitude and latitude bounds given with the -fR option are translated to UTM eastings and northings.\nAll grids and mosaics produced by MB-System programs contain identifiers that are recognized by the plotting macros mbm_grdplot, mbm_grd3dplot, and mbm_grdtiff. These plotting macros automatically use a linear map projection whenever they encounter grids and mosaics that are already in a projected coordinate system. Also, the program mbgrdtiff automatically inserts the appropriate projection information into the GeoTIFF images it generates. As a result, images generated by mbgrdtiff will be properly georeferenced when they are imported into GIS software."
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be output. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "spline-interpolation",
+   "short": "Cc",
+   "argument": "required",
+   "value": "clip/mode/tension",
+   "help": "Controls the use of spline interpolation to fill grid cells not filled by swath data, and sets the tension used in that interpolation. The clip value sets the distance from swath data (in grid cells) that the spline interpolation may be applied. If clip=0 no spline interpolation will be done. If mode=0 then no spline interpolation will be done regardless of clip. If mode=1 then the interpolation will fill data gaps up to clip grid cells in size. If mode=2 then the spline interpolation will fill all undefined cells within a distance of clip cells from data. If mode >= 3 or clip is set to a value greater than both dimensions of the output grid, then all grid cells not set by swath data will be filled by interpolation. The tension value sets the tension used in the thin plate spline interpolation. A tension of 0 gives a minimum curvature surface with free edges; this is a pure Laplacian solution. A nonzero tension tends to suppress spurious oscillations and flatten the interpolation toward the edges; a tension of infinity yields a pure spline solution. The tension must be zero or greater. The spline interpolation takes at most 715827881 data points: the filled cells of the internal grid (see -X), plus its edge cells when a border is set with -B; mbmosaic stops with a message when there are more. Default: clip = 0, mode = 0, tension = 0.0.",
+   "reads": [
+    "d/d/f"
+   ]
+  },
+  {
+   "long": "topography-grid",
+   "short": "Tt",
+   "argument": "required",
+   "value": "topogridfile",
+   "help": "Sets topogridfile as a topography grid to be used when calculating the footprint of each amplitude or sidescan value on the seafloor. If this option is used, the acrosstrack distance versus grazing angle table used to position and size the beam or pixel footprints is derived from the specified topography grid rather than from a flat bottom assumption. The topography grid must be geographic in the WGS84 datum, whatever the coordinate system of the mosaic. By default, no topography grid is used."
+  },
+  {
+   "long": "use-nan",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Causes grid cells with no data and no interpolation to be set to a value of NaN instead of the default value of 99999.9.  The NaN value is expected by GMT programs such grdview."
+  },
+  {
+   "long": "weighting-scale",
+   "short": "Ww",
+   "argument": "required",
+   "value": "scale",
+   "help": "Sets the width of the gaussian weighting function in terms of the grid spacing.  The distance to the 1/e point of the weighting function is given by half of the grid spacing times scale. Default: scale = 1.0",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

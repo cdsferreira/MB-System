@@ -1,0 +1,96 @@
+{
+ "command": "mbset",
+ "title": "Set processing",
+ "common": [
+  "input",
+  "parameter",
+  "look-for-files",
+  "explicit",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".par",
+    ".esf",
+    ".nve",
+    ".svp",
+    ".tde",
+    ".gps.tde",
+    ".aga",
+    ".sga"
+   ]
+  },
+  {
+   "name": "Amplitude correction",
+   "type": "amplitude table",
+   "file": "{parameter[AMPCORRFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Sidescan correction",
+   "type": "sidescan table",
+   "file": "{parameter[SSCORRFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{parameter[AMPSSCORRTOPOFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Beam pattern",
+   "type": "beam pattern",
+   "file": "{parameter[BSPATTERNFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Sound speed profile",
+   "type": "svp",
+   "file": "{parameter[SVPFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{parameter[TIDEFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{parameter[NAVFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Adjusted navigation",
+   "type": "navigation",
+   "file": "{parameter[NAVADJFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Edits",
+   "type": "edits",
+   "file": "{parameter[EDITSAVEFILE:]}",
+   "main": false
+  },
+  {
+   "name": "Static corrections",
+   "type": "statics",
+   "file": "{parameter[STATICFILE:]}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par"
+  }
+ ]
+}

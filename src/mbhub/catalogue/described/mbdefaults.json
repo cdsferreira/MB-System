@@ -1,0 +1,18 @@
+{
+ "command": "mbdefaults",
+ "title": "Set defaults",
+ "common": [
+  "lonflip",
+  "time-gap",
+  "project",
+  "verbose"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

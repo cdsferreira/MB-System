@@ -1,0 +1,48 @@
+{
+ "command": "mbvelocitytool-qt",
+ "title": "Edit sound speed",
+ "common": [
+  "input",
+  "display-svp-file",
+  "edit-svp-file",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Profile to edit",
+   "type": "svp",
+   "file": "{edit-svp-file}"
+  },
+  {
+   "name": "Profile to show",
+   "type": "svp",
+   "file": "{display-svp-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Sound speed profile",
+   "type": "svp",
+   "beside": ".svp"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  },
+  {
+   "name": "Saved profile",
+   "type": "svp",
+   "file": "{save-edit-svp}",
+   "main": false
+  }
+ ]
+}

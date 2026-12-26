@@ -1,0 +1,25 @@
+{
+ "command": "mbm_utm",
+ "title": "Convert UTM",
+ "common": [
+  "I",
+  "O",
+  "E",
+  "Q",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Positions",
+   "type": "text",
+   "file": "{I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Positions",
+   "type": "text",
+   "file": "{O|>}"
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "command": "mbm_stat",
+ "title": "Beam statistics",
+ "common": [
+  "I",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Output of mbinfo",
+   "type": "text",
+   "file": "{I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

@@ -1,0 +1,77 @@
+{
+ "command": "mbphoto2tiles",
+ "title": "Images to 3D tiles",
+ "common": [
+  "input",
+  "glb",
+  "surface-tileset",
+  "topography-grid",
+  "correction-file",
+  "platform-file",
+  "threads",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "List of images",
+   "type": "imagelist",
+   "file": "{input}"
+  },
+  {
+   "name": "Camera calibration",
+   "type": "calibration",
+   "file": "{calibration-file}",
+   "main": false
+  },
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{platform-file}",
+   "main": false
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{navigation-file}",
+   "main": false
+  },
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{tide-file}",
+   "main": false
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{topography-grid}",
+   "main": false
+  },
+  {
+   "name": "Image correction",
+   "type": "imagecorrection",
+   "file": "{correction-file}",
+   "main": false
+  },
+  {
+   "name": "Soundings",
+   "type": "datalist",
+   "file": "{surface-soundings}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "3D model",
+   "type": "model",
+   "file": "{glb:images.glb}",
+   "unless": "no-glb"
+  },
+  {
+   "name": "Tileset",
+   "type": "folder",
+   "file": "{surface-tileset}",
+   "main": false
+  }
+ ]
+}

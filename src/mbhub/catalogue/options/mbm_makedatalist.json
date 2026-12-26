@@ -1,0 +1,77 @@
+{
+ "command": "mbm_makedatalist",
+ "summary": "Macro to generate a datalist of the swath files in a specified directory",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Bb",
+   "argument": "required",
+   "value": "size",
+   "help": "This option sets a size threshold in kilobytes below which a file will be ignored and not included in the output datalist file."
+  },
+  {
+   "long": "",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "By default, mbm_makedatalist infers the format id of included files using the naming conventions. This option specifies the format id that is assigned."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "directory",
+   "help": "Sets the path of the target directory."
+  },
+  {
+   "long": "",
+   "short": "Ll",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the last file in a directory listing to be omitted from the output datalist. The intent of this option is to exclude the most recent file in an actively data logging context, since the most recent file is still being logged. This presumes that filenames sort in time order as listed by the ls command, an assumption that does not hold for all file naming conditions or if the -T option has been used to disable time ordering."
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the name of the output datalist file. Default: datalist.mb-1"
+  },
+  {
+   "long": "",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "Suppresses the inclusion of processed files in the output datalist (e.g. *p.mb88)."
+  },
+  {
+   "long": "",
+   "short": "Ss",
+   "argument": "required",
+   "value": "suffix",
+   "help": "Sets the filename suffix of swath files considered for inclusion in the output datalist. Under most circumstances using this option explicitly is the best approach as it prevents mbm_makedatalist from including files that are not intended for inclusion by the user yet satisfy one of the many recognized naming conventions. If the file suffix declared with this option corresponds to one of the formats associated with Kongsberg multibeam sonar data, then mbm_makedatalist will attempt to sort the swath files into time order before generating the final datalist. This behavior applies to files with the \".all\" or \".ALL\" suffix used for raw logged Kongsberg files, and also to files with suffixes following the MB-System convention (e.g. \".mb56\", \".mb57\", \".mb58\", \".mb59\" suffixes). This behavior is disabled by the -T option."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "none",
+   "value": "",
+   "help": "By default, when the -S option is used to specify a file suffix corresponding to Kongsberg multibeam data, mbm_makedatalist attempts to sort the data files into time order before outputting the datalist. This option disables that behavior."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbm_makedatalist to print out status messages."
+  }
+ ]
+}

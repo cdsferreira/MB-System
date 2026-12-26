@@ -1,0 +1,113 @@
+{
+ "command": "mbmosaic",
+ "title": "Mosaic backscatter",
+ "common": [
+  "input",
+  "output",
+  "data-type",
+  "grid-spacing",
+  "bounds",
+  "priority-source",
+  "topography-grid",
+  "use-nan",
+  "extra-grids",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".ffa",
+    ".ffs"
+   ]
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{topography-grid}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Mosaic",
+   "type": "grid",
+   "file": "{output:grid}.grd",
+   "unless": [
+    "grid-format=1",
+    "grid-format=2"
+   ]
+  },
+  {
+   "name": "Mosaic",
+   "type": "text",
+   "file": "{output:grid}.asc",
+   "when": [
+    "grid-format=1",
+    "grid-format=2"
+   ]
+  },
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output:grid}.grd.cmd",
+   "main": false,
+   "yields": "{output:grid}.grd.ps",
+   "unless": [
+    "grid-format=1",
+    "grid-format=2"
+   ]
+  },
+  {
+   "name": "Counts",
+   "type": "grid",
+   "file": "{output:grid}_num.grd",
+   "main": false,
+   "when": "extra-grids",
+   "unless": "!priority-range"
+  },
+  {
+   "name": "Standard deviation",
+   "type": "grid",
+   "file": "{output:grid}_sd.grd",
+   "main": false,
+   "when": "extra-grids",
+   "unless": "!priority-range"
+  }
+ ],
+ "new": [
+  {
+   "option": "data-type",
+   "value": "4"
+  },
+  {
+   "option": "output",
+   "value": "sidescan"
+  }
+ ],
+ "titles": [
+  {
+   "option": "data-type",
+   "value": "3",
+   "title": "Mosaic amplitude"
+  },
+  {
+   "option": "data-type",
+   "value": "3F",
+   "title": "Mosaic amplitude"
+  },
+  {
+   "option": "data-type",
+   "value": "4",
+   "title": "Mosaic sidescan"
+  },
+  {
+   "option": "data-type",
+   "value": "4F",
+   "title": "Mosaic sidescan"
+  }
+ ]
+}

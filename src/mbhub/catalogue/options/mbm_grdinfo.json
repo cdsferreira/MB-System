@@ -1,0 +1,35 @@
+{
+ "command": "mbm_grdinfo",
+ "summary": "Macro to get information regarding a GMT grd file when the region of interest is a subset of the area covered in the input file",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Sets the filename of the input GMT grid file. This file must be in the GMT NetCDF GRD format."
+  },
+  {
+   "long": "",
+   "short": "Rr",
+   "argument": "required",
+   "value": "w/e/s/n",
+   "help": "Sets the bounds of the area of interest in the grid file. The information reported will pertain to this area only."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbm_grdinfo to print out status messages."
+  }
+ ]
+}

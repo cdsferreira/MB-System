@@ -1,0 +1,108 @@
+{
+ "command": "mbminirovnav",
+ "summary": "Merges MBARI MiniROV data logs and outputs the ROV navigation in the format used for other ROV navigation at MBARI (format 165, MBF_MBARIROV)",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "input-nav-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies the MiniROV NAV data logfile to be read. This file includes the MiniROV's lateral position values as estimated by an Ultra Short Baseline tracking sonar and passed through the Winfrog software package."
+  },
+  {
+   "long": "input-ctd-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies the MiniROV CTD data logfile to be read. This file includes the MiniROV's pressure depth values."
+  },
+  {
+   "long": "input-dvl-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies the MiniROV DVL data logfile to be read. This file includes the MiniROV's altitude and velocity over bottom values (when the ROV is close enough to the seafloor for the DVL to have bottom lock)."
+  },
+  {
+   "long": "input-rov-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies the MiniROV ROV data logfile to be read. This file includes the MiniROV's heading, roll, and pitch values."
+  },
+  {
+   "long": "interpolate-position",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes repeated position values to be replaced with values linearly interpolated between the occasional changed (new) values. See the discussion in the example section section below for why this option is not recommended."
+  },
+  {
+   "long": "interval",
+   "short": "",
+   "argument": "required",
+   "value": "seconds",
+   "help": "This option sets the time interval in seconds of the output format 165 ROV navigation data. The default is 1.0 seconds.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Specifies the filename for the output format 165 ROV navigation data."
+  },
+  {
+   "long": "rov-dive-start",
+   "short": "",
+   "argument": "required",
+   "value": "yyyy/mo/da/hr/mn/sc",
+   "help": "Specifies the start time of the output format 165 ROV navigation data.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "rov-dive-end",
+   "short": "",
+   "argument": "required",
+   "value": "yyyy/mo/da/hr/mn/sc",
+   "help": "Specifies the end time of the output format 165 ROV navigation data.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "utm-zone",
+   "short": "",
+   "argument": "required",
+   "value": "zone_id/NorS",
+   "help": "Specifies the UTM zone used to calculate UTM eastings and northings from the longitude and latitude values derived from the NAV log file. By default, mbminirovnav calculates the UTM zone based on the average longitude and latitude contained in the input NAV log file."
+  },
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "The --verbose option causes the program to be verbose."
+  }
+ ]
+}

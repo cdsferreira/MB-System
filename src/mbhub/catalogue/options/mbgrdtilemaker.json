@@ -1,0 +1,79 @@
+{
+ "command": "mbgrdtilemaker",
+ "summary": "Creates a set of overlapping square grids (tiles) from an original topography grid",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "By default (--verbose not given) mbgrdtilemaker prints only a modest summary: a line identifying the input grid and, at the end of the run, a line giving the number of tiles generated and the output location. Giving --verbose (or -V) at least once raises the level of detail reported, causing mbgrdtilemaker to also print the full input grid parameters, the full output tileset parameters, and a line per tile and per mbgrd2octree invocation as the tiles are generated. Repeating --verbose a second time additionally redirects all of this output to stderr instead of stdout and adds a further level of debug detail."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "inputGridFile",
+   "help": "Sets the filename of the input topography grid to be tiled. This must be a GMT/netCDF grid readable by the MBIO grid I/O routines. This option (or the equivalent short option -I) must be specified."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "outputRoot",
+   "help": "Sets the root name used both for the output directory that is created to hold the tile grids, octree files, and \"tiles.csv\" catalog, and for the basenames of the individual tile files written into that directory. This option (or the equivalent short option -O) must be specified."
+  },
+  {
+   "long": "tile-dimension",
+   "short": "Dd",
+   "argument": "required",
+   "value": "tileDimension",
+   "help": "Sets the number of grid nodes along each side of a (square) output tile. If neither this option nor --tile-spacing is given, tileDimension defaults to 2001. If --tile-spacing is also given, --tile-spacing takes precedence and tileDimension is instead derived from it.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "tile-spacing",
+   "short": "Ss",
+   "argument": "required",
+   "value": "tileSpacing",
+   "help": "Sets the desired tile half-width in the input grid's horizontal coordinate units (typically meters). When given, the tile dimension (number of nodes per side) is calculated from tileSpacing and the input grid's node spacing, overriding any value set with --tile-dimension.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "v",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  }
+ ]
+}

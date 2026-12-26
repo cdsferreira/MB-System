@@ -1,0 +1,126 @@
+{
+ "command": "mbswath2las",
+ "summary": "exports swath bathymetry soundings to LAS 1.4 point cloud files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "use-amplitude",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Populates the LAS intensity field from each sounding's per-beam sonar amplitude. This forces mbswath2las to read the original swath file(s) rather than substituting the faster \".fbt\" derivative, since \".fbt\" files do not carry amplitude. Default: intensity is left 0, and the \".fbt\" file is used in place of the original swath file when one is available."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0, i.e. of no effect.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The --begin-time option sets the starting time for data. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0, i.e. of no effect.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format of the input swath file(s). If format < 0, then the file specified with the -I option is a datalist referencing multiple swath data files and their formats (see mbdatalist(1)). Default: the format is guessed from the input file's suffix, as set by mbdefaults(1).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input file path. If format > 0, file is a single swath data file. If format < 0, file is an ASCII datalist naming one or more swath data files, each followed by its MBIO format identifier, e.g.:\n  datafile1 88\n  datafile2 88\nDefault: file = \"datalist.mb-1\"."
+  },
+  {
+   "long": "projection",
+   "short": "Jj",
+   "argument": "required",
+   "value": "projection",
+   "help": "Specifies a projected coordinate system (PCS) to be used for the output sounding positions in place of the default geographic (longitude/latitude, WGS84) coordinates. When a PCS is specified, positions are written to the LAS file as eastings and northings in meters. The projection argument may be a PCS identifier as accepted by mblist(1) and mbgrid(1); simply U (or UTM) to use Universal Transverse Mercator in whatever zone contains the center of the input data's geographic bounds; simply L (or LTM) for a local-origin Transverse Mercator projection centered on that same bounds center, with unit scale factor and zero false easting/northing (so that north lies along the LAS Y axis); LTMlon0/lat0 for a local-origin Transverse Mercator projection centered at an explicit lon0/lat0 instead; or any coordinate system string understood directly by the PROJ library (e.g. an EPSG code, or a full +proj=... definition). The bare U/UTM and L/LTM forms determine the input data's geographic bounds the same way mbgrid(1) and mbmosaic(1) do: from each input file's \".inf\" sidecar (generating it first if missing or out of date, see above), not by reading any sounding data. Whichever coordinate system is selected is recorded in the output LAS file's \"OGC Coordinate System WKT\" variable length record (see LAS OUTPUT FORMAT below), so downstream software can recover it automatically."
+  },
+  {
+   "long": "lonflip",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values used. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip is set by mbdefaults(1).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the output LAS file path. If -O is given, all soundings from every input swath file are written to this single LAS file. If -O is not given, one LAS output file is created per input swath file, named by appending \".las\" to the input swath file name (e.g. survey.mb59 produces survey.mb59.las)."
+  },
+  {
+   "long": "write-prj",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "Writes an Esri-style \".prj\" sidecar file next to each LAS output file, containing the coordinate system used, for GIS software that looks for one there instead of (or in addition to) reading it from the LAS file itself. Named by replacing the LAS output file's \".las\" suffix with \".prj\" (e.g. survey.las produces survey.prj). Default: no \".prj\" file is written."
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be output to the LAS file(s). Default: west/east/south/north = -360/360/-90/90, i.e. of no effect.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be output to the LAS file(s). Default: speed = 0, i.e. of no effect.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Time gaps do not stop mbswath2las from processing an input file; the option only affects how gaps are reported when --verbose is used. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "This option increases the verbosity of mbswath2las, causing it to print out the coordinate system actually used -- the projection identifier when -J is given (useful with the bare U/UTM and L/LTM forms, since the specific zone or origin selected is otherwise not shown), or a note that plain geographic (WGS84) coordinates are being used otherwise -- the name of each LAS output file as it is opened, any comments encountered in the input data, and a final count of the total number of LAS points written. This option can be repeated (e.g. -VV) to obtain more detailed MBIO debugging output."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  }
+ ]
+}

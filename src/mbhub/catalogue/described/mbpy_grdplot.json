@@ -1,0 +1,64 @@
+{
+ "command": "mbpy_grdplot",
+ "title": "Prepare grid plot",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "color-mode",
+  "contour",
+  "title",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{input}"
+  },
+  {
+   "name": "Shading grid",
+   "type": "grid",
+   "file": "{intensity-file}",
+   "main": false
+  },
+  {
+   "name": "Grid for contours",
+   "type": "grid",
+   "file": "{contour-file}",
+   "main": false
+  },
+  {
+   "name": "Navigation of",
+   "type": "datalist",
+   "file": "{nav-file}",
+   "main": false,
+   "part": "^([^:,]+)"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": ".sh",
+   "makes": [
+    ".sh",
+    ".{format:pdf}"
+   ],
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".{format:pdf}",
+   "when": "execute",
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "command": "mbmapscale",
+ "title": "Map scale",
+ "common": [
+  "latitude",
+  "alvinxy",
+  "verbose"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "command": "mbm_multicopy",
+ "summary": "Apply mbcopy to all files referenced through a datalist using parallel processes. As with mbm_copy, the MB-System file suffix convention is used to name the output files",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes the program to check if each output file already exists, and to forgo copying those that do exist."
+  },
+  {
+   "long": "",
+   "short": "Ff",
+   "argument": "required",
+   "value": "outputformat",
+   "help": "This option sets the output swath format. All of the swath data files referenced in the datalist specified with the -I option will be copied to format outputformat using mbcopy. If the -F option is not given, then the input files will be copied to their input formats."
+  },
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the input datalist filename. A datalist is an ascii file containing a list of the input swath sonar data files to be copied and their formats. In the datalist file, each swath data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nAs discussed in the MB-System manual page, datalists may reference other datalists, allowing users to construct recursive datalist structures. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page."
+  },
+  {
+   "long": "",
+   "short": "Xx",
+   "argument": "required",
+   "value": "nprocesses",
+   "help": "This option sets the number of parallel, simultaneous mbcopy processes that may be run."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbm_multicopy to print out the mbcopy commands it will execute without actually executing them. This test option allows users to check the consequences of their command before actually running it."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbm_multicopy to operate in \"verbose\" mode so that it outputs more information than usual."
+  }
+ ]
+}

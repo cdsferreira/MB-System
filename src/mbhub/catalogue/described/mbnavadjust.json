@@ -1,0 +1,16 @@
+{
+ "command": "mbnavadjust",
+ "title": "Adjust navigation",
+ "common": [
+  "input",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Project",
+   "type": "project",
+   "file": "{input}"
+  }
+ ],
+ "outputs": []
+}

@@ -1,0 +1,132 @@
+{
+ "command": "mbhistory",
+ "summary": "List, compare, tag, prune and restore the versions of edit save files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Increases the amount of output; with --diff and restores, every changed beam is listed."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Swath file or datalist whose edit save file versions are handled. The esf file of a swath file is the one named in its mbprocess parameter file, or otherwise the swath file name followed by \".esf\"."
+  },
+  {
+   "long": "list",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Lists the versions with their date, the program that was about to modify the file, the user, the number of edit events, tags and notes, followed by the current file. This is the default."
+  },
+  {
+   "long": "show",
+   "short": "",
+   "argument": "required",
+   "value": "version",
+   "help": "Shows the details of one version (a number, or now for the current file), including the counts of each edit action and the header stored in the esf file."
+  },
+  {
+   "long": "diff",
+   "short": "",
+   "argument": "required",
+   "value": "version[:version]",
+   "help": "Compares the final edit of every beam between two versions (the second one defaults to now) and reports how many beams are now flagged, now unflagged, have a different flag type or no longer have an edit, and the pings affected. With --verbose every changed beam is listed."
+  },
+  {
+   "long": "restore",
+   "short": "",
+   "argument": "required",
+   "value": "version",
+   "help": "Restores the given version as the current esf file."
+  },
+  {
+   "long": "restore-tag",
+   "short": "",
+   "argument": "required",
+   "value": "name",
+   "help": "Restores the version that carries the tag name."
+  },
+  {
+   "long": "restore-date",
+   "short": "",
+   "argument": "required",
+   "value": "yyyy-mm-dd[Thh:mm[:ss]]",
+   "help": "Restores the edits as they were at the given UTC date and time, which is the first version saved at or after that time; if no version was saved since, the current file is already in that state and nothing is changed. A date without a time means the end of that day. A date before the \"created\" version restores an esf file with no edits. If the oldest version of a file is not a \"created\" version and the date is before it, the edits made before that version were not recorded: the oldest version is restored and a warning is printed."
+  },
+  {
+   "long": "tag",
+   "short": "",
+   "argument": "required",
+   "value": "name",
+   "help": "Labels the current state with the one-word tag name. A snapshot is saved if the current file differs from the newest version. An existing tag of the same name is moved only with --force."
+  },
+  {
+   "long": "prune",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Removes old versions selected with --keep and/or --older-than (a version is removed only if all given conditions select it). Tagged versions are kept unless --force is given."
+  },
+  {
+   "long": "keep",
+   "short": "",
+   "argument": "required",
+   "value": "number",
+   "help": "With --prune, keeps the newest number versions.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "older-than",
+   "short": "",
+   "argument": "required",
+   "value": "days",
+   "help": "With --prune, removes only versions older than days days.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "dry-run",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Shows what a restore or prune would do without changing anything."
+  },
+  {
+   "long": "yes",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Restores and prunes change files only when --yes is given; without it they run as a dry run."
+  },
+  {
+   "long": "force",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Allows --prune to remove tagged versions and --tag to move an existing tag."
+  },
+  {
+   "long": "process",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Runs mbprocess --force on each restored swath file, so that the processed file is regenerated even if its time stamp looks up to date."
+  }
+ ]
+}

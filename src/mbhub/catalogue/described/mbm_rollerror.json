@@ -1,0 +1,17 @@
+{
+ "command": "mbm_rollerror",
+ "title": "Roll error",
+ "common": [
+  "I",
+  "F",
+  "W"
+ ],
+ "inputs": [
+  {
+   "name": "Swath file",
+   "type": "swath",
+   "file": "{I}"
+  }
+ ],
+ "outputs": []
+}

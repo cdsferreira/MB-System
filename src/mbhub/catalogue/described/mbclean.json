@@ -1,0 +1,50 @@
+{
+ "command": "mbclean",
+ "title": "Clean bathymetry",
+ "common": [
+  "input",
+  "spike-max",
+  "deviation-max",
+  "depth-range",
+  "fraction-range",
+  "range-min",
+  "max-slope",
+  "zap-beams",
+  "cube-spacing",
+  "cube-flag",
+  "cube-prediction",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".esf",
+    ".par"
+   ]
+  },
+  {
+   "name": "Predicted grid",
+   "type": "grid",
+   "file": "{cube-prediction}",
+   "main": false,
+   "part": "^(?!median)(.+)$"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "beside": ".esf"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  }
+ ]
+}

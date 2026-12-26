@@ -1,0 +1,39 @@
+{
+ "command": "mbwcdview",
+ "title": "View water column",
+ "common": [
+  "input",
+  "ping",
+  "swath",
+  "curtain",
+  "export",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath or sub-bottom file",
+   "type": "swath",
+   "file": "{input}"
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{nav}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{export}",
+   "main": false
+  },
+  {
+   "name": "Curtain image",
+   "type": "image",
+   "file": "{export-curtain}",
+   "main": false
+  }
+ ]
+}

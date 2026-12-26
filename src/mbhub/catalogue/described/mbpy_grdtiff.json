@@ -1,0 +1,50 @@
+{
+ "command": "mbpy_grdtiff",
+ "title": "Prepare GeoTIFF",
+ "common": [
+  "input",
+  "output",
+  "color-mode",
+  "magnitude",
+  "azimuth",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{input}"
+  },
+  {
+   "name": "Shading grid",
+   "type": "grid",
+   "file": "{intensity-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": "_tiff.sh",
+   "makes": [
+    "_tiff.sh",
+    ".tif"
+   ],
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  },
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".tif",
+   "when": "execute",
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  }
+ ]
+}

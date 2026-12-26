@@ -1,0 +1,25 @@
+{
+ "command": "mbgrd2octree",
+ "title": "Grid to octree",
+ "common": [
+  "input",
+  "output",
+  "bounds",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{input|I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Octree",
+   "type": "model",
+   "file": "{output|O}",
+   "suffix": ".bo"
+  }
+ ]
+}

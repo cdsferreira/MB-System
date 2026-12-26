@@ -1,0 +1,33 @@
+{
+ "command": "mbm_makesvp",
+ "title": "Profile from swath data",
+ "common": [
+  "I",
+  "O",
+  "M",
+  "D",
+  "A",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{I:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Sound speed profile",
+   "type": "svp",
+   "file": "{O|>}"
+  }
+ ],
+ "new": [
+  {
+   "option": "O",
+   "value": "profile.svp"
+  }
+ ]
+}

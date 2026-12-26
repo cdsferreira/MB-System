@@ -1,0 +1,44 @@
+{
+ "command": "mbminirovnav",
+ "title": "MiniROV navigation",
+ "common": [
+  "input-nav-file",
+  "input-ctd-file",
+  "output",
+  "utm-zone",
+  "interval",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Navigation log",
+   "type": "text",
+   "file": "{input-nav-file}"
+  },
+  {
+   "name": "CTD log",
+   "type": "text",
+   "file": "{input-ctd-file}",
+   "main": false
+  },
+  {
+   "name": "DVL log",
+   "type": "text",
+   "file": "{input-dvl-file}",
+   "main": false
+  },
+  {
+   "name": "ROV log",
+   "type": "text",
+   "file": "{input-rov-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{output}"
+  }
+ ]
+}

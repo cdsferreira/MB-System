@@ -1,0 +1,26 @@
+{
+ "command": "mbimagecorrect",
+ "title": "Correct image",
+ "common": [
+  "input",
+  "output",
+  "histogram-equalization",
+  "gamma-correction",
+  "clahe-correction",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{output}"
+  }
+ ]
+}

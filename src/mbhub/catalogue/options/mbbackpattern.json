@@ -1,0 +1,70 @@
+{
+ "command": "mbbackpattern",
+ "summary": "Estimates the residual transmit and receive beam pattern of a multibeam sonar per transmit sector and beam angle",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "angle-bin",
+   "short": "Dd",
+   "argument": "required",
+   "value": "degrees",
+   "help": "Sets the width of the beam angle bins of the table [1 degree]."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the format of the input file; if the input is a datalist, format -1 [default: from the file name]."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the input swath file or datalist of reference lines [datalist.mb-1]."
+  },
+  {
+   "long": "key",
+   "short": "Kk",
+   "argument": "required",
+   "value": "sector|angle",
+   "help": "Sets the key of the table: sector (transmit sector, centre frequency and pulse length) or angle (one key for all beams) [sector]."
+  },
+  {
+   "long": "local-keys",
+   "short": "Ll",
+   "argument": "required",
+   "value": "drop|keep",
+   "help": "Leaves keys whose beams come from one part of the reference data (less than 10% of them in one half of the pings) out of the table (drop), or writes them (keep); both warn and list them [drop]."
+  },
+  {
+   "long": "min-count",
+   "short": "Nn",
+   "argument": "required",
+   "value": "count",
+   "help": "Sets the number of beams a bin needs to be used, both in the fit and in the table [50]."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the output table file [input name with the suffix \".bsp\"]."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbbackpattern to print the beams used per file, the fitted GSAB parameters, the beams left out, the comparison of the half tables and the number of keys written."
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+{
+ "command": "mbbackangle",
+ "title": "Backscatter by angle",
+ "common": [
+  "input",
+  "data-kind",
+  "topography-grid",
+  "beam-pattern-mode",
+  "angle-bins",
+  "pings-average",
+  "output-grid",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{topography-grid}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Amplitude table",
+   "type": "amplitude table",
+   "file": "{input:datalist.mb-1}_tot.aga",
+   "when": [
+    "data-kind=1",
+    "!data-kind"
+   ],
+   "unless": "response-only"
+  },
+  {
+   "name": "Sidescan table",
+   "type": "sidescan table",
+   "file": "{input:datalist.mb-1}_tot.sga",
+   "when": [
+    "data-kind=2",
+    "!data-kind"
+   ],
+   "unless": "response-only"
+  },
+  {
+   "name": "Amplitude tables",
+   "type": "amplitude tables",
+   "beside": ".aga",
+   "when": [
+    "data-kind=1",
+    "!data-kind"
+   ],
+   "unless": "response-only",
+   "main": false
+  },
+  {
+   "name": "Sidescan tables",
+   "type": "sidescan tables",
+   "beside": ".sga",
+   "when": [
+    "data-kind=2",
+    "!data-kind"
+   ],
+   "unless": "response-only",
+   "main": false
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  },
+  {
+   "name": "Angular response",
+   "type": "response",
+   "file": "{response}"
+  }
+ ]
+}

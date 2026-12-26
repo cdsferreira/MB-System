@@ -1,0 +1,98 @@
+{
+ "command": "mbsvpextract",
+ "summary": "Extract World Ocean Atlas sound velocity profiles at the sites of a site file or the waypoints of a route file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "formula",
+   "short": "",
+   "argument": "required",
+   "value": "chen|leroy|both",
+   "help": "Sound speed formula of the profiles: Chen and Millero, Leroy, or one file for each. Default: chen."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Print a short description and the usage, and exit."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Site or route file, told apart by its header line and then by its suffix. --sites and --route give the same file and state the type. Required."
+  },
+  {
+   "long": "outputfolder",
+   "short": "Oo",
+   "argument": "required",
+   "value": "directory",
+   "help": "Directory of the output, made if necessary. Required."
+  },
+  {
+   "long": "overwrite",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Replace existing profile files. Without it, a position whose file exists fails."
+  },
+  {
+   "long": "period",
+   "short": "Pp",
+   "argument": "required",
+   "value": "period",
+   "help": "Climatological period of the grid, such as decav, A5B7 or B5C2. Required."
+  },
+  {
+   "long": "resolution",
+   "short": "Rr",
+   "argument": "required",
+   "value": "01|04",
+   "help": "Grid resolution: 01 is 1 degree, 04 is 0.25 degree. Required."
+  },
+  {
+   "long": "route",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Route file. See --input."
+  },
+  {
+   "long": "sites",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Site file. See --input."
+  },
+  {
+   "long": "strict-nearest",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Use only the nearest grid cell."
+  },
+  {
+   "long": "svpfolder",
+   "short": "Ss",
+   "argument": "required",
+   "value": "directory",
+   "help": "Directory of the sound speed grids. Required."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Print the version. Repeat for debugging output."
+  },
+  {
+   "long": "woa-version",
+   "short": "",
+   "argument": "required",
+   "value": "18|23",
+   "help": "World Ocean Atlas edition of the grid. Required."
+  }
+ ]
+}

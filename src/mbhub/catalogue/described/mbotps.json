@@ -1,0 +1,55 @@
+{
+ "command": "mbotps",
+ "title": "Predict tides",
+ "common": [
+  "input",
+  "use-mbprocess",
+  "skip-existing",
+  "otps-model",
+  "tide-position",
+  "start-time",
+  "end-time",
+  "tide-output",
+  "tide-station-file",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true,
+   "when": "!tide-position",
+   "beside": [
+    ".par"
+   ]
+  },
+  {
+   "name": "Tide station",
+   "type": "tide",
+   "file": "{tide-station-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Tide files",
+   "type": "tide",
+   "beside": ".tde",
+   "when": "input"
+  },
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{tide-output:tide_model.txt}",
+   "unless": "input"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "when": "use-mbprocess",
+   "main": false
+  }
+ ]
+}

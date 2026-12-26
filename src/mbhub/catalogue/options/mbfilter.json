@@ -1,0 +1,128 @@
+{
+ "command": "mbfilter",
+ "summary": "Apply some simple filter functions to sidescan or beam amplitude data from swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbfilter works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbfilter works in a \"verbose\" mode and outputs the program version being used, the values of some important control parameters, and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "data-kind",
+   "short": "Aa",
+   "argument": "required",
+   "value": "kind",
+   "help": "Determines whether beam amplitude (kind = 1), or sidescan (kind = 2) data will be processed. Default: kind = 2.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "contrast-filter",
+   "short": "Cc",
+   "argument": "required",
+   "value": "mode/xdim/ldim/iteration",
+   "help": "Turns on contrast enhancement filtering and sets the filter parameters to be used. Here mode specifies the filter type:\n  mode = 1 : Edge Detection Filter\n  mode = 2 : Gradient Magnitude Subtraction Filter\nThe dimensions of the data window used are set using xdim (acrosstrack dimension) and ldim (alongtrack dimension). Values of xdim = 5 and ldim = 5 are typical, but larger or smaller dimensions can be used. The iteration value specifies the number of times the filter is applied; there is no limit to this value. Default: contrast enhancement off, xdim = 5, ldim = 5, iteration = 1.",
+   "reads": [
+    "d/d/d/d"
+   ]
+  },
+  {
+   "long": "hipass-filter",
+   "short": "Dd",
+   "argument": "required",
+   "value": "mode/xdim/ldim/iteration/offset",
+   "help": "Turns on high-pass filtering and sets the filter parameters to be used. Here mode specifies the filter type:\n  mode = 1 : Boxcar Mean Subtraction Filter\n  mode = 2 : Gaussian Mean Subtraction Filter\n  mode = 3 : Boxcar Median Subtraction Filter\nThe dimensions of the data window used are set using xdim (acrosstrack dimension) and ldim (alongtrack dimension). Values of xdim = 3 and ldim = 3 are typical, but larger dimensions can be used. The iteration value specifies the number of times the filter is applied; there is no limit to this value, but high-pass filters are generally only applied once. The offset value is added to each high-pass filtered value to force the results to be positive; this value should be chosen according to the range of values allowed in the data type and data formats being used (e.g. for SeaBeam 2100 sidescan as represented in format 41, the sidescan values can range from 1 to 65535, so an offset = 1000 is appropriate). Default: high-pass filtering off, xdim = 10, ldim = 3, iteration = 1, offset = 1000.",
+   "reads": [
+    "d/d/d/d/f"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the MBIO integer format identifier for the input file specified with the  -I option. By default, mbfilter derives the format id from the mbpro- cess parameter file associated with the input file (-I option) or, if nec- essary, infers the format from the \"*.mbXX\" MB-System suffix convention.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Swath data file from which the input data will be read, or a datalist file containing a list of input swath data files and/or other datalist files. If infile is a datalist file, then mbprocess will attempt to process all data files identified by recursively reading infile. Default: infile = \"datalist.mb-1\""
+  },
+  {
+   "long": "buffer-size",
+   "short": "Nn",
+   "argument": "required",
+   "value": "buffersize",
+   "help": "Sets the maximum number of data records which can be read into the buffer. In general, data records may be of several different types (e.g. parameter, position, comment) in addition to survey data records. Many data formats include many more position data records than survey data records. Thus, a large buffer may be required to access a reasonable number of survey data records. However, on memory limited machines large buffer sizes can lead to poor performance due to memory swapping. The default value of buffersize = 5000 is appropriate for most cases, but users can set the buffer size as required. The absolute maximum buffer size is 5000. Default: buffersize = 5000.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be copied. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "smooth-filter",
+   "short": "Ss",
+   "argument": "required",
+   "value": "mode/xdim/ldim/iteration/threshold_lo/threshold_hi",
+   "help": "Turns on low-pass smoothing filtering and sets the filter parameters to be used to smooth the data. Here mode specifies the filter type:\n  mode = 1 : Boxcar Mean Filter\n  mode = 2 : Gaussian Mean Filter\n  mode = 3 : Boxcar Median Filter\n  mode = 4 : Boxcar Inverse Gradient Filter\nThe dimensions of the data window used are set using xdim (acrosstrack dimension) and ldim (alongtrack dimension). Values of xdim = 3 and ldim = 3 are typical, but larger dimensions can be used. The iteration value specifies the number of times the filter is applied; there is no limit to this value. Default: mode = 1, xdim = 3, ldim = 3, iteration = 1.",
+   "reads": [
+    "d/d/d/d/f/f"
+   ]
+  },
+  {
+   "long": "threshold",
+   "short": "Tt",
+   "argument": "required",
+   "value": "threshold_lo/threshold_hi",
+   "help": "This option causes the boxcar median smoothing filter to operate with low and high ratio thresholds (the value is changed only if the original value divided by the median value is less than threshold_lo or greater than threshold_hi). This allows the filter to preferentially despike the data. In particular, this approach is useful for suppressing \"stripes\" or \"bad\" pings which have amplitude or sidescan values differing significantly from surrounding pings. This option only works with the median smoothing filter.",
+   "reads": [
+    "f/f"
+   ]
+  }
+ ]
+}

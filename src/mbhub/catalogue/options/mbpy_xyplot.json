@@ -1,0 +1,210 @@
+{
+ "command": "mbpy_xyplot",
+ "summary": "Create an executable shellscript which will generate a GMT modern-mode plot of xy data from one or more data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "an xy data file to plot, with optional colon-separated overrides: symbol=, fill=, pen= (styling, default from --symbol/--fill/--pen), delimiter= (default: whitespace), xexpr=/yexpr= (column-selection/math expressions, e.g. "
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "output root name [default: first --input file"
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "output format: pdf, png, ps, jpg, tif, eps, ... [pdf]"
+  },
+  {
+   "long": "title",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot title"
+  },
+  {
+   "long": "xlabel",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "x axis label (linear/Cartesian projections only)"
+  },
+  {
+   "long": "ylabel",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "y axis label (linear/Cartesian projections only)"
+  },
+  {
+   "long": "dpi",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "final raster"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated script immediately"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print the generated script path and a brief summary"
+  },
+  {
+   "long": "region",
+   "short": "R",
+   "argument": "required",
+   "value": "",
+   "help": "plot region [default: auto-computed from the data]; fields may be dd:mm:ss; a trailing "
+  },
+  {
+   "long": "projection",
+   "short": "J",
+   "argument": "required",
+   "value": "",
+   "help": "GMT map scale/projection spec, e.g. "
+  },
+  {
+   "long": "pagesize",
+   "short": "P",
+   "argument": "required",
+   "value": "",
+   "help": "page size code (a, b, c, ... a4, ...) [a]"
+  },
+  {
+   "long": "portrait",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force portrait orientation"
+  },
+  {
+   "long": "landscape",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force landscape orientation"
+  },
+  {
+   "long": "tick-info",
+   "short": "B",
+   "argument": "required",
+   "value": "",
+   "help": "raw -B basemap tick spec override"
+  },
+  {
+   "long": "length-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "GMT distance scale bar spec for -L on the basemap, e.g. "
+  },
+  {
+   "long": "symbol",
+   "short": "S",
+   "argument": "required",
+   "value": "",
+   "help": "e.g. "
+  },
+  {
+   "long": "fill",
+   "short": "G",
+   "argument": "required",
+   "value": "",
+   "help": "symbol/polygon fill color [none]"
+  },
+  {
+   "long": "pen",
+   "short": "W",
+   "argument": "required",
+   "value": "",
+   "help": "line pen, e.g. "
+  },
+  {
+   "long": "coast",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "enable a coastline overlay"
+  },
+  {
+   "long": "coast-resolution",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "[f]"
+  },
+  {
+   "long": "coast-dry-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "[200]"
+  },
+  {
+   "long": "coast-wet-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-lake-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-river",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-boundary",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "national boundary spec (repeatable)"
+  },
+  {
+   "long": "coast-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "[1p]"
+  },
+  {
+   "long": "text",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "a text label to place, e.g. "
+  },
+  {
+   "long": "gmt-default",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "override a GMT default (repeatable)"
+  }
+ ]
+}

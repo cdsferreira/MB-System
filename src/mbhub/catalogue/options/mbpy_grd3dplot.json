@@ -1,0 +1,329 @@
+{
+ "command": "mbpy_grd3dplot",
+ "summary": "Create an executable shellscript which will generate a GMT modern-mode 3D perspective plot of gridded data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "input grid file"
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "output root name [default: input"
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "output format: pdf, png, ps, jpg, tif, eps, ... [pdf]"
+  },
+  {
+   "long": "title",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot title"
+  },
+  {
+   "long": "colorbar-label",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale bar label [z]"
+  },
+  {
+   "long": "dpi",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "rendering resolution: grdview"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated script immediately"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print the generated script path and a brief summary"
+  },
+  {
+   "long": "region",
+   "short": "R",
+   "argument": "required",
+   "value": "",
+   "help": "plot region [default: the grid"
+  },
+  {
+   "long": "projection",
+   "short": "J",
+   "argument": "required",
+   "value": "",
+   "help": "GMT map scale/projection spec, e.g. "
+  },
+  {
+   "long": "pagesize",
+   "short": "P",
+   "argument": "required",
+   "value": "",
+   "help": "page size code (a, b, c, ... a4, ...) [a]"
+  },
+  {
+   "long": "portrait",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force portrait orientation"
+  },
+  {
+   "long": "landscape",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force landscape orientation"
+  },
+  {
+   "long": "scale-location",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale bar placement [b]"
+  },
+  {
+   "long": "tick-info",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "raw -B basemap tick spec override (x/y/z combined)"
+  },
+  {
+   "long": "length-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "GMT distance scale bar spec for -L on the basemap (mbm_grd3dplot\\'s -MGL)"
+  },
+  {
+   "long": "view",
+   "short": "E",
+   "argument": "required",
+   "value": "",
+   "help": "viewpoint azimuth/elevation, e.g. "
+  },
+  {
+   "long": "exaggeration",
+   "short": "F",
+   "argument": "required",
+   "value": "",
+   "help": "vertical exaggeration [default: chosen from --zscale, or 2.0/(zmax-zmin) if neither given]"
+  },
+  {
+   "long": "zscale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "explicit map z-scale (-Jz<val>), overriding --exaggeration"
+  },
+  {
+   "long": "color-mode",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "1 color fill, 2 shaded relief, 3 shade by intensity file, 4 slope-magnitude fill, 5 shade by slope magnitude, 6 mesh plot, 7 mesh plot with contours [1]"
+  },
+  {
+   "long": "color-control",
+   "short": "W",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "color-flip",
+   "short": "D",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the color palette"
+  },
+  {
+   "long": "no-nice-interval",
+   "short": "Y",
+   "argument": "none",
+   "value": "",
+   "help": "use a direct linear color stretch instead of rounded intervals"
+  },
+  {
+   "long": "stretch-color",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "histogram-equalize the color stretch (color_mode 1)"
+  },
+  {
+   "long": "zbounds",
+   "short": "Z",
+   "argument": "required",
+   "value": "",
+   "help": "override the grid"
+  },
+  {
+   "long": "data-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "rescale grid values before colorizing/shading"
+  },
+  {
+   "long": "magnitude",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "azimuth",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "elevation",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "shade-flip",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the shading direction (negates magnitude)"
+  },
+  {
+   "long": "intensity-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "intensity grid for color_mode 3"
+  },
+  {
+   "long": "stretch-shade",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "histogram-equalize the intensity file (color_mode 3)"
+  },
+  {
+   "long": "mesh-contour-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "contour-line pen drawn on the mesh (color_mode 7 only; mbm_grd3dplot"
+  },
+  {
+   "long": "drape-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "grid to drape on the relief instead of coloring it directly (mbm_grd3dplot"
+  },
+  {
+   "long": "mesh-null",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "null-plane level/color for undefined nodes (mbm_grd3dplot\\'s -MVN) [default level: "
+  },
+  {
+   "long": "mesh-zlevel",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "z level for the base plane/frame (mbm_grd3dplot"
+  },
+  {
+   "long": "coast",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "enable a coastline overlay"
+  },
+  {
+   "long": "coast-resolution",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-dry-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-wet-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-lake-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-river",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-boundary",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "national boundary spec (repeatable)"
+  },
+  {
+   "long": "coast-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "text",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "a text label to place, e.g. "
+  },
+  {
+   "long": "gmt-default",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "override a GMT default (repeatable)"
+  }
+ ]
+}

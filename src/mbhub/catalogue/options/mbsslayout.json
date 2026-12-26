@@ -1,0 +1,505 @@
+{
+ "command": "mbsslayout",
+ "summary": "translate time-based sidescan sonar data into backscatter laid out into a regular array of pixels on the seafloor by projecting onto a topographic model",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "By default mbsslayout outputs minimal information to the shell. This option causes the program to output the control parameters at the start and various status messages as it runs."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "The --help option causes mbsslayout to print out a summary of its purpose and a listing of its control options, and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "datalist",
+   "help": "This option defines the input files containing the time series sidescan data. The datalist value typically denotes a datalist  file containing a list of input swath data files and/or other datalist files. Alternatively, a single swath data file can also be specified."
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "format",
+   "help": "This option sets the MBIO format identifier for the input file specified with the --input option. By default, mbsslayout infers the format id from from the input filename via use of the MB-System suffix convention (\"*.mbXXX\") or of other recognized file suffixes.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "platform-file",
+   "short": "",
+   "argument": "required",
+   "value": "FILE",
+   "help": "This option specifies an MB-System platform file to be read and used to define the positional and angular offsets between sensors on the source survey platform. Often the embedded navigation and attitude (and other ancillary) data are already referenced to the relevant sidescan sonar; in this case no platform model is required during sidescan layout. However, if the available navigation and attitude data are referenced to another sensor or location on the survey platform, a platform model allows calculation of the actual location and orientation of the sidescan sonar during the layout process."
+  },
+  {
+   "long": "platform-target-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "SENSORID",
+   "help": "This option specifies which sensor in the platform model specified with the --platform-file option is the source of the time series sidescan data being processed by mbsslayout.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-source",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "This option specifies the MB-System data record type in the input source data that contains the time series sidescan data being processed by mbsslayout. The source data record type will not always be considered survey data (MB_DATA_DATA, ID=1) and may instead by secondary sidescan (MB_DATA_SIDESCAN2, ID=38) or tertiary sidescan (MB_DATA_SIDESCAN2, ID=39). For instance, Edgetech sidescan data are recorded in the Jstar format in files with a *.jsf suffix, and these files typically contain two frequencies of sidescan data. The records containing the lower frequency time series sidescan data will be reported as MB_DATA_DATA, and those containing the higher frequency time series sidescan data will be reported as MB_DATA_SIDESCAN2. The MB-System program mbinfo will, with the -N option, output a complete list of the data record types in a swath file, revealing the number of MB_DATA_DATA, MB_DATA_SIDESCAN2, and MB_DATA_SIDESCAN3 records present."
+  },
+  {
+   "long": "line-time-list",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an ASCII text file containing a list of times used to define the start and ends of survey lines, allowing mbsslayout to structure the output files according to those survey lines. The output filenames will be constructed using the sequential line numbers (starting from 000) The times are defined in decimal epoch seconds (seconds since 1970) with one time value on each line. Such a time list file can be constructed from an MB-System route file using the program mbroutetime."
+  },
+  {
+   "long": "line-position-list",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an ASCII text file containing a simple list of waypoint positions that define the start and ends of survey lines, allowing mbsslayout to structure the output files according to those survey lines. Each non-comment line (lines beginning with # are ignored) contains one waypoint as two whitespace-separated decimal values:\n  longitude latitude\nUnlike --line-route, no depth, waypoint-type flag, or heading fields are expected. As with --line-route, the times at which waypoints are reached are determined by comparing the survey navigation to the waypoint positions using the range threshold specified with the --line-range-threshold option."
+  },
+  {
+   "long": "line-route",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an MB-System route file (typically generated using mbgrdviz) that defines the waypoints of a planned survey. The waypoints of this route are used in conjunction with the survey navigation to define the start and ends of survey lines, allowing mbsslayout to structure the output files according to those survey lines. Since the navigation of real surveys rarely passes through the planned waypoints exactly, the times at which waypoints are reached is calculated using a range threshold specified using the --line-range-threshold option."
+  },
+  {
+   "long": "line-range-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies the range threshold used to define when survey navigation reaches a survey line waypoint, whether the waypoints derive from --line-route or --line-position-list. The range (distance) of the survey navigation to the waypoint should decrease as the waypoint is approached. The waypoint is considered to be reached when the range stops decreasing and starts to increase, provided the range is less than the range threshold when that occurs. The default value is 50 meters.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "line-name1",
+   "short": "",
+   "argument": "required",
+   "value": "name",
+   "help": "If mbsslayout is requested to output sidescan in files corresponding to survey lines, as defined either by a route file (option --line-route) or a list of time stamps (option --line-time-list), then the output files will have names of the form \"N1\"_\"N2\"_XXXX.mb71, where \"N1\" is specified with --output-name1, \"N2\" is specified with --output-name2, and XXXX are the sequential line numbers (starting with \"0000\")."
+  },
+  {
+   "long": "line-name2",
+   "short": "",
+   "argument": "required",
+   "value": "name",
+   "help": "By default, mbsslayout outputs \"laid-out\" sidescan in format 71 files corresponding to the input files containing the time series sidescan data, where the output filenames consist of the original filename stripped of it's identifying suffix (e.g. \".jsf\") and appended with _\"N2\".mb71. Here \"N2\" is specified with --output-name2. If mbsslayout is requested to output sidescan in files corresponding to survey lines, as defined either by a route file (option --line-route) or a list of time stamps (option --line-time-list), then the output files will have names of the form \"N1\"_\"N2\"_XXXX.mb71, where \"N1\" is specified with --output-name1, \"N2\" is specified with --output-name2, and XXXX are the sequential line numbers (starting with \"0000\")."
+  },
+  {
+   "long": "output-name1",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "output-name2",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "topo-grid-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "This option specifies a topographic model in the form of a GMT topography grid file to be used for laying out the sidescan. Each time series sidescan sample is projected into the topographic model using the sonar navigation and attitude so that the location of the sample on the seafloor is correct with respect to the full three dimensional survey geometry. If a topography model is not specified with this option, then the sidescan will be laid out using a flat bottom assumption and an altitude value derived either from the survey navigation or by picking the initial bottom return in the time series sidescan data."
+  },
+  {
+   "long": "altitude-altitude",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Specifies obtaining the altitude value from the survey navigation (the sonar altitude above the seafloor as recorded with the input data or merged navigation). This is the default altitude source used for the flat bottom layout assumption when neither --altitude-bottompick nor --topo-grid-file is specified."
+  },
+  {
+   "long": "altitude-bottompick",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Specifies obtaining the altitude value by picking the initial bottom return in the time series sidescan data. If no topographic model is specified with the --topo-grid-file option, then the sidescan will be laid out using using a flat bottom assumption and the altitude. The default altitude bottompick threshold is 0.5, meaning the bottom return is picked for each channel (port and starboard) at the first time the time series sidescan value reaches 0.5 times the maximum value. The altitude value used for the overall layout is the average of the values found for the port and starboard channels."
+  },
+  {
+   "long": "altitude-topo-grid",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Turns on the topographic model altitude mode explicitly. This is normally set automatically by specifying the --topo-grid-file option, so it is unnecessary to also specify this option unless a topography grid file has already been set by other means."
+  },
+  {
+   "long": "altitude-bottompick-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "threshold[/blank]",
+   "help": "Specifies the threshold used to pick the initial bottom return in the time series sidescan data. The default threshold is 0.5. If given, the value blank is the blanking interval in seconds that will be ignored in looking for the first bottom return. This option turns the bottompick altitude mode on, so it is unnecessary to also specify the --altitude-bottompick option.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "channel-swap",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "This option causes mbsslayout to swap the port and starboard time series sidescan channels before laying out the sidescan data on the seafloor."
+  },
+  {
+   "long": "swath-width",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies a constant output swath width in meters. By default, mbsslayout varies the swath width according to the maximum range and altitude of the sidescan data. See the description section for details of the default swath width calculation and the sidescan layout process.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "gain",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies a gain value and turns on a gain correction mode for the output sidescan amplitude. The default gain value is 1.0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "interpolation",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies the degree to which gaps in the output swath sidescan are filled by interpolation. The interpolation value corresponds to the maximum number of adjacent empty pixels that is filled by interpolation; larger gaps are not filled by interpolation and remain empty in the output swath sidescan. The default is to do no interpolation.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "nav-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge sonar position (navigation), replacing any navigation data included in the input time series sidescan files. By default mbsslayout attempts to use navigation values included in the input data."
+  },
+  {
+   "long": "nav-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Specifies the format of an external navigation file from which position values are derived (as defined with --nav-file). Options for the format_id value are:\n  1: ASCCI text file with lines of the form:\n  time_d longitude latitude speed\n  where time_d is time in decimal epoch seconds (seconds since 1970), longitude\n  and latitude are in decimal degrees, and speed is in km/hour (and is optional).\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  2: ASCCI text file with lines of the form:\n  year month day hour minute second longitude latitude\n  where year, month, day, hour, and minute values are integers, the second\n  value is decimal, and longitude and latitude are in decimal degrees.\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  3: ASCCI text file with lines of the form:\n  year julian_day hour minute second longitude latitude\n  where year, julian_day, hour, and minute values are integers, the second\n  value is decimal, and longitude and latitude are in decimal degrees.\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  4: ASCCI text file with lines of the form:\n  year julian_day day_minute second longitude latitude\n  where year, julian_day, and day_minute values are integers, the second\n  value is decimal, and longitude and latitude are in decimal degrees.\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  5: ASCCI text file in the 1990's era L-DEO processed nav format with lines\n  of the form:\n  yy+jjjhhmmssNddmmmmmmEdddmmmmmm\n  where yy is the two digit year (after 1999 the \"yy+\" was replaced by a four\n  digit year \"yyyy\"), jjj is the julian_day, hh is the hour, mm\n  is minutes, and ss is seconds. The latitude is given as\n  Nddmmmmmmand where N is 'N' for north and 'S' for south, dd are integer\n  degrees, and mmmmmm is minutes * 10000. The longitude is given as\n  Edddmmmmmmand where E is 'E' for east and 'W' for west, ddd are integer\n  degrees, and mmmmmm is minutes * 10000.\n  6 or 7: NMEA 0183 position strings\n  Several NMEA and NMEA-like strings containing position are recognized,\n  and can be parsed with and without line break characters. These strings\n  include ZDA, GLL, GGA, DAT, and UNX.\n  8: Simrad 90 format navigation files with lines\n  of the form:\n  ddmmyy hhmmssss ddmmmmmmmN dddmmmmmmmE\n  where dd is day of the month, mm is the month, yy is the two digit year,\n  hh is the hour, mm is the minute, and ssss is seconds * 100.\n  The latitude is given as ddmmmmmmmN where dd are integer degrees,\n  mmmmmmm is minutes * 100000, and N is 'N' for north and 'S' for south latitude.\n  The longitude is given as dddmmmmmmmE where ddd are integer degrees,\n  mmmmmmm is minutes * 100000, and E is 'E' for east and 'W' for west longitude.\n  day_minute values are integers,\n  the second value is decimal, and longitude and latitude are in decimal\n  degrees. The longitude is given as\n  Edddmmmmmmand where E is 'E' for east and 'W' for west, ddd are integer\n  degrees, and mmmmm is minutes * 10000.\n  9: ASCCI text file with white-space delimited lines of the form:\n  yr mon day hour min sec time_d lon lat heading speed sensordepth*\n  where yr is the four digit year, mon is the month, day is the day of the\n  month, min is the minute, second is the decimal seconds, time_d is time in\n  decimal epoch seconds (seconds since 1970), lon is the longitude\n  in decimal degrees, lat is the latitude in decimal degrees, heading is in\n  decimal degrees, speed is in km/hour, and sensordepth is in meters.\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  10: R2R (Rolling deck to Repository) navigation format with ASCCI text lines\n  of the form:\n  yyyy-mm-ddThh:mm:ss.sssZ lon lat quality nsat dilution height\n  where the lon and lat fields are in decimal degrees with south latitudes\n  and west longitudes negative, and the last four quantities relating to\n  GPS fix quality.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "nav-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "Specifies the type of data records from which position values are derived (as defined with --nav-file-format). Options for the record_kind include:\n  MB_DATA_DATA: 1 (survey data)\n  MB_DATA_NAV: 12 (navigation data)\n  MB_DATA_NAV1: 29 (navigation data from navigation system 1)\n  MB_DATA_NAV2: 30 (navigation data from navigation system 2)\n  MB_DATA_NAV3: 31 (navigation data from navigation system 3)\nWhat types of data records are present is format-dependent, as is the default choice of which record type is used as the navigation source by default. The program mbinfo can be used with the -N option to determine the numbers of different record types present in a data file.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "sensordepth-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge sensor depth, replacing any sensor depth data included in the input time series sidescan files. By default mbsslayout attempts to use sensor depth values included in the input data."
+  },
+  {
+   "long": "sensordepth-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Specifies the format of an external sensor depth file from which sensor depth values are derived (as defined with --sensordepth-file). Options for the format_id value are:\n  1: ASCCI text file with lines of the form:\n  time_d longitude latitude speed\n  where time_d is time in decimal epoch seconds (seconds since 1970), longitude\n  and latitude are in decimal degrees, and speed is in km/hour (and is optional).\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.\n  2: ASCCI text file with lines of the form:\n  year month day hour minute second longitude latitude\n  where year, month, day, hour, and minute values are integers, the second\n  value is decimal, and longitude and latitude are in decimal degrees.\n  South latitudes are negative. Longitude may be defined on either the\n  -180.0 to +180.0 or 0.0 to 360.0 domains.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "sensordepth-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "altitude-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge altitude, replacing any altitude data included in the input time series sidescan files. By default mbsslayout attempts to use altitude values included in the input data."
+  },
+  {
+   "long": "altitude-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "altitude-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "heading-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge heading, replacing any heading data included in the input time series sidescan files. By default mbsslayout attempts to use heading values included in the input data."
+  },
+  {
+   "long": "heading-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "heading-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "attitude-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge attitude (roll and pitch), replacing any attitude data included in the input time series sidescan files. By default mbsslayout attempts to use attitude values included in the input data."
+  },
+  {
+   "long": "attitude-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "attitude-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "soundspeed-constant",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "soundspeed-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file from which to merge water sound speed, replacing any sound speed data included in the input time series sidescan files. By default mbsslayout attempts to use sound speed values included in the input data."
+  },
+  {
+   "long": "soundspeed-file-format",
+   "short": "",
+   "argument": "required",
+   "value": "format_id",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "soundspeed-async",
+   "short": "",
+   "argument": "required",
+   "value": "record_kind",
+   "help": "",
+   "in_man": false,
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "time-latency-file",
+   "short": "",
+   "argument": "required",
+   "value": "filename",
+   "help": "Specifies an external file defining a time-varying time latency (time shift) correction model to be applied to the ancillary data selected with the --time-latency-apply-* options below."
+  },
+  {
+   "long": "time-latency-constant",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies a constant time latency (time shift) correction, in seconds, to be applied to the ancillary data selected with the --time-latency-apply-* options below.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-latency-apply-nav",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the navigation data."
+  },
+  {
+   "long": "time-latency-apply-sensordepth",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the sensordepth data."
+  },
+  {
+   "long": "time-latency-apply-altitude",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the altitude data."
+  },
+  {
+   "long": "time-latency-apply-heading",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the heading data."
+  },
+  {
+   "long": "time-latency-apply-attitude",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the attitude (roll and pitch) data."
+  },
+  {
+   "long": "time-latency-apply-all-ancilliary",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to all ancillary data (navigation, sensordepth, altitude, heading, and attitude)."
+  },
+  {
+   "long": "time-latency-apply-survey",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to the survey (sidescan) data."
+  },
+  {
+   "long": "time-latency-apply-all",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time latency correction (specified with --time-latency-file or --time-latency-constant) to both the survey data and all ancillary data."
+  },
+  {
+   "long": "filter",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Specifies the length, in seconds, of a Gaussian time-domain filter to be applied to the ancillary data selected with the --filter-apply-* options below. The default is 0.0, meaning no filtering is applied.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "filter-apply-nav",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to the navigation data."
+  },
+  {
+   "long": "filter-apply-sensordepth",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to the sensordepth data."
+  },
+  {
+   "long": "filter-apply-altitude",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to the altitude data."
+  },
+  {
+   "long": "filter-apply-heading",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to the heading data."
+  },
+  {
+   "long": "filter-apply-attitude",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to the attitude (roll, pitch, and heave) data."
+  },
+  {
+   "long": "filter-apply-all-ancilliary",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Applies the time-domain filter (specified with --filter) to all ancillary data (navigation, sensordepth, altitude, heading, and attitude)."
+  }
+ ]
+}

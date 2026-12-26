@@ -1,0 +1,52 @@
+{
+ "command": "mbnavadjustmerge",
+ "title": "Change a project",
+ "common": [
+  "input",
+  "output",
+  "create-project",
+  "import",
+  "find-crossings",
+  "autopick",
+  "invert-navigation",
+  "apply-navigation",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Project",
+   "type": "project",
+   "file": "{input}",
+   "when": "!create-project"
+  },
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{import|import-as-survey}",
+   "part": "^(.*?)(?::-?\\d+)?$",
+   "main": false,
+   "reads_listed_files": true
+  },
+  {
+   "name": "Ties",
+   "type": "ties",
+   "file": "{import-tie-list}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Project",
+   "type": "project",
+   "file": "{output|create-project}",
+   "certain": false
+  },
+  {
+   "name": "Ties",
+   "type": "ties",
+   "file": "{export-tie-list}",
+   "main": false
+  }
+ ],
+ "repeatable": true
+}

@@ -1,0 +1,163 @@
+{
+ "command": "mbnavlist",
+ "summary": "List navigation data in swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbnavlist works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbnavlist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "binary",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the output to be binary (native double precision floating point) rather than ASCII. Some output options cannot be represented as single binary floats (e.g. time strings and longitude or latitude broken into degrees and minutes. These values are output as multiple fields as appropriate. Default: ASCII output with fields separated by tabs."
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be read. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "data-kind",
+   "short": "Kk",
+   "argument": "required",
+   "value": "kind",
+   "help": "This option sets the type of data record used as the trigger for output. By default, data are output when the record type listed as the \"navigation source\" for a particular data format is encountered. The -K option causes output to be keyed to data records of type kind, where kind may be integer values such as:\n  MB_DATA_DATA 1 /* general survey data */\n  MB_DATA_CALIBRATE 4 /* Hydrosweep DS */\n  MB_DATA_MEAN_VELOCITY 5 /* Hydrosweep DS */\n  MB_DATA_VELOCITY_PROFILE 6 /* general */\n  MB_DATA_NAV 12 /* Simrad, Reson 7k */\n  MB_DATA_HEADING 17 /* Simrad, Hypack */\n  MB_DATA_ATTITUDE 18 /* Simrad, Hypack, Reson 7k */\n  MB_DATA_SSV 19 /* Simrad */\n  MB_DATA_NAV1 29 /* ancillary nav system 1 */\n  MB_DATA_NAV2 30 /* ancillary nav system 2 */\n  MB_DATA_NAV3 31 /* ancillary nav system 3 */\n  MB_DATA_MOTION 33 /* Reson 7k */\n  MB_DATA_SIDESCAN2 38 /* Reson 7k, XTF */\n  MB_DATA_SIDESCAN3 39 /* Reson 7k, XTF */\n  MB_DATA_ROLL 41 /* Reson 7k */\n  MB_DATA_PITCH 42 /* Reson 7k */\n  MB_DATA_NMEA_RMC 49 /* NMEA */\n  MB_DATA_NMEA_DBT 50 /* NMEA */\n  MB_DATA_NMEA_DPT 51 /* NMEA */\n  MB_DATA_NMEA_ZDA 52 /* NMEA */\n  MB_DATA_NMEA_GLL 53 /* NMEA */\n  MB_DATA_NMEA_GGA 54 /* NMEA */\n  MB_DATA_ATTITUDE1 56 /* ancillary attitude system 1 */\n  MB_DATA_ATTITUDE2 57 /* ancillary attitude system 2 */\n  MB_DATA_ATTITUDE3 58 /* ancillary attitude system 3 */\nFor example, using -K18 will cause mbnavlist to output at the times of attitude data records. One consequence will be that any roll, pitch, or heave values specified with the -O option will be output without modification, whereas other values (e.g. position) will be interpolated onto the time of the attitude record. This option supercedes the -N option.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "decimate",
+   "short": "Dd",
+   "argument": "required",
+   "value": "decimate",
+   "help": "Sets the decimation of the output data. By default (i.e. decimate=1), every available data record is output. If decimate>1, then only every \"decimate\"th record will be output. Default: decimate=1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "delimiter",
+   "short": "Gg",
+   "argument": "required",
+   "value": "delimiter",
+   "help": "Sets the character(s) used to separate output fields when ascii columns are output. Default: tabs are used as delimiters."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the format for the input swath sonar data using MBIO integer format identifiers. This program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in file is read and processed. If format < 0, then file is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the file file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: file = \"datalist.mb-1\"."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "nav-channel",
+   "short": "Nn",
+   "argument": "required",
+   "value": "navchannel",
+   "help": "Sets mbnavlist to look for navigation in navigation records rather than the record type listed as the \"navigation source\" for a particular data format. Swath data formats may contain synchronous navigation (navigation is included in survey data records), asynchronous navigation (navigation comes in records separate from and at different times than the survey data records), or both (survey records contain merged navigation while the original asynchronous navigation is preserved in separate navigation records). Some data formats provide for multiple navigation sources, so that there are more than one channel of asynchronous data records. In this case one channel is always designated as the primary or active navigation channel. The -N option allows the user to specify that mbnavlist outputs navigation from the primary asynchronous navigation (-N0) or from one of three auxiliary navigation channels (-N1, -N2, or -N3). If -N is used but the data file does not contain asynchronous navigation or the specified auxiliary navigation channels, then mbnavlist will output nothing. To determine if a datafile contains asynchronous navigation and/or auxiliary navigation, run mbinfo using its -N option to get counts of all data record types in the file. This option is superceded by the -K option.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-format",
+   "short": "Oo",
+   "argument": "required",
+   "value": "output_format",
+   "help": "Determines the form of the output. Output_format is a string composed of one or more of the following characters:\n/ special character: this causes the value indicated by the next character to be inverted. This applies only to simple numeric values such as depth and heading and not to values like time strings or positions with hemisphere characters.\n- special character: this causes the value indicated by the next character to be multiplied by -1. This applies only to simple numeric values such as depth and heading and not to values like time strings or positions with hemisphere characters.\n^ special character: this causes the position value indicated by the next 'X', or 'Y' character to be expressed as an easting or northing in the projected coordinate system (PCS) specified using the -J option. If no PCS is specified, then a Universal Tranvserse Mercator (UTM) projection will be used with the zone defined by the longitude of the first data point. This applies only to position values.\nc for sonar transducer depth (m)\nH for heading (degrees)\nh for course made good (degrees)\nJ for a time string (yyyy jd hh mm ss.ssssss) where jd is the day of the year\nj for a time string (yyyy jd dm ss.ssssss) where jd is the day of the year and dm is the minute of the day\nL for cumulative along-track distance (km)\nl for cumulative along-track distance (m)\nM for unix (epoch) time in decimal seconds since 1/1/70 00:00:00\nm for time in decimal seconds since first record\nP  for pitch in degrees\np  for draft in meters\nR  for roll in degrees\nr  for heave in meters\nS  for speed (km/hr)\ns  for speed made good (km/hr)\nT  for a time string (yyyy/mm/dd/hh/mm/ss)\nt  for a time string (yyyy mm dd hh mm ss)\nU  for unix time in integer seconds since 1/1/70 00:00:00\nu  for time in integer seconds since first record\nV  for ping interval (decimal seconds)\nX  for longitude (decimal degrees)\nx  for longitude (degrees + decimal minutes + E/W)\n^X  for easting (meters in projected coordinate system defined by -J)\nY  for latitude (decimal degrees)\ny  for latitude (degrees + decimal minutes + N/S)\n^Y  for northing (meters in projected coordinate system defined by -J)\nDefault output_format = tMXYHs (time, unix time, latitude, longitude, heading, speed)."
+  },
+  {
+   "long": "projection",
+   "short": "Jj",
+   "argument": "required",
+   "value": "projection",
+   "help": "Including the 'X' and 'Y' characters in the -Ooutput_format string causes longitude and latitude position values, respectively, to be output. These longitude and latitude values represent position in geographic coordinates, which for MB-System means longitude and latitude using the WGS84 geographic coordinate system. The -J option can be used to specify an alternate, projected coordinate system (PCS) used to represent positions in \"eastings\" and \"northings\" (in meters relative to the PCS origin) rather than longitude and latitude (in degrees). When a PCS is defined with the -J option, users can output eastings by including '^X' in the output_format string defined with the -O option. Similarly, northings can be output using '^Y' in the output_format string. Universal Transverse Mercator (UTM) is the most commonly used PCS in the oceanographic community, but MB-System supports a large number of other PCS's as well. The underlying projection functions derive from the PROJ.4 library created by Gerald Evenden of the U.S. Geological Survey and since extended by Frank Warmerdam and others of the open source geospatial community.\nThe projection argument for the -J option can be either a PCS identifier from the projection definition list provided at the end of this manual page, or simply -JU to specify using UTM in whatever zone is appropriate for the grid bounds specified with the -R option.\nFor instance, to fully specify a particular northern UTM zone, set projection = UTMXXN where XX gives the UTM zone (defined from 01 to 60). As an example, a northern UTM zone 12 projection can be specified using -JUTM12N. Southern UTM zones are specified as UTMXXS. The European Petroleum Survey Group (EPSG) has defined a large number of PCS's used worldwide and assigned number id's to each; one can also specify the northern UTM zone 12 projection using its EPSG designation, or -Jepsg32612. When the projected coordinate system is fully specified by the -J option, then the grid bounds may be specified using -R in either longitude and latitude or in eastings and northings.\nAlternatively, one may indicate a UTM projection without specifying the zone by using -JU. In this case, the UTM zone will be inferred from the longitude and latitude of the first data point. If the user requests easting or northing output in the output_format string without specifying a particular PCS using the -J option, then mblist will use a UTM projection with the zone specified according to the position of the first data point."
+  },
+  {
+   "long": "segment",
+   "short": "Zz",
+   "argument": "required",
+   "value": "segment",
+   "help": "Causes the ascii output of different input swath files (e.g. when a datalist is specified with the -I option) to be separated by lines with segment. If segment is a single character, then the output is a multiple segment file of the sort accepted by the GMT program psxy. This option only works with ascii output, and is thus disabled when the -A option is specified. The most common usage is -Z\\I>. If segment is the string \"swathfile\" then the segment lines will consist of the '#' character followed by the path for the source swath file. If segment is the string \"datalist\" then the segment lines will consist of the '#' character followed by the path for the source datalist file."
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be copied. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

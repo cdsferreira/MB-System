@@ -146,6 +146,7 @@ if(buildQt6Tools)
         mbwcdview.1
         mbvelocitytool-qt.1
         mbedit-qt.1
+        mbhub.1
         mbnavedit-qt.1
         mbgrdviz-qt.1
         mbeditviz-qt.1

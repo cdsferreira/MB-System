@@ -1,0 +1,42 @@
+{
+ "command": "mbm_grd2arc",
+ "summary": "Macro to convert a GMT grid file in the GMT NetCDF grid format to an ArcView ASCII grid",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "grdname",
+   "help": "Sets the filename of the input GMT grid file. This file must be in the GMT NetCDF GRD format."
+  },
+  {
+   "long": "",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nodata",
+   "help": "Sets the \"no data\" value used in the output ASCII file. Default: nodata = -99999."
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "arcfile",
+   "help": "Sets the filename of the output ArcView ASCII grid."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbm_grd2arc to print out status messages."
+  },
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  }
+ ]
+}

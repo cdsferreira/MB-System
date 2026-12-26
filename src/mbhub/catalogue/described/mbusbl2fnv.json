@@ -1,0 +1,23 @@
+{
+ "command": "mbusbl2fnv",
+ "title": "USBL to fnv",
+ "common": [
+  "input",
+  "output",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "USBL file",
+   "type": "text",
+   "file": "{input|<}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{output|>}"
+  }
+ ]
+}

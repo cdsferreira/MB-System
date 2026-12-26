@@ -1,0 +1,17 @@
+{
+ "command": "mblevitus",
+ "title": "Mean sound speed",
+ "common": [
+  "location",
+  "output-file",
+  "verbose"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Sound speed profile",
+   "type": "svp",
+   "file": "{output-file:velocity}"
+  }
+ ]
+}

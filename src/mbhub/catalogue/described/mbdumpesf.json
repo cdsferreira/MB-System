@@ -1,0 +1,28 @@
+{
+ "command": "mbdumpesf",
+ "title": "List edits",
+ "common": [
+  "input",
+  "output",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "file": "{output}"
+  },
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

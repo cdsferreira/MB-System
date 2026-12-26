@@ -1,0 +1,52 @@
+{
+ "command": "mbsvpselect",
+ "summary": "Mbsvpselect chooses and implements the best available sound speed model for each swath file in a survey",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "check-zero-position",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the program to check for survey profile (swath file) positions, as read from the .inf files, that have erroneous zero longitude and zero latitude values. This does not affect handling of the SVP position values."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the input datalist file, where datalist is an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the file file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will operate on any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: file = \"datalist.mb-1\"."
+  },
+  {
+   "long": "method",
+   "short": "Pp",
+   "argument": "required",
+   "value": "mode[/period_or_range[/seasonal]]",
+   "help": "This option sets the criteria by which mbsvpselect selects the sound speed model to be used for each swath file.\n  -P or -P0 nearest in position\n  -P1 nearest in time\n  -P2 nearest in position within time\n  -P2/time nearest in position within specified time period\n  -P3 nearest in time within range\n  -P3/range nearest in time within specified range\n  -P3/range/0 nearest in time within specified range\n  -P3/range/1 nearest in month (seasonal) within specified range\nThe times are specified in hours and the ranges in meters. The default time period is 10 hours and the default range is 10000 meters.",
+   "reads": [
+    "d/d/d"
+   ]
+  },
+  {
+   "long": "svplist",
+   "short": "Ss",
+   "argument": "required",
+   "value": "svplist",
+   "help": "Sets the input svplist file, where svplist is an ascii file containing a list of the input sound speed model or SVP files.  The program will read the location and time stamp information for all of the models in each one of these files. In the svplist file, each SVP file should be on a separate line, e.g.:\n  svpfile1\n  svpfile2\nDefault: file = \"svplist.mb-1\"."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsvpselect works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mblist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  }
+ ]
+}

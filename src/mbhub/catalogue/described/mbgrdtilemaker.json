@@ -1,0 +1,25 @@
+{
+ "command": "mbgrdtilemaker",
+ "title": "Grid to tiles",
+ "common": [
+  "input",
+  "output",
+  "tile-dimension",
+  "tile-spacing",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{input|I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Tile list",
+   "type": "text",
+   "file": "{output|O}/tiles.csv"
+  }
+ ]
+}

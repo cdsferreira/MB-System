@@ -1,0 +1,50 @@
+{
+ "command": "mbm_grd3dplot",
+ "title": "Prepare 3D plot",
+ "common": [
+  "I",
+  "O",
+  "G",
+  "E",
+  "A",
+  "D",
+  "K",
+  "L",
+  "V",
+  "X"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{I}"
+  },
+  {
+   "name": "Shading grid",
+   "type": "grid",
+   "file": "{K}",
+   "main": false
+  },
+  {
+   "name": "Draped grid",
+   "type": "grid",
+   "file": "{N}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{O|I}.cmd",
+   "yields": "{O|I}.ps"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{O|I}.ps",
+   "main": false,
+   "when": "X"
+  }
+ ]
+}

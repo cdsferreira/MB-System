@@ -1,0 +1,25 @@
+{
+ "command": "mbgetesf",
+ "title": "Extract edits",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "mode",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath file",
+   "type": "swath",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "file": "{output|>}"
+  }
+ ]
+}

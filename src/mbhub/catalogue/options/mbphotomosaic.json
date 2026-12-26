@@ -1,0 +1,387 @@
+{
+ "command": "mbphotomosaic",
+ "summary": "Generate a georeferenced photomosaic image from a set of navigated downlooking seafloor photographs",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "The --verbose option causes mbphotomosaic to print out status and debug messages. Using it more than once increases the verbosity level."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "threads",
+   "short": "",
+   "argument": "required",
+   "value": "nthreads",
+   "help": "Sets the number of processing threads used to work through the image list. The requested number of threads is limited to the number of hardware threads available and to the MB-System maximum thread count. The default is 1 thread."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "imagelist",
+   "help": "Sets the filename of the input MB-System imagelist file listing the images (single or stereo pairs) to be mosaicked, along with their navigation, attitude, and camera settings. The default input filename is imagelist.mb-1."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the output mosaic image. If the filename ends in\ndefaults to GeoTiff unless overridden by --output-tiff or --output-png."
+  },
+  {
+   "long": "output-tiff",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Forces the output mosaic image to be written in GeoTiff format."
+  },
+  {
+   "long": "output-png",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Forces the output mosaic image to be written in PNG format."
+  },
+  {
+   "long": "image-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "image-dimensions",
+   "short": "",
+   "argument": "required",
+   "value": "width/height",
+   "help": "Sets the output mosaic image's dimensions in pixels. If not specified, the default is 1000 by 1000 pixels, adjusted as needed to be consistent with any pixel spacing and geographic bounds that are set."
+  },
+  {
+   "long": "image-spacing",
+   "short": "",
+   "argument": "required",
+   "value": "dx/dy[/units]",
+   "help": "Sets the output mosaic pixel spacing in the x and y directions, in the given units (default meters). Appending an exclamation point to the value (for example --image-spacing=0.05/0.05!) gives the requested spacing priority over the requested image dimensions when the two are in conflict."
+  },
+  {
+   "long": "sensor-size",
+   "short": "",
+   "argument": "required",
+   "value": "width/height[/cellsize]",
+   "help": "Sets the camera sensor's physical width and height in millimeters and, optionally, its pixel cell size in millimeters, used together with the camera's field of view to project pixels onto the seafloor. The defaults are 8.789 mm by 6.610 mm with a 0.00454 mm cell size."
+  },
+  {
+   "long": "fov-fudgefactor",
+   "short": "",
+   "argument": "required",
+   "value": "factor",
+   "help": "Sets a multiplicative fudge factor applied to the camera field of view angles. The default value is 1.0 (no adjustment)."
+  },
+  {
+   "long": "projection",
+   "short": "",
+   "argument": "required",
+   "value": "projection_pars",
+   "help": "Sets the map projection used for the output mosaic (in the form accepted by MB-System's projection parameter parsing, e.g. a UTM zone specification). If not specified, the output mosaic remains in geographic (longitude/latitude) coordinates."
+  },
+  {
+   "long": "altitude",
+   "short": "",
+   "argument": "required",
+   "value": "target/range",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "standoff",
+   "short": "",
+   "argument": "required",
+   "value": "target/range",
+   "help": "These two equivalent options set a target standoff distance and an acceptable range around it, both in meters. When set, pixel priority favors pixels whose projected standoff distance is close to target, in addition to the default centrality-based priority. The default target standoff is 3.0 meters with a range of 1.0 meter, but this standoff-based priority contribution is only enabled once one of these options is used."
+  },
+  {
+   "long": "priority-weight",
+   "short": "",
+   "argument": "required",
+   "value": "weight",
+   "help": "Sets the relative weight given to the standoff-based priority contribution (enabled by --altitude/--standoff) versus the default centrality-based priority. The default is 1.0."
+  },
+  {
+   "long": "priority-heading",
+   "short": "",
+   "argument": "required",
+   "value": "target/factor/mode",
+   "help": "Sets a target vehicle heading, in degrees, and a weighting factor used to additionally favor pixels from images taken close to that heading. If mode is omitted or the target heading alone is given, a single-direction preference is used; supplying a nonpositive target disables heading-based priority (the default state)."
+  },
+  {
+   "long": "trim",
+   "short": "",
+   "argument": "required",
+   "value": "trim_pixels",
+   "help": "Sets the number of pixels to ignore around the margins of each undistorted image. If this option is not used (the default, 0 pixels), the program instead automatically ignores any purely black pixel and any pixel adjacent to a purely black pixel, which is intended to exclude the black borders that can appear around the edges of an undistorted image."
+  },
+  {
+   "long": "section",
+   "short": "",
+   "argument": "required",
+   "value": "section_pixels",
+   "help": "Sets the size, in pixels, of image sections processed together. The default is 0."
+  },
+  {
+   "long": "section-length-max",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the maximum allowed length, in output grid cells, of the longest diagonal of an image section's projected quadrilateral in the output mosaic. Sections that project to a longer diagonal than this (for example due to an oblique viewing angle near the edge of an image) are excluded from the mosaic. The default is 0.5."
+  },
+  {
+   "long": "rangemax",
+   "short": "",
+   "argument": "required",
+   "value": "range_max",
+   "help": "Sets the maximum acceptable projected slant range, in meters, from the camera to a pixel's location on the seafloor; pixels with a greater range are excluded from the mosaic. The default is 200.0 meters."
+  },
+  {
+   "long": "bounds",
+   "short": "",
+   "argument": "required",
+   "value": "lonmin/lonmax/latmin/latmax",
+   "help": "Sets the geographic (or projected, if --projection is used) bounds of the output mosaic explicitly, in the same bounds syntax accepted by other MB-System programs (west/east/south/north order, with a variety of coordinate notations supported).",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "bounds-buffer",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets a buffer distance, in meters, added around the mosaic bounds automatically derived from the imagelist's navigation when --bounds is not used explicitly. The default is 6.0 meters."
+  },
+  {
+   "long": "correction-brightness",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Selects a correction mode that normalizes each image's average intensity (after gain/exposure correction) to a reference value."
+  },
+  {
+   "long": "correction-camera-settings",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Selects a correction mode that normalizes pixel intensity for the camera's recorded gain and exposure settings relative to the reference gain and exposure values, without any additional brightness, range, or standoff correction."
+  },
+  {
+   "long": "correction-range",
+   "short": "",
+   "argument": "required",
+   "value": "target/coeff",
+   "help": "Selects a correction mode that adjusts pixel intensity, after gain/exposure correction, based on the pixel's projected slant range from the camera, using the given target range and coefficient."
+  },
+  {
+   "long": "correction-standoff",
+   "short": "",
+   "argument": "required",
+   "value": "target/coeff",
+   "help": "Selects a correction mode that adjusts pixel intensity, after gain/exposure correction, based on the pixel's projected standoff distance from the seafloor, using the given target standoff and coefficient."
+  },
+  {
+   "long": "correction-file",
+   "short": "",
+   "argument": "required",
+   "value": "imagecorrection.yaml",
+   "help": "Selects a correction mode that uses a precomputed 3D pixel-position-and- standoff correction table, as generated by mbgetphotocorrection, to correct pixel intensity after gain/exposure correction. If the given filename does not already end in .yml, that suffix is appended. If none of the correction mode options is used, no intensity correction at all is applied to the mosaic."
+  },
+  {
+   "long": "reference-gain",
+   "short": "",
+   "argument": "required",
+   "value": "gain",
+   "help": "Sets the reference camera gain value, in dB, used by the gain/exposure and other correction modes. The default is 0.0."
+  },
+  {
+   "long": "reference-exposure",
+   "short": "",
+   "argument": "required",
+   "value": "exposure",
+   "help": "Sets the reference camera exposure time, in microseconds, used by the gain/exposure and other correction modes. The default is 0.0."
+  },
+  {
+   "long": "reference-intensity",
+   "short": "",
+   "argument": "required",
+   "value": "intensity",
+   "help": "Sets a positive reference Y (luminance) intensity value used by the brightness correction mode. If not set, an internal default value is used."
+  },
+  {
+   "long": "reference-crcb",
+   "short": "",
+   "argument": "required",
+   "value": "intensity/intensity",
+   "help": "Sets positive reference Cr and Cb (color) intensity values used together with the brightness correction mode."
+  },
+  {
+   "long": "dark-image-ignore",
+   "short": "",
+   "argument": "required",
+   "value": "threshold",
+   "help": "Sets a positive average-intensity threshold below which an entire image is ignored as too dark to usefully contribute to the mosaic."
+  },
+  {
+   "long": "dark-image-multiply",
+   "short": "",
+   "argument": "required",
+   "value": "threshold/factor",
+   "help": "Sets a positive average-intensity threshold and a positive multiplicative factor used to boost the intensity of images darker than the threshold, rather than discarding them outright."
+  },
+  {
+   "long": "platform-file",
+   "short": "",
+   "argument": "required",
+   "value": "platform.plf",
+   "help": "Sets the filename of an MB-System platform definition file describing the geometric offsets between the vehicle's navigation, attitude, and camera sensors."
+  },
+  {
+   "long": "camera-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "camera_sensor_id",
+   "help": "Sets the platform sensor id number of the stereo camera used to look up the camera's position and orientation offsets within the platform model.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "nav-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "nav_sensor_id",
+   "help": "Overrides the platform model's navigation (position) source sensor id number.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "sensordepth-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "sensordepth_sensor_id",
+   "help": "Overrides the platform model's pressure/depth source sensor id number.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "heading-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "heading_sensor_id",
+   "help": "Overrides the platform model's heading source sensor id number.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "altitude-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "altitude_sensor_id",
+   "help": "Sets the platform sensor id number used as the altitude source.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "attitude-sensor",
+   "short": "",
+   "argument": "required",
+   "value": "attitude_sensor_id",
+   "help": "Overrides the platform model's roll/pitch and heave source sensor id number.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "use-left-camera",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Process only the left image of each stereo pair (or single images acquired by the left camera)."
+  },
+  {
+   "long": "use-right-camera",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Process only the right image of each stereo pair (or single images acquired by the right camera)."
+  },
+  {
+   "long": "use-both-cameras",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Process both the left and right images of each stereo pair. This is the default camera usage mode."
+  },
+  {
+   "long": "calibration-file",
+   "short": "",
+   "argument": "required",
+   "value": "stereocalibration.yaml",
+   "help": "Sets the filename of an OpenCV YAML file containing the intrinsic and extrinsic stereo camera calibration parameters (camera matrices, distortion coefficients, and the rotation/translation between the two cameras) used to undistort images that are not already rectified."
+  },
+  {
+   "long": "navigation-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of an ASCII navigation file used in place of, or to supplement, navigation carried in the imagelist file."
+  },
+  {
+   "long": "tide-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of an ASCII tide file (time and tide height pairs) used to apply a tidal correction to the water depth used in the photomosaic projection."
+  },
+  {
+   "long": "image-quality-file",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of an ASCII file of time-stamped image quality values used to filter out low quality images."
+  },
+  {
+   "long": "image-quality-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the minimum image quality value (in the range 0 to 1) required for an image to contribute to the mosaic."
+  },
+  {
+   "long": "image-quality-filter-length",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets a time filter length, in seconds, applied when interpolating image quality values from the image quality file."
+  },
+  {
+   "long": "topography-grid",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of a bathymetric grid (in a format read by mbgrid/GMT) used to intersect each pixel's line of sight with the actual seafloor topography rather than an assumed flat seafloor at a nominal standoff. Specifying this option enables use of the topography grid."
+  }
+ ]
+}

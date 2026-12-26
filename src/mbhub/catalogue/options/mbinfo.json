@@ -1,0 +1,193 @@
+{
+ "command": "mbinfo",
+ "summary": "Output some basic statistics of swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbinfo only prints out the statistics obtained by reading all of the data.  If the -V flag is given, then mbinfo works in a \"verbose\" mode and outputs the program version being used and all read error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be read. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "backscatter",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Adds a Backscatter section to the output for formats that record how their backscatter was processed (Kongsberg formats 58, 59 and 261, EM3002 data of formats 56 and 57, and R2Sonic pings in GSF files of format 121): which corrections are already applied to the beam amplitude and to the sidescan (source level, receiver sensitivity, range loss, flat-seafloor area, the manufacturer's angle model, calibration, true-seafloor area, beam pattern table; \"gain: range law and source level\" for values still carrying the sonar's own time varying gain and source level, as R2Sonic beam amplitudes in dB do), with the number of pings for each combination, and the ranges of the transmit sector frequencies, pulse lengths, absorption coefficients, applied source levels and receiver sensitivities, the Kongsberg BSN and BSO levels and the calibration offset. The section is not written to the *.inf files made with -O unless this option is given. For other formats it says that the information is not available."
+  },
+  {
+   "long": "comments",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbinfo ignores comments encountered in the data file.  If the -C flag is given, all of the comments will be printed out."
+  },
+  {
+   "long": "debug-record-types",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "debug-record-contents",
+   "short": "",
+   "argument": "required",
+   "value": "identifier",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The --begin-time option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format used if the input is read from stdin or from a file. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. The default format is set using mbdefaults.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "good-nav",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "Enables checking for reasonable navigation to be used in calculating the minimum and maximum longitude and latitude values. This mode excludes longitude and latitude values of 0.0 or those values associated with very large apparent speeds between pings (calculated using distance and time differences between adjacent pings). This option is particularly useful when one is trying to obtain reasonable bounds for a plot."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "filename",
+   "help": "Sets the input filename. If format > 0 (set with the -f option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"stdin\"."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: mbinfo selects the best longitude range based on the first data.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "mask-dimensions",
+   "short": "Mm",
+   "argument": "required",
+   "value": "londim/latdim[/lonmin/lonmax/latmin/latmax]",
+   "help": "The program output can be extended to include a coarse mask representing where data lies within the file's bounding box. This mask is shown as a table of 0's and 1's, where the 1's indicate bins with data. The dimensions of the mask are specified with the londim and latdim values. If the data bounding box is not specified by including lonmin, lonmax, latmin, and latmax, then the data will be read twice, with the bounding box being determined during the first read.",
+   "reads": [
+    "d/d/f/f/f/f"
+   ]
+  },
+  {
+   "long": "notices",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Extends the program output to include notices. These notices include three sections. The first is a list of all of the data record types (e.g. survey, comment, navigation, parameter) encountered while reading the file. Some formats are quite simple and only include survey records and comments. Other formats are complex and may contain many different sorts of data records, including some that only derive from a particular sonar model. The second section lists any nonfatal error messages (e.g. unintelligible record) generated while reading the file. Finally, the third section of notices lists any particular problems with the data that have been identified (e.g. some navigation is zero or some depths are too large to be correct)."
+  },
+  {
+   "long": "output-file",
+   "short": "Oo",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes the program output to be directed to \"inf\" files rather than to stdout. Each \"inf\" file is named using the original data file path with an \".inf\" suffix appended."
+  },
+  {
+   "long": "output-format",
+   "short": "Xx",
+   "argument": "required",
+   "value": "outputformat",
+   "help": "Normally, mbinfo reports information as text formatted for easy reading. If this option is given with outputformat=1, then the output will be in the JSON format. If the -O option is used to explicitly make \"*.inf\" files, then the output will be JSON and the output filenames will be named using the original data file path with an \"_inf.json\" suffix appended. If this option is given with outputformat=2, then the output will be in the XML format. If the -O option is used to explicitly make \"*.inf\" files, then the output will be XML and the output filenames will be named using the original data file path with an \"_inf.xml\" suffix appended.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "ping-variances",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Turns on variance calculations for the bathymetry, amplitude, and sidescan data (as available in the data stream).  If pings = 1, then no variance calculations are made.  If pings > 1, then variances are calculated for each beam and pixel using groups of pings values.  The bathymetry values are detrended before the variances are calculated; the amplitude and sidescan values are not detrended.  The variance calculations can provide crude measures of noise and/or signal as a function of beam and pixel number. Default: pings = 1 (no variance calculations).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "quick",
+   "short": "Qq",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbinfo to read statistics from existing *.inf files rather than to read the actual swath files. Variances, record types, nonfatal error messages and mask output cannot bebgenerated with this option."
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be used to calculate statistics. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "use-feet",
+   "short": "Ww",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbinfo reports depth values in meters. If the -W flag is given, then mbinfo reports these values in feet."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

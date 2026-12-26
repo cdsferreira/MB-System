@@ -1,0 +1,43 @@
+{
+ "command": "mbnavadjust",
+ "summary": "Package that solves for optimal navigation by matching bathymetry of overlapping swaths",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbnavadjust outputs nothing to the stderr stream. If the --verbose (-V) flag is given, then mbnavadjust works in a \"verbose\" mode and outputs the program version being used, all error status messages, and a large amount of other information."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "dark-background",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbnavadjust uses a white background for the interactive plots. This option causes the program to use a black background for the plots."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "project",
+   "help": "This option specifies an existing mbnavadjust project to open automatically at startup, equivalent to using the File->Open menu item. A project may be specified by a relative or absolute path to the project *.nvh file or the project *.dir directory."
+  },
+  {
+   "long": "reset-crossings",
+   "short": "Rr",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbnavadjust to discard all navigation ties, set all crossings to \"unanalyzed\" status, and to save the project in this pristine state. Only use this option if you really, really want to start over."
+  }
+ ],
+ "window": true
+}

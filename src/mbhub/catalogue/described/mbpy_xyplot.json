@@ -1,0 +1,47 @@
+{
+ "command": "mbpy_xyplot",
+ "title": "Prepare xy plot",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "symbol",
+  "pen",
+  "title",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Data",
+   "type": "text",
+   "file": "{input}",
+   "part": "^([^:]+)"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": ".sh",
+   "makes": [
+    ".sh",
+    ".{format:pdf}"
+   ],
+   "else": "{input}",
+   "strip": "^.*/|:.*$|\\.[^./:]*(:.*)?$"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".{format:pdf}",
+   "when": "execute",
+   "else": "{input}",
+   "strip": "^.*/|:.*$|\\.[^./:]*(:.*)?$"
+  }
+ ],
+ "repeatable": true
+}

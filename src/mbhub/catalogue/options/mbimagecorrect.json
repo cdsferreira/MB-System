@@ -1,0 +1,63 @@
+{
+ "command": "mbimagecorrect",
+ "summary": "Apply brightness and contrast corrections to a single image using OpenCV algorithms",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "The --verbose option causes mbimagecorrect to print out status messages."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "imagefile",
+   "help": "Sets the filename of the input image to be corrected."
+  },
+  {
+   "long": "output",
+   "short": "",
+   "argument": "required",
+   "value": "imagefile",
+   "help": "Sets the filename of the output, corrected image."
+  },
+  {
+   "long": "histogram-equalization",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Selects the histogram equalization correction mode: the Y (luminance) channel of the image (converted to YCrCb color space) is histogram equalized, and the result is converted back to BGR."
+  },
+  {
+   "long": "gamma-correction",
+   "short": "",
+   "argument": "required",
+   "value": "gamma",
+   "help": "Selects the gamma correction mode and sets the gamma exponent used to build the correction lookup table applied to each of the BGR channels. The default gamma value is 0.5."
+  },
+  {
+   "long": "clahe-correction",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Selects the CLAHE (Contrast Limited Adaptive Histogram Equalization) correction mode: the image is converted to Lab color space, CLAHE is applied to the L (lightness) channel with a clip limit of 4, and the result is converted back to BGR. This is the default correction mode if no other correction mode option is specified."
+  },
+  {
+   "long": "lightness-correction",
+   "short": "",
+   "argument": "required",
+   "value": "factor",
+   "help": "Selects the simple lightness correction mode and sets the multiplicative factor applied to the Y (luminance) channel of the image (converted to YCrCb color space) before converting back to BGR. The default factor is 1.0."
+  }
+ ]
+}

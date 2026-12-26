@@ -1,0 +1,53 @@
+{
+ "command": "mbeditviz",
+ "summary": "3D visualization-based editing of swath bathymetry soundings",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, MBeditviz outputs limited information to the stderr stream. If the -V flag is given, then MBeditviz works in a \"verbose\" mode and outputs the program version being used, all error status messages, and a large amount of other information including all of the beams flagged or zeroed."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "delete-input-file",
+   "short": "Rr",
+   "argument": "none",
+   "value": "",
+   "help": "This flag causes the file specified with the -I option to be deleted (via a shell \"rm\" command) after it has been opened and its soundings loaded."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format id for the file specified with the -I option using MBIO integer format identifiers. By default the format id value is inferred using the MB-System convention of an \".mbXX\" suffix (the XX corresponds to the MBIO format id).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets an MB-System datalist file to be parsed on input for swath data files to list as available for editing. This option is usually used when MBeditviz is started automatically from some other process, such as MBgrdviz."
+  },
+  {
+   "long": "simple-mean-grid",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "This flag causes MBeditviz to grid the input swath bathymetry soundings using the simple mean algorithm rather than the default footprint-based gridding algorithm. The footprint algorithm is for multibeam sonars: it shares each sounding out among the grid cells inside the footprint of its beam, so that small cells leave fewer gaps between the soundings, and takes up to a few seconds per million soundings. The soundings of other kinds of sonar, and those of beams that reach more than 85 degrees from the vertical, are always gridded using the simple mean algorithm. If a file gives no beam widths, or more than 10 degrees, which no multibeam sonar has, 2 degrees are used."
+  }
+ ],
+ "window": true
+}

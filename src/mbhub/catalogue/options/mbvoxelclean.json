@@ -1,0 +1,163 @@
+{
+ "command": "mbvoxelclean",
+ "summary": "3D density filter.used to flag and unflag swath soundings, particularly from lidar sensors",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbvoxelclean works \"silently\" without outputting anything to the stderr stream.  If verbosity is specified, then mbvoxelclean works in a \"verbose\" mode and outputs information about the files processed and the numbers of soundings flagged and unflagged."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This  \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "",
+   "argument": "required",
+   "value": "infile",
+   "help": "Sets the input filename. If format > 0 (set with the  --format option)  then the swath sona data contained in infile is read and processed. If format < 0, then infile is assumed to be a datalist, which is an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read and process the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: datalist = \"datalist.mb-1\"."
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the data format id of the input file specified with the --input option. If format < 0, then the input file specified with the --input option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "voxel-size",
+   "short": "",
+   "argument": "required",
+   "value": "xysize[/zsize]",
+   "help": "Sets the size of the voxels used for calculating the density filter, in meters. Each voxel has uniform east-west (x) and north-south (y) width specified by xysize. The vertical (z) voxel width zsizecan be different, but matches xysize if not specified.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "occupy-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the count threshold used to determine if a voxel is occupied or empty. If the number of counted soundings within a voxel is >= threshold, then that voxel is occupied. Otherwise the voxel is empty.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "count-flagged",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "If this option is specified then the soundings counted to determine if voxels are occupied or empty includes all soundings, including those previously flagged as bad. Otherwise only soundings that are unflagged before mbvoxelclean is run are counted."
+  },
+  {
+   "long": "flag-empty",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "If this option is specified then any unflagged soundings in voxels considered empty are flagged as bad. This is the default behavior."
+  },
+  {
+   "long": "ignore-empty",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "If this option is specified then any unflagged soundings in voxels considered empty are are left unflagged."
+  },
+  {
+   "long": "unflag-occupied",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "If this option is specified then any flagged soundings in voxels considered occupied are unflagged."
+  },
+  {
+   "long": "ignore-occupied",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "If this option is specified then any flagged soundings in voxels considered occupied are left flagged. This is the default behavior."
+  },
+  {
+   "long": "neighborhood",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the size, in voxels, of the neighborhood used to expand the region of voxels considered occupied. Any voxel within value voxels (in the x, y, and z directions) of a voxel already classified as occupied is also treated as occupied, even if its own sounding count is below the occupancy threshold. This allows the empty-voxel flagging test to be relaxed in the neighborhood of dense regions of soundings. Default: value = 0 (no neighborhood expansion).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "range-minimum",
+   "short": "",
+   "argument": "required",
+   "value": "min-range",
+   "help": "If a min-range value is specified, then any unflagged soundings that are closer to the sensor than min-range are flagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "range-maximum",
+   "short": "",
+   "argument": "required",
+   "value": "max-range]\";",
+   "help": "If a max-range value is specified, then any unflagged soundings that are farther from the sensor than max-range are flagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "acrosstrack-minimum",
+   "short": "",
+   "argument": "required",
+   "value": "min-acrosstrack",
+   "help": "If a min-acrosstrack value is specified, then any unflagged soundings that are more to port of the sensor than min-acrosstrack are flagged. Because this filter is applied as the data are read, before density filtering, use of the --unflag-occupied option could result in soundings flagged by this minimum acrosstrack filter being unflagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "acrosstrack-maximum",
+   "short": "",
+   "argument": "required",
+   "value": "max-acrosstrack]\";",
+   "help": "If a max-acrosstrack value is specified, then any unflagged soundings that are more to starboard of the sensor than max-acrosstrack are flagged. Because this filter is applied as the data are read, before density filtering, use of the --unflag-occupied option could result in soundings flagged by this maximum acrosstrack filter being unflagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "amplitude-minimum",
+   "short": "",
+   "argument": "required",
+   "value": "min-amplitude",
+   "help": "If a min-amplitude value is specified, then any unflagged soundings that have beam amplitudes less than min-amplitude are flagged. Because this filter is applied as the data are read, before density filtering, use of the --unflag-occupied option could result in soundings flagged by this minimum amplitude filter being unflagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "amplitude-maximum",
+   "short": "",
+   "argument": "required",
+   "value": "max-amplitude]\";",
+   "help": "If a max-amplitude value is specified, then any unflagged soundings that have beam amplitudes greater than max-amplitude are flagged. Because this filter is applied as the data are read, before density filtering, use of the --unflag-occupied option could result in soundings flagged by this maximum amplitude filter being unflagged.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

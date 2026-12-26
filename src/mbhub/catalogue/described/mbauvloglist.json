@@ -1,0 +1,40 @@
+{
+ "command": "mbauvloglist",
+ "title": "List AUV log",
+ "common": [
+  "input",
+  "output-field",
+  "nav-file",
+  "altitude-file",
+  "print-header",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "AUV log",
+   "type": "auvlog",
+   "file": "{input}"
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{nav-file}",
+   "main": false
+  },
+  {
+   "name": "Altitude",
+   "type": "text",
+   "file": "{altitude-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ],
+ "repeatable": true,
+ "new_output": "auvlog.txt"
+}

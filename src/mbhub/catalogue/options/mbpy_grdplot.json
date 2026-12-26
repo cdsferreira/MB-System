@@ -1,0 +1,378 @@
+{
+ "command": "mbpy_grdplot",
+ "summary": "Create an executable shellscript which will generate a GMT modern-mode map of gridded data in a GMT grid file or image data in a georeferenced image file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "input grid (or image, for --image/--image-bounds) file"
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "output root name [default: input"
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "output format: pdf, png, ps, jpg, tif, eps, ... [pdf]"
+  },
+  {
+   "long": "title",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot title"
+  },
+  {
+   "long": "colorbar-label",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale bar label (the second half of mbm_grdplot\\'s -L"
+  },
+  {
+   "long": "dpi",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "rendering resolution: grdimage"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated script immediately"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print the generated script path and a brief summary"
+  },
+  {
+   "long": "region",
+   "short": "R",
+   "argument": "required",
+   "value": "",
+   "help": "plot region [default: the grid"
+  },
+  {
+   "long": "projection",
+   "short": "J",
+   "argument": "required",
+   "value": "",
+   "help": "GMT map scale/projection spec, e.g. "
+  },
+  {
+   "long": "pagesize",
+   "short": "P",
+   "argument": "required",
+   "value": "",
+   "help": "page size code (a, b, c, ... a4, ...) [a]"
+  },
+  {
+   "long": "portrait",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force portrait orientation"
+  },
+  {
+   "long": "landscape",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force landscape orientation"
+  },
+  {
+   "long": "scale-location",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "color scale bar placement [b]"
+  },
+  {
+   "long": "tick-info",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "raw -B basemap tick spec override"
+  },
+  {
+   "long": "length-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "GMT distance scale bar spec for -L on the basemap, e.g. "
+  },
+  {
+   "long": "color-mode",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "1 color fill, 2 shaded relief, 3 shade by intensity file, 4 slope-magnitude fill, 5 shade by slope magnitude, 6 image (embedded georeferencing), 7 image (bounds via --region) [1]"
+  },
+  {
+   "long": "no-color-fill",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "disable color fill (for a contour-only plot)"
+  },
+  {
+   "long": "color-control",
+   "short": "W",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "color-flip",
+   "short": "D",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the color palette"
+  },
+  {
+   "long": "no-nice-interval",
+   "short": "Y",
+   "argument": "none",
+   "value": "",
+   "help": "use a direct linear color stretch instead of rounded intervals"
+  },
+  {
+   "long": "stretch-color",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "histogram-equalize the color stretch (color_mode 1); with sealevel palette 8 or 9, equalize below and above 0 m separately with a color break at 0"
+  },
+  {
+   "long": "zbounds",
+   "short": "Z",
+   "argument": "required",
+   "value": "",
+   "help": "override the grid"
+  },
+  {
+   "long": "data-scale",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "rescale grid values before colorizing/shading"
+  },
+  {
+   "long": "magnitude",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "azimuth",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "elevation",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "shade-flip",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "reverse the shading direction (negates magnitude)"
+  },
+  {
+   "long": "intensity-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "intensity grid for color_mode 3"
+  },
+  {
+   "long": "stretch-shade",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "histogram-equalize the intensity file (color_mode 3)"
+  },
+  {
+   "long": "contour",
+   "short": "C",
+   "argument": "required",
+   "value": "",
+   "help": "enable a grdcontour overlay, at this interval/spec/.cpt path if given [default interval: mbm_grdplot"
+  },
+  {
+   "long": "contour-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "grid to contour if different from --input"
+  },
+  {
+   "long": "contour-annotation",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "contour annotation interval (-MCA)"
+  },
+  {
+   "long": "contour-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "contour line pen (-MCW) [c1p]"
+  },
+  {
+   "long": "contour-gap",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "contour line gap spec (-MCG)"
+  },
+  {
+   "long": "contour-cut",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "omit contours shorter than this (-MCQ)"
+  },
+  {
+   "long": "contour-tick",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "add downhill ticks to closed contours (-MCT)"
+  },
+  {
+   "long": "coast",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "enable a coastline overlay"
+  },
+  {
+   "long": "coast-resolution",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-dry-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-wet-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-lake-fill",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-river",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "coast-boundary",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "national boundary spec (repeatable)"
+  },
+  {
+   "long": "coast-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": ""
+  },
+  {
+   "long": "xy-overlay",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "an xy data file to overlay, with optional colon-separated styling, e.g. "
+  },
+  {
+   "long": "text",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "a text label to place, e.g. "
+  },
+  {
+   "long": "nav-file",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "MB-System swath datalist to plot navigation from, optionally with its own pen and format, e.g. "
+  },
+  {
+   "long": "nav-format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "default datalist format code [auto-detected via mbformat]"
+  },
+  {
+   "long": "nav-ticks",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "tick/annotation spec, e.g. "
+  },
+  {
+   "long": "ping-ticks",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "ping-number annotation spec, e.g. "
+  },
+  {
+   "long": "nav-pen",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "default pen for the navigation tracks [1p,black]"
+  },
+  {
+   "long": "gmt-default",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "override a GMT default (repeatable)"
+  }
+ ]
+}

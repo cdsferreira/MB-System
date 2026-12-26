@@ -1,0 +1,55 @@
+{
+ "command": "mbinfo",
+ "title": "Swath statistics",
+ "common": [
+  "input",
+  "output-file",
+  "output-format",
+  "quick",
+  "good-nav",
+  "bounds",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  },
+  {
+   "name": "Statistics",
+   "type": "text",
+   "file": "{input}.inf",
+   "main": false,
+   "when": "output-file",
+   "unless": [
+    "output-format=1",
+    "output-format=2"
+   ]
+  },
+  {
+   "name": "Statistics",
+   "type": "text",
+   "file": "{input}_inf.json",
+   "main": false,
+   "when": "output-file",
+   "unless": "!output-format=1"
+  },
+  {
+   "name": "Statistics",
+   "type": "text",
+   "file": "{input}_inf.xml",
+   "main": false,
+   "when": "output-file",
+   "unless": "!output-format=2"
+  }
+ ]
+}

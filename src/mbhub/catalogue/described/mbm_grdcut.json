@@ -1,0 +1,24 @@
+{
+ "command": "mbm_grdcut",
+ "title": "Cut out grid",
+ "common": [
+  "I",
+  "O",
+  "R",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{I}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{O}"
+  }
+ ]
+}

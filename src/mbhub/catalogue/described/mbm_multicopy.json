@@ -1,0 +1,19 @@
+{
+ "command": "mbm_multicopy",
+ "title": "Copy or convert files",
+ "common": [
+  "I",
+  "F",
+  "C",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{I:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": []
+}

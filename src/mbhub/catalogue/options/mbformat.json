@@ -1,0 +1,59 @@
+{
+ "command": "mbformat",
+ "summary": "List information about swath sonar data formats supported by the MBIO library",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format id to be listed.  If no format is given, all of the currently supported formats will be listed. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "html",
+   "short": "Ww",
+   "argument": "none",
+   "value": "",
+   "help": "Output the list of formats as HTML."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename to be tested against known filename prefix and suffix conventions in order to identify the format id."
+  },
+  {
+   "long": "list-ids",
+   "short": "Ll",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the format descriptions to be omitted so that only the MBIO format id numbers are listed."
+  },
+  {
+   "long": "list-root",
+   "short": "Kk",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the fileroot and the format id to be output. The fileroot is the filename with any format specific suffix removed."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbformat only prints out format descriptions.  If the -V flag is given, then mbformat works in a \"verbose\" mode and also outputs the program version being used."
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "command": "mbm_multidatalist",
+ "title": "Create ancillary files",
+ "common": [
+  "I",
+  "N",
+  "X",
+  "V"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{I:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": []
+}

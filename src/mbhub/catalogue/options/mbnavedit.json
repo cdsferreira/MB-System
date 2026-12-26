@@ -1,0 +1,94 @@
+{
+ "command": "mbnavedit",
+ "summary": "Interactive navigation editor for swath sonar data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, MBnavedit outputs information to the stderr stream regarding the number of records loaded and dumped.  If the -V flag is given, then MBnavedit works in a \"verbose\" mode and outputs the program version being used, all error status messages, and a large amount of other information including all of the beams flagged or zeroed."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Sets the starting time for data allowed in the input data; pings with times before the starting time will be ignored. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "browse",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "Starts up the program in \"browse\" mode. If a file is opened in browse mode (either at startup or later), none of the edited data will be output to a file. The default is to output the edited data to a file."
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Sets the ending time for data allowed in the input data; pings with times after the ending time will be ignored. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format at startup for the input and output swath sonar data using MBIO integer format identifiers. This value can also be set interactively when specifying the input file. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. By default the format id value is inferred using the MB-System convention of an \".mbXX\" suffix (the XX corresponds to the MBIO format id).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "gui-mode",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "This flag causes MBnavedit to treat the Done button as equivalent to the Quit button. This option is used when MBnavedit is started automatically by some other process and only a single file is to edited."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the data file from which the input data will be read at startup. This value can also be set interactively."
+  },
+  {
+   "long": "strip-comments",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, all MB-System processing programs embed comment records describing the processing actions and parameters into output swath data files. This flag, when used in conjunction with the -X flag, causes MBnavedit to invoke mbprocess with it's -N option. In turn, this causes mbprocess to generate an output, processed swath data file without any comment records."
+  },
+  {
+   "long": "use-ping-data",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "Causes MBnavedit to load and work with navigation from survey data records even if the data format uses asynchronous navigation records. In this case, the only edits which will actually be applied to the output data are changes to the time stamps of the survey records."
+  },
+  {
+   "long": "run-mbprocess",
+   "short": "Xx",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbprocess to run automatically on an input swath data file when the MBnavedit editing session is completed. The -X option effectively means that the corresponding processed swath data is generated or updated immediately. The program mbprocess will not be invoked if the editing session is in the browse mode."
+  }
+ ],
+ "window": true
+}

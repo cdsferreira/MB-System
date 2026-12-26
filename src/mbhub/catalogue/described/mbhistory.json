@@ -1,0 +1,36 @@
+{
+ "command": "mbhistory",
+ "title": "Versions of edits",
+ "common": [
+  "input",
+  "list",
+  "show",
+  "diff",
+  "restore",
+  "tag",
+  "prune"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true,
+   "beside": [
+    ".esf"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Restored edits",
+   "type": "edits",
+   "beside": ".esf",
+   "when": [
+    "restore",
+    "restore-tag",
+    "restore-date"
+   ]
+  }
+ ]
+}

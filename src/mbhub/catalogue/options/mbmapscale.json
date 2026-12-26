@@ -1,0 +1,38 @@
+{
+ "command": "mbmapscale",
+ "summary": "Outputs the local scaling between geographic coordinates and meters east and north at a specified latitude",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbmapscale only prints out the calculated scale values. If the -V flag is given, then mbmapscale works in a \"verbose\" mode and also outputs the program version and control parameters being used."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "alvinxy",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Calculate the map scale using the 1866 Clark Spheroid as employed by the AlvinXY local coordinate convention, rather than the default WGS72 ellipsoid."
+  },
+  {
+   "long": "latitude",
+   "short": "Ll",
+   "argument": "required",
+   "value": "latitude",
+   "help": "Sets the latitude (in decimal degrees, positive north) at which the map scale is calculated. If -L is not specified, the scale is calculated at the equator (latitude 0.0).",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

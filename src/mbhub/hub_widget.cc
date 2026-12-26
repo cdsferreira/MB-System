@@ -1,0 +1,1030 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  hub_widget.cc  26/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+
+#include "hub_widget.h"
+
+#include <algorithm>
+
+#include <QCheckBox>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFontDatabase>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QMessageBox>
+#include <QMenu>
+#include <QPlainTextEdit>
+#include <QPainter>
+#include <QPushButton>
+#include <QSlider>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QScrollBar>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QTabWidget>
+#include <QTextBlock>
+#include <QUndoStack>
+#include <QVBoxLayout>
+
+#include "hub_add.h"
+#include "hub_canvas.h"
+#include "hub_options.h"
+#include "hub_output.h"
+#include "hub_results.h"
+
+namespace hub {
+
+namespace {
+
+const QColor kGood(27, 115, 40), kBad(198, 40, 40), kCheck(170, 85, 0);
+
+bool writeFile(const QString &path, const QByteArray &data, QString *error) {
+  QSaveFile f(path);
+  f.setDirectWriteFallback(true);
+  if (f.open(QIODevice::WriteOnly) && f.write(data) == data.size() && f.commit())
+    return true;
+  *error = path + ": " + f.errorString();
+  return false;
+}
+
+} // namespace
+
+/* The whole script before and after: simple, and scripts are small. A node that only one side
+ * has keeps its place for when it comes back. */
+class EditCommand : public QUndoCommand {
+public:
+  struct Side {
+    QString text;
+    QVector<int> from; // for each node of this side the one of the other
+    QVector<QPointF> places;
+    QVector<bool> placed;
+  };
+  EditCommand(HubWidget *hub, const Side &before, const Side &after, const QString &what)
+      : QUndoCommand(what), hub_(hub), before_(before), after_(after) {}
+  void undo() override { change(&after_, before_); }
+  void redo() override { change(&before_, after_); }
+
+private:
+  void change(Side *now, const Side &next) {
+    const QVector<Node> &nodes = hub_->workflow().nodes();
+    for (int i = 0; i < nodes.size(); i++) {
+      now->places[i] = nodes[i].position;
+      now->placed[i] = true;
+    }
+    hub_->replaceText(next.text, next.from, next.places, next.placed);
+  }
+  HubWidget *hub_;
+  Side before_, after_;
+};
+
+HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow) {
+  catalog_.load(":/mbhub/catalogue", &catalog_error_);
+  *workflow_ = Workflow::fromText(QString(), catalog_);
+  runner_ = new Runner(this);
+  undo_ = new QUndoStack(this);
+
+  canvas_ = new Canvas;
+  options_ = new OptionsPanel;
+  output_ = new OutputPanel;
+  text_ = new QPlainTextEdit;
+  text_->setReadOnly(true);
+  text_->setLineWrapMode(QPlainTextEdit::NoWrap);
+  text_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  text_->setPlaceholderText("Open a script with File > Open Script");
+  text_->setAccessibleName("Script");
+  tabs_ = new QTabWidget;
+  tabs_->addTab(text_, "Script");
+  tabs_->addTab(output_, "Output");
+  results_panel_ = new ResultsPanel;
+  tabs_->addTab(results_panel_, "Results");
+  auto *corner = new QWidget;
+  auto *corner_layout = new QHBoxLayout(corner);
+  corner_layout->setContentsMargins(0, 0, 12, 0);
+  corner_layout->addWidget(results_panel_->sizeSlider());
+  tabs_->setCornerWidget(corner);
+  results_panel_->sizeSlider()->hide();
+  connect(tabs_, &QTabWidget::currentChanged, this, [this] { results_panel_->sizeSlider()->setVisible(tabs_->currentWidget() == results_panel_); });
+  connect(tabs_, &QTabWidget::currentChanged, this, &HubWidget::showFiles);
+
+  add_step_ = new QPushButton("Add Step...");
+  add_step_->setToolTip("Adds a step after the selected one.\nAlso: double-click the empty canvas, or pull a wire from a file to it.");
+  notice_ = new QLabel;
+  notice_->setWordWrap(true);
+  notice_->setTextFormat(Qt::PlainText);
+  notice_->setContentsMargins(10, 4, 10, 6);
+  notice_->hide();
+  run_all_ = new QPushButton("Run All");
+  run_from_ = new QPushButton("Run From Here");
+  run_from_->setToolTip("Runs the selected step and all steps after it");
+  run_one_ = new QPushButton("Run This Step");
+  run_one_->setToolTip("Runs the selected steps, in the order of the script.\nSeveral: hold Shift and click them, or hold Shift and draw a frame around them.");
+  run_changed_ = new QPushButton("Run What Changed");
+  QPixmap clock(64, 64);
+  clock.fill(Qt::transparent);
+  {
+    QPainter painter(&clock);
+    drawClock(&painter, QPointF(32, 32), 28, true);
+  }
+  run_changed_->setIcon(clock);
+  run_changed_->setToolTip("Runs the steps that were changed, have not run, failed or are out of date,\nbecause a file they read or a step before them is newer.");
+  locks_ = new QPushButton;
+  locks_->setToolTip("A program that crashed or was stopped has left lock files (*.lck).\nmbprocess leaves out the swath files that are locked.");
+  locks_->hide();
+  stop_ = new QPushButton("Stop");
+  stop_at_error_ = new QCheckBox("Stop at the first error");
+  stop_at_error_->setChecked(true);
+  stop_at_error_->setToolTip("Off: goes on after an error, as bash does with the script");
+  folder_label_ = new QLabel;
+  folder_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  folder_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  change_folder_ = new QPushButton("Change...");
+  change_folder_->setToolTip("The folder with the data, where the script runs");
+  auto *bar = new QHBoxLayout;
+  bar->setContentsMargins(8, 6, 8, 2);
+  for (QWidget *w : std::initializer_list<QWidget *>{add_step_, run_all_, run_from_, run_one_, run_changed_, stop_, stop_at_error_, locks_})
+    bar->addWidget(w);
+  bar->addSpacing(16);
+  bar->addWidget(new QLabel("Working folder:"));
+  bar->addWidget(folder_label_, 1);
+  bar->addWidget(change_folder_);
+
+  auto *left = new QSplitter(Qt::Vertical);
+  left->addWidget(canvas_);
+  left->addWidget(tabs_);
+  left->setStretchFactor(0, 1);
+  left->setSizes({560, 260});
+  auto *both = new QSplitter(Qt::Horizontal);
+  both->addWidget(left);
+  both->addWidget(options_);
+  both->setStretchFactor(0, 1);
+  both->setSizes({980, 420});
+  auto *layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->addLayout(bar);
+  layout->addWidget(notice_);
+  layout->addWidget(both, 1);
+
+  connect(add_step_, &QPushButton::clicked, this, &HubWidget::chooseStep);
+  /* these replace the workflow: not inside the mouse event of the canvas */
+  connect(canvas_, &Canvas::connectRequested, this, &HubWidget::connectSteps, Qt::QueuedConnection);
+  connect(canvas_, &Canvas::deleteRequested, this, &HubWidget::deleteSelected, Qt::QueuedConnection);
+  connect(canvas_, &Canvas::menuRequested, this, &HubWidget::showMenu, Qt::QueuedConnection);
+  connect(canvas_, &Canvas::addRequested, this, [this](QPointF at, int from, int pin) { chooseStepAt(&at, from, pin); },
+          Qt::QueuedConnection);
+  connect(run_all_, &QPushButton::clicked, this, &HubWidget::runAll);
+  connect(run_from_, &QPushButton::clicked, this, &HubWidget::runFromSelected);
+  connect(run_one_, &QPushButton::clicked, this, &HubWidget::runSelected);
+  connect(run_changed_, &QPushButton::clicked, this, &HubWidget::runChangedSteps);
+  connect(locks_, &QPushButton::clicked, this, &HubWidget::removeLocks);
+  connect(stop_, &QPushButton::clicked, this, &HubWidget::stop);
+  connect(change_folder_, &QPushButton::clicked, this, [this] {
+    const QString f = QFileDialog::getExistingDirectory(this, "Working Folder", folder_);
+    if (!f.isEmpty() && f != folder_) {
+      setFolder(f);
+      moved_ = true;
+      emit changed();
+    }
+  });
+  connect(canvas_, &Canvas::nodeSelected, this, &HubWidget::showNode);
+  connect(results_panel_, &ResultsPanel::nodeWanted, canvas_, &Canvas::pointAt);
+  connect(canvas_, &Canvas::pulsed, this, [this](qreal strength) {
+    pulseLines(text_, strength);
+    output_->pulse(strength);
+  });
+  connect(canvas_, &Canvas::nodeMoved, this, [this] {
+    moved_ = true;
+    emit changed();
+  });
+  connect(undo_, &QUndoStack::cleanChanged, this, &HubWidget::changed);
+  connect(options_, &OptionsPanel::settingEdited, this, &HubWidget::editSetting);
+  connect(options_, &OptionsPanel::argumentsEdited, this, &HubWidget::editArguments);
+  connect(text_, &QPlainTextEdit::cursorPositionChanged, this, [this] {
+    if (!text_->hasFocus())
+      return;
+    const QTextCursor c = text_->textCursor();
+    const int top = text_->document()->findBlock(c.selectionStart()).blockNumber() + 1;
+    const int bottom = text_->document()->findBlock(c.selectionEnd()).blockNumber() + 1;
+    QVector<int> steps;
+    for (int i = 0; i < workflow_->nodes().size(); i++) {
+      const Statement &s = workflow_->script().statements[workflow_->nodes()[i].statement];
+      if (bottom >= s.first_line && top <= s.last_line)
+        steps << i;
+    }
+    if (steps.size() == 1)
+      canvas_->selectNode(steps.first());
+    else if (!steps.isEmpty())
+      canvas_->selectNodes(steps);
+  });
+
+  connect(output_, &OutputPanel::inputEntered, runner_, &Runner::sendInput);
+  connect(runner_, &Runner::output, output_, &OutputPanel::append);
+  connect(runner_, &Runner::output, this, [this](const QString &text) { record_.output(text); });
+  connect(runner_, &Runner::nodeStarted, this, [this](int i) {
+    const Node &n = workflow_->nodes()[i];
+    NodeResult r;
+    r.state = NodeState::Running;
+    setResult(i, r);
+    step_start_ = QDateTime::currentDateTime();
+    if (record_.isOpen())
+      record_.startStep(*workflow_, i);
+    QString program = QStandardPaths::findExecutable(n.command);
+    output_->appendNote(QString("%1. %2%3").arg(i + 1).arg(n.title, program.isEmpty() ? "" : "   [" + program + "]"));
+    output_->appendCommand(workflow_->script().statements[n.statement].text);
+    setRunningNode(i);
+    if (n.description && n.description->window)
+      output_->appendNote("This step opens a window. The run goes on when you close it.", kCheck);
+    static const QRegularExpression question("(^|[;\\n]\\s*)read\\s");
+    if (question.match(workflow_->script().statements[n.statement].text).hasMatch()) {
+      output_->appendNote(runner_->usesStandardInput() ? "This step reads an answer from the standard input."
+                                                       : "This step asks a question. Type the answer in the line below and press Return.", kCheck);
+      tabs_->setCurrentWidget(output_);
+      output_->focusInput();
+    }
+  });
+  connect(runner_, &Runner::nodeFinished, this, [this](int i, const NodeResult &r) {
+    output_->clearMark();
+    setRunningNode(-1);
+    if (r.state == NodeState::Failed)
+      tabs_->setCurrentWidget(output_);
+    setResult(i, r);
+    if (record_.isOpen())
+      record_.endStep(*workflow_, i, r);
+    if (history_.isOpen()) {
+      QString error;
+      if (!history_.add(*workflow_, i, step_start_, r, &error) && record_.isOpen()) // else it was said before
+        output_->appendNote("Not remembered that this step ran. " + error, kCheck);
+    }
+    showFiles();
+    for (int d : workflow_->dependents(i)) // they used the files of before
+      if (r.state != NodeState::Stopped && (results_[d].state == NodeState::Done || results_[d].state == NodeState::Warning)) {
+        NodeResult old = results_[d];
+        old.state = NodeState::Outdated;
+        old.follows = false; // it starts there, step i is up to date
+        setResult(d, old);
+      }
+    if (!r.message.isEmpty())
+      output_->appendNote(QString("Step %1 %2.").arg(i + 1).arg(r.message), r.state == NodeState::Failed ? kBad : kCheck);
+    const Node &n = workflow_->nodes()[i];
+    static const QStringList lock = {"mbprocess", "mbclean", "mbvoxelclean", "mbedit", "mbedit-qt", "mbeditviz", "mbeditviz-qt", "mbnavedit", "mbnavedit-qt"};
+    if (lock.contains(n.command) && (r.state == NodeState::Stopped || r.exit_code > 128))
+      output_->appendNote(n.command + " did not end by itself and may leave lock files (*.lck). \"mbdatalist --unlock\" removes them.", kCheck);
+  });
+  connect(runner_, &Runner::finished, this, [this](bool success, bool stopped) {
+    int warnings = 0;
+    for (int i : run_steps_) {
+      warnings += results_[i].state == NodeState::Warning;
+      if (results_[i].state == NodeState::Waiting)
+        setResult(i, {});
+    }
+    if (stopped)
+      output_->appendNote("Stopped.", kCheck);
+    else if (!success) {
+      QStringList failed;
+      int first = -1, not_run = 0;
+      for (int i : run_steps_)
+        if (results_[i].state == NodeState::Failed) {
+          failed << QString::number(i + 1);
+          first = first < 0 ? i : first;
+        }
+        else
+          not_run += first >= 0 && results_[i].state == NodeState::None;
+      QString text = "Ended with an error.";
+      if (failed.size() == 1)
+        text = QString("Error in step %1, %2: it %3.").arg(first + 1).arg(workflow_->nodes()[first].command, results_[first].message);
+      else if (!failed.isEmpty())
+        text = "Errors in the steps " + failed.join(", ") + ".";
+      if (not_run > 0)
+        text += not_run == 1 ? QString(" The step after it did not run.") : QString(" The %1 steps after it did not run.").arg(not_run);
+      output_->appendNote(text, kBad);
+      showNotice(text);
+    }
+    else if (warnings)
+      output_->appendNote(QString("Finished; %1 to check.").arg(warnings == 1 ? "one step" : QString("%1 steps").arg(warnings)), kCheck);
+    else
+      output_->appendNote("Finished.", kGood);
+    if (record_.isOpen()) {
+      record_.end(*workflow_, stopped ? "Stopped." : !success ? "Ended with an error." : warnings ? "Finished; see the steps to check." : "Finished.");
+      output_->appendNote("Record of this run: " + record_.path());
+    }
+    checkFiles();
+    if (success && !stopped && changed_only_ && !History::toRun(*workflow_, results_).isEmpty())
+      showNotice("The files that this run wrote are used by more steps. Press Run What Changed again.", false);
+    updateRunButtons();
+    emit runChanged();
+  });
+  setFolder(QDir::homePath());
+  showNode(-1);
+}
+
+HubWidget::~HubWidget() {
+  undo_->blockSignals(true); // it reports its end, also to the window
+  runner_->disconnect(this);
+  if (record_.isOpen())
+    record_.end(*workflow_, "The Hub was closed during the run.");
+  delete runner_; // stops a run while the rest still exists
+  canvas_->disconnect(this);
+}
+
+bool HubWidget::isModified() const { return moved_ || !undo_->isClean(); }
+
+void HubWidget::setFolder(const QString &folder) {
+  folder_ = QDir::cleanPath(folder);
+  folder_label_->setText(QDir::toNativeSeparators(folder_));
+  folder_label_->setToolTip(folder_);
+  if (keeps_ && folder_ != QDir::homePath())
+    history_.open(folder_);
+  else
+    history_.close();
+  checkFiles();
+  updateRunButtons();
+}
+
+static QString shellProblem(const QString &text) {
+  return "This script is written for " + otherShell(text) + ", but the Hub runs scripts with bash.";
+}
+
+bool HubWidget::openScript(const QString &path, QString *error) {
+  if (isRunning()) {
+    *error = "A run is in progress. Stop it first.";
+    return false;
+  }
+  if (!catalog_error_.isEmpty()) {
+    *error = catalog_error_;
+    return false;
+  }
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly)) {
+    *error = path + ": " + f.errorString();
+    return false;
+  }
+  const QByteArray data = f.readAll();
+  const QString text = QString::fromUtf8(data);
+  if (text.toUtf8() != data) { // saving would change it
+    *error = path + ": not a UTF-8 text file";
+    return false;
+  }
+  auto next = std::make_unique<Workflow>(Workflow::fromText(text, catalog_));
+  QString folder = QFileInfo(path).absolutePath();
+  QFile layout(layoutPath(path));
+  if (layout.open(QIODevice::ReadOnly)) {
+    const QByteArray json = layout.readAll();
+    next->applyLayout(json);
+    const QString saved = QJsonDocument::fromJson(json).object()["folder"].toString();
+    if (!saved.isEmpty() && QFileInfo(saved).isDir())
+      folder = saved;
+  }
+  showWorkflow(std::move(next), path, folder);
+  if (!otherShell(text).isEmpty())
+    showNotice(shellProblem(text));
+  return true;
+}
+
+void HubWidget::newScript(const QString &text) {
+  if (isRunning())
+    return;
+  showWorkflow(std::make_unique<Workflow>(Workflow::fromText(text, catalog_)), QString(), folder_);
+  moved_ = !workflow_->nodes().isEmpty();
+  if (moved_)
+    emit changed();
+}
+
+void HubWidget::showWorkflow(std::unique_ptr<Workflow> next, const QString &path, const QString &folder) {
+  canvas_->setWorkflow(nullptr);
+  options_->showNode(nullptr, -1);
+  workflow_ = std::move(next);
+  path_ = path;
+  open_ = true;
+  results_ = QVector<NodeResult>(workflow_->nodes().size());
+  moved_ = false;
+  undo_->clear();
+  output_->clear();
+  text_->setPlainText(workflow_->text());
+  canvas_->setWorkflow(workflow_.get());
+  canvas_->showStart();
+  tabs_->setCurrentWidget(text_);
+  setFolder(folder);
+  showNode(-1);
+  showNotice({});
+  emit changed();
+}
+
+bool HubWidget::saveScript(const QString &path, QString *error) {
+  QJsonObject layout = QJsonDocument::fromJson(workflow_->layoutJson()).object();
+  if (folder_ != QFileInfo(path).absolutePath() && !(path_.isEmpty() && folder_ == QDir::homePath()))
+    layout["folder"] = folder_;
+  const QFileInfo before(path_);
+  const bool executable = !QFileInfo::exists(path) &&
+                          (path_.isEmpty() ? workflow_->text().startsWith("#!") : before.exists() && before.isExecutable());
+  if (!writeFile(path, workflow_->text().toUtf8(), error) ||
+      !writeFile(layoutPath(path), QJsonDocument(layout).toJson(), error))
+    return false;
+  if (executable) // a copy of a script that can be started can be started too
+    QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner | QFile::ExeUser);
+  if (path_.isEmpty() && folder_ == QDir::homePath()) // a new script runs where it is saved
+    setFolder(QFileInfo(path).absolutePath());
+  path_ = path;
+  moved_ = false;
+  undo_->setClean();
+  emit changed();
+  return true;
+}
+
+void HubWidget::editSetting(int setting, const QString &value) {
+  if (setting >= workflow_->settings().size())
+    return;
+  const Edit e = workflow_->withSetting(setting, value);
+  if (!apply(e, "Change of " + workflow_->settings()[setting].name, -1))
+    options_->showNode(workflow_.get(), -1);
+}
+
+void HubWidget::editArguments(int node, const QVector<Argument> &arguments) {
+  const Edit e = workflow_->withArguments(node, arguments);
+  if (!apply(e, "Change of " + workflow_->nodes()[node].command, node)) {
+    options_->showNode(workflow_.get(), node);
+    options_->showError(e.error);
+  }
+}
+
+QString HubWidget::notice() const { return notice_->text(); }
+
+void HubWidget::showNotice(const QString &text, bool bad) {
+  notice_->setText(text);
+  notice_->setStyleSheet(bad ? "color: #c62828; font-weight: bold" : "font-weight: bold");
+  notice_->setVisible(!text.isEmpty());
+}
+
+bool HubWidget::apply(const Edit &edit, const QString &what, int select, const QPointF *at) {
+  if (isRunning() || !open_) {
+    showNotice(open_ ? "The steps cannot be changed during a run." : "Open a script or start a new one first.");
+    return false;
+  }
+  if (!edit.ok()) {
+    showNotice(edit.error);
+    return false;
+  }
+  showNotice({});
+  if (edit.text != workflow_->text()) {
+    const int before = workflow_->nodes().size(), after = edit.from.size();
+    EditCommand::Side old_side{workflow_->text(), QVector<int>(before, -1), QVector<QPointF>(before), QVector<bool>(before, true)};
+    EditCommand::Side new_side{edit.text, edit.from, QVector<QPointF>(after), QVector<bool>(after, false)};
+    for (int i = 0; i < after; i++)
+      if (edit.from[i] >= 0)
+        old_side.from[edit.from[i]] = i;
+      else if (at) {
+        new_side.places[i] = *at;
+        new_side.placed[i] = true;
+        at = nullptr; // only one node there
+      }
+    undo_->push(new EditCommand(this, old_side, new_side, what));
+  }
+  canvas_->selectNode(select);
+  return true;
+}
+
+void HubWidget::replaceText(const QString &text, const QVector<int> &from, const QVector<QPointF> &places,
+                            const QVector<bool> &placed) {
+  const int selected = canvas_->selectedNode();
+  auto next = std::make_unique<Workflow>(Workflow::fromText(text, catalog_));
+  const Workflow &old = *workflow_;
+  const int size = next->nodes().size();
+  auto step = [](const Workflow &w, int node) { return w.script().statements[w.nodes()[node].statement].text; };
+  auto reads = [](const Workflow &w, int node, const QVector<int> &names) { // from which steps
+    QStringList l;
+    for (const Wire &x : w.wires())
+      if (!x.isOrder() && x.to == node)
+        l << QString("%1 %2").arg(names.isEmpty() ? x.from : names[x.from]).arg(w.nodes()[x.from].outputs[x.from_pin].file);
+    return l;
+  };
+  QVector<NodeResult> results(size);
+  QVector<bool> outdated(size, false), starts(size, false); // starts: not only because of a step before
+  QVector<int> now(old.nodes().size(), -1);
+  int show = -1;
+  for (int i = 0; i < size; i++) {
+    const int o = from[i];
+    if (o >= 0) {
+      now[o] = i;
+      results[i] = results_[o];
+      next->setPosition(i, old.nodes()[o].position);
+    }
+    else if (placed[i])
+      next->setPosition(i, places[i]);
+    if (o >= 0 && next->nodes()[i].off == old.nodes()[o].off && step(*next, i) == step(old, o) && reads(*next, i, from) == reads(old, o, {}))
+      continue;
+    if (show < 0 || o < 0) // after undo: where it changed
+      show = i;
+    outdated[i] = starts[i] = true;
+    for (int d : next->dependents(i))
+      outdated[d] = true;
+  }
+  for (int i = 0; i < next->settings().size(); i++) {
+    const Setting &s = next->settings()[i];
+    if (old.settings().size() == next->settings().size() && old.settings()[i].name == s.name && old.settings()[i].value != s.value)
+      for (int u : next->usersOf(i)) {
+        outdated[u] = starts[u] = true;
+        for (int d : next->dependents(u))
+          outdated[d] = true;
+      }
+  }
+  for (int o = 0; o < now.size(); o++)
+    if (now[o] < 0)
+      for (int d : old.dependents(o))
+        if (now[d] >= 0)
+          outdated[now[d]] = starts[now[d]] = true;
+  if (show < 0 && selected >= 0)
+    show = now[selected];
+  for (int i = 0; i < size; i++)
+    if (next->nodes()[i].off)
+      results[i] = {};
+    else if (outdated[i] && results[i].state != NodeState::None) {
+      results[i].state = NodeState::Outdated;
+      results[i].follows = !starts[i];
+    }
+  canvas_->setWorkflow(nullptr);
+  options_->showNode(nullptr, -1);
+  workflow_ = std::move(next);
+  results_ = results;
+  text_->setPlainText(text);
+  canvas_->setWorkflow(workflow_.get());
+  for (int i = 0; i < size; i++)
+    canvas_->setResult(i, results_[i]);
+  canvas_->selectNode(show);
+  checkFiles();
+  showNode(show);
+  emit changed();
+}
+
+bool HubWidget::addStep(int after, const QString &text, int from, int from_pin, const QPointF *at) {
+  Edit e = workflow_->insertStep(after, text);
+  const int added = after + 1;
+  /* the file of the wire, or of the selected step if it fits; a failure of the latter does not matter */
+  QString problem;
+  if (e.ok() && added < e.from.size()) {
+    const Workflow w = Workflow::fromText(e.text, catalog_);
+    const int source = from >= 0 ? from : after;
+    if (source >= 0) {
+      const Edit c = w.connect(source, from >= 0 ? from_pin : -1, added, -1, options_->style());
+      if (c.ok())
+        e = joinEdits(e, c);
+      else if (from >= 0)
+        problem = c.error;
+    }
+    /* what is still not set: from the nearest step before that has it */
+    const int pins = Workflow::fromText(e.text, catalog_).nodes()[added].inputs.size();
+    for (int pin = 0; pin < pins; pin++)
+      for (int k = after; k >= 0; k--) {
+        const Workflow now = Workflow::fromText(e.text, catalog_);
+        const QVector<Pin> &inputs = now.nodes()[added].inputs;
+        if (pin >= inputs.size() || !inputs[pin].file.isEmpty())
+          break;
+        const Edit c = now.connect(k, -1, added, pin, options_->style());
+        if (c.ok())
+          e = joinEdits(e, c);
+      }
+  }
+  if (!apply(e, "Adding a Step", added, at))
+    return false;
+  if (!problem.isEmpty())
+    showNotice("Added, but not connected. " + problem);
+  return true;
+}
+
+bool HubWidget::addCommand(int after, const QString &command, int from, int from_pin, const QPointF *at) {
+  return addStep(after, workflow_->newStep(command, options_->style()), from, from_pin, at);
+}
+
+void HubWidget::chooseStep() { chooseStepAt(nullptr, -1, -1); }
+
+void HubWidget::chooseStepAt(const QPointF *at, int from, int from_pin) {
+  if (isRunning() || !open_) {
+    apply({}, {}, -1); // says why
+    return;
+  }
+  const int selected = canvas_->selectedNode(), last = int(workflow_->nodes().size()) - 1;
+  AddDialog dialog(catalog_, from >= 0 ? workflow_->nodes()[from].outputs[from_pin].type : QString(), this);
+  if (dialog.exec() != QDialog::Accepted)
+    return;
+  /* files of several steps, e.g. what mbprocess writes, need the datalist too: after both */
+  int after = from >= 0 ? from : selected >= 0 ? selected : last;
+  if (!dialog.command().isEmpty())
+    addCommand(after, dialog.command(), from, from_pin, at);
+  else
+    addStep(after, dialog.text(), from, from_pin, at);
+}
+
+bool HubWidget::connectSteps(int from, int from_pin, int to, int to_pin) {
+  const Edit e = workflow_->connect(from, from_pin, to, to_pin, options_->style());
+  const bool moved = e.ok() && to < from;
+  const QString name = workflow_->nodes()[to].title;
+  if (!apply(e, "Connecting", moved ? from : to))
+    return false;
+  if (moved)
+    showNotice(name + " now runs after the step whose file it reads.", false);
+  return true;
+}
+
+bool HubWidget::disconnectWire(int wire) {
+  const Wire w = workflow_->wires()[wire];
+  const Edit e = workflow_->disconnect(w);
+  if (!apply(e, "Disconnecting", w.to))
+    return false;
+  for (const Pin &p : workflow_->nodes()[w.to].inputs)
+    if (p.is_default)
+      showNotice(QString("%1 now reads %2, which it takes if no file is set.").arg(workflow_->nodes()[w.to].command, p.file), false);
+  return true;
+}
+
+void HubWidget::deleteSelected() {
+  const QVector<int> steps = canvas_->selectedNodes();
+  if (steps.isEmpty())
+    return;
+  Edit e = workflow_->removeStep(steps.last());
+  for (int k = int(steps.size()) - 2; k >= 0 && e.ok(); k--)
+    e = joinEdits(e, Workflow::fromText(e.text, catalog_).removeStep(steps[k]));
+  apply(e, steps.size() == 1 ? QString("Deleting a Step") : QString("Deleting %1 Steps").arg(steps.size()),
+        qMin(steps.first(), int(workflow_->nodes().size() - steps.size()) - 1));
+}
+
+bool HubWidget::selectedAreOff() const {
+  const QVector<int> steps = canvas_->selectedNodes();
+  return !steps.isEmpty() && std::all_of(steps.begin(), steps.end(), [this](int i) { return workflow_->nodes()[i].off; });
+}
+
+void HubWidget::switchSelected() {
+  const QVector<int> steps = canvas_->selectedNodes();
+  if (steps.isEmpty())
+    return;
+  const bool on = selectedAreOff();
+  if (apply(workflow_->switchSteps(steps, on), QString(steps.size() == 1 ? "Switching a Step %1" : "Switching Steps %1").arg(on ? "On" : "Off"), -1))
+    canvas_->selectNodes(steps);
+}
+
+int HubWidget::oneStep() {
+  if (canvas_->selectedNodes().size() > 1)
+    showNotice("Select a single step for this.");
+  return canvas_->selectedNode();
+}
+
+void HubWidget::duplicateSelected() {
+  const int node = oneStep();
+  if (node >= 0)
+    apply(workflow_->insertStep(node, workflow_->script().statements[workflow_->nodes()[node].statement].written()), "Duplicating a Step",
+          node + 1);
+}
+
+bool HubWidget::moveSelected(int by) {
+  const int node = oneStep();
+  return node >= 0 && apply(workflow_->moveStep(node, node + by), "Moving a Step", node + by);
+}
+
+bool HubWidget::replaceSelected(const QString &text) {
+  const int node = oneStep();
+  return node >= 0 && apply(workflow_->replaceStep(node, text), "Editing a Step", node);
+}
+
+void HubWidget::editSelected() {
+  const int node = oneStep();
+  if (node < 0 || isRunning())
+    return;
+  bool ok = false;
+  const QString text = QInputDialog::getMultiLineText(this, "Edit as Text", "The step as it is in the script:",
+                                                      workflow_->script().statements[workflow_->nodes()[node].statement].text, &ok);
+  if (ok)
+    replaceSelected(text);
+}
+
+void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
+  QMenu menu;
+  const bool can = !isRunning();
+  const int several = int(canvas_->selectedNodes().size());
+  if (node >= 0 && several > 1) {
+    menu.addAction(QString("Run %1 Steps").arg(several), this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
+    menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
+    menu.addAction(QString("Delete %1 Steps").arg(several), this, &HubWidget::deleteSelected)->setEnabled(can);
+  }
+  else if (node >= 0) {
+    menu.addAction("Run This Step", this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
+    menu.addAction("Run From Here", this, &HubWidget::runFromSelected)->setEnabled(can && Runner::supported());
+    menu.addSeparator();
+    menu.addAction("Add Step After...", this, &HubWidget::chooseStep)->setEnabled(can);
+    menu.addAction("Duplicate", this, &HubWidget::duplicateSelected)->setEnabled(can);
+    menu.addAction("Edit as Text...", this, &HubWidget::editSelected)->setEnabled(can);
+    menu.addSeparator();
+    menu.addAction("Run Earlier", this, [this] { moveSelected(-1); })->setEnabled(can && node > 0);
+    menu.addAction("Run Later", this, [this] { moveSelected(1); })->setEnabled(can && node + 1 < workflow_->nodes().size());
+    menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
+    menu.addSeparator();
+    menu.addAction("Delete Step", this, &HubWidget::deleteSelected)->setEnabled(can);
+  }
+  else {
+    if (wire >= 0 && !workflow_->wires()[wire].isOrder())
+      menu.addAction("Disconnect", this, [this, wire] { disconnectWire(wire); })->setEnabled(can);
+    menu.addAction("Add Step Here...", this, [this, at] { chooseStepAt(&at, -1, -1); })->setEnabled(can);
+  }
+  menu.exec(global);
+}
+
+void HubWidget::setResult(int node, const NodeResult &result) {
+  results_[node] = result;
+  canvas_->setResult(node, result);
+}
+
+bool HubWidget::run(const QVector<int> &chosen) {
+  QString error;
+  if (isRunning())
+    return false;
+  QVector<int> steps;
+  for (int i : chosen)
+    if (!workflow_->nodes()[i].off)
+      steps << i;
+  if (steps.isEmpty() && !chosen.isEmpty()) {
+    showNotice(chosen.size() == 1 ? "This step is switched off." : "These steps are switched off.");
+    return false;
+  }
+  output_->clear();
+  if (!otherShell(workflow_->text()).isEmpty()) {
+    const QString problem = shellProblem(workflow_->text());
+    output_->appendNote(problem, kBad);
+    if (stop_at_error_->isChecked()) {
+      showNotice("Not started. " + problem + " To run it all the same, untick \"Stop at the first error\".");
+      output_->appendNote("Not started.", kBad);
+      return false;
+    }
+  }
+  QStringList problems, reasons;
+  QVector<int> wrong;
+  for (int i : steps) {
+    const QHash<int, QString> values = workflow_->problems(i);
+    QStringList found;
+    for (int k = 0; k < workflow_->nodes()[i].arguments.size(); k++)
+      if (values.contains(k))
+        found << values[k];
+    found += workflow_->missingFiles(i, steps, folder_);
+    if (found.isEmpty())
+      continue;
+    wrong << i;
+    reasons << found.first();
+    for (const QString &f : found) {
+      problems << QString("Step %1, %2: %3.").arg(i + 1).arg(workflow_->nodes()[i].command, f);
+      output_->appendNote(problems.last(), kBad);
+    }
+  }
+  if (!wrong.isEmpty() && stop_at_error_->isChecked()) {
+    for (int i = 0; i < wrong.size(); i++) {
+      NodeResult bad;
+      bad.state = NodeState::Failed;
+      bad.message = "was not started: " + reasons[i];
+      setResult(wrong[i], bad);
+    }
+    const QString more = problems.size() > 1 ? QString(" (and %1 more, see Output)").arg(problems.size() - 1) : QString();
+    showNotice("Not started. " + problems.first() + more + " To run it all the same, untick \"Stop at the first error\".");
+    output_->appendNote("Not started.", kBad);
+    canvas_->selectNode(wrong.first());
+    updateRunButtons();
+    return false;
+  }
+  showNotice({}); // the tab stays: the running line is marked in both
+  changed_only_ = false;
+  runner_->setHoldsPlots(holds_plots_);
+  const bool ok = runner_->start(*workflow_, steps, folder_, stop_at_error_->isChecked(), &error);
+  if (ok) {
+    output_->appendNote("Working folder: " + folder_);
+    if (history_.isOpen() && !record_.begin(*workflow_, steps, folder_, path_, &error))
+      output_->appendNote("No record of this run is kept. " + error, kCheck);
+    NodeResult waiting;
+    waiting.state = NodeState::Waiting;
+    run_steps_ = steps;
+    for (int i : steps)
+      setResult(i, waiting);
+  }
+  else
+    output_->appendNote("Not started. " + error, kBad);
+  updateRunButtons();
+  emit runChanged();
+  return ok;
+}
+
+void HubWidget::undo() {
+  if (!isRunning())
+    undo_->undo();
+}
+
+void HubWidget::redo() {
+  if (!isRunning())
+    undo_->redo();
+}
+
+void HubWidget::runAll() { run(0, workflow_->nodes().size() - 1); }
+
+void HubWidget::runFromSelected() {
+  if (oneStep() >= 0)
+    run(canvas_->selectedNode(), workflow_->nodes().size() - 1);
+}
+
+void HubWidget::runChangedSteps() {
+  if (isRunning())
+    return;
+  checkFiles();
+  const QVector<int> steps = History::toRun(*workflow_, results_);
+  if (steps.isEmpty()) {
+    showNotice("All results are up to date.", false);
+    return;
+  }
+  QStringList why;
+  for (int i : steps)
+    why << QString("Step %1, %2: %3").arg(i + 1).arg(workflow_->nodes()[i].title, results_[i].state == NodeState::None ? "was changed or has not run"
+                                                   : results_[i].message.isEmpty() ? "is out of date" : results_[i].message);
+  if (run(steps)) {
+    changed_only_ = true;
+    output_->appendNote(why.join('\n'));
+  }
+}
+
+void HubWidget::setKeepsRecords(bool on) {
+  if (isRunning() || on == keeps_)
+    return;
+  keeps_ = on;
+  setFolder(folder_);
+}
+
+QString HubWidget::lastRecord() const {
+  const QStringList l = QDir(recordFolder(folder_)).entryList({"*.txt"}, QDir::Files, QDir::Time);
+  return l.isEmpty() ? QString() : recordFolder(folder_) + '/' + l.first();
+}
+
+void HubWidget::checkFiles() {
+  if (isRunning() || results_.size() != workflow_->nodes().size())
+    return;
+  if (history_.isOpen()) {
+    const QVector<NodeResult> judged = history_.judge(*workflow_);
+    for (int i = 0; i < judged.size(); i++) {
+      const NodeResult &old = results_[i];
+      if (old.state == NodeState::Failed && old.message.startsWith("was not started"))
+        continue; // still to be corrected
+      NodeResult r = judged[i];
+      if (r.state == NodeState::None && old.state != NodeState::None && !workflow_->nodes()[i].off) {
+        r.state = NodeState::Outdated;
+        r.message = "was changed after it ran";
+      }
+      if (r.state != old.state || r.message != old.message || r.follows != old.follows || r.milliseconds != old.milliseconds)
+        setResult(i, r);
+    }
+  }
+  const bool look = open_ && folder_ != QDir::homePath();
+  const qsizetype locks = look ? findLocks(folder_).size() : 0;
+  locks_->setText(locks == 1 ? QString("Remove 1 Lock...") : QString("Remove %1 Locks...").arg(locks));
+  locks_->setVisible(locks > 0);
+  updateRunButtons();
+  showFiles();
+}
+
+void HubWidget::showFiles() {
+  if (tabs_->currentWidget() == results_panel_)
+    results_panel_->refresh(*workflow_, results_, folder_);
+}
+
+void HubWidget::removeLocks() {
+  if (isRunning())
+    return;
+  const QVector<LockFile> locks = findLocks(folder_);
+  if (locks.isEmpty()) {
+    showNotice("There are no lock files in the working folder.", false);
+    checkFiles();
+    return;
+  }
+  QStringList list;
+  bool running = false;
+  for (const LockFile &l : locks) {
+    running = running || l.running;
+    if (list.size() < 12)
+      list << describe(l);
+  }
+  if (locks.size() > list.size())
+    list << QString("and %1 more").arg(locks.size() - list.size());
+  QMessageBox box(running ? QMessageBox::Warning : QMessageBox::Question, "Remove Locks",
+                  running ? "Close the programs that use these files first. Without the lock two programs could change the same file."
+                          : "Remove these locks? Do this only if no program, here or on another computer, works on the files.",
+                  QMessageBox::Cancel, this);
+  box.setInformativeText(list.join('\n'));
+  QPushButton *remove = box.addButton(running ? "Remove All the Same" : "Remove", QMessageBox::AcceptRole);
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.exec();
+  if (box.clickedButton() != remove)
+    return;
+  int gone = 0;
+  for (const LockFile &l : locks)
+    gone += QFile::remove(l.path);
+  checkFiles();
+  showNotice(gone == locks.size() ? (gone == 1 ? QString("1 lock file was removed.") : QString("%1 lock files were removed.").arg(gone))
+                                  : QString("%1 of %2 lock files could not be removed.").arg(locks.size() - gone).arg(locks.size()),
+             gone != locks.size());
+}
+
+void HubWidget::runSelected() {
+  if (!canvas_->selectedNodes().isEmpty())
+    run(canvas_->selectedNodes());
+}
+
+void HubWidget::stop() { runner_->stop(); }
+
+void HubWidget::updateRunButtons() {
+  const bool running = isRunning(), can = Runner::supported() && !running && !workflow_->nodes().isEmpty();
+  const bool selected = canvas_->selectedNode() >= 0;
+  run_all_->setEnabled(can);
+  add_step_->setEnabled(open_ && !running);
+  run_from_->setEnabled(can && selected);
+  const int several = int(canvas_->selectedNodes().size());
+  run_one_->setText(several > 1 ? QString("Run %1 Steps").arg(several) : QString("Run This Step"));
+  run_one_->setEnabled(can && several > 0);
+  const qsizetype changed_steps = running || results_.size() != workflow_->nodes().size() ? 0 : History::toRun(*workflow_, results_).size();
+  run_changed_->setEnabled(can && changed_steps > 0);
+  QStringList starts;
+  for (int i = 0; i < results_.size() && !running; i++)
+    if (results_[i].state == NodeState::Outdated && !results_[i].follows && starts.size() < 12)
+      starts << QString("Step %1, %2: %3").arg(i + 1).arg(workflow_->nodes()[i].title, results_[i].message.isEmpty() ? "out of date" : results_[i].message);
+  run_changed_->setToolTip("Runs the steps that were changed, have not run, failed or are out of date,\nbecause a file they read or a step before them is newer." +
+                           (starts.isEmpty() ? QString() : "\n\nIt started here:\n" + starts.join('\n')));
+  run_changed_->setText(changed_steps > 0 ? QString("Run What Changed (%1)").arg(changed_steps) : QString("Run What Changed"));
+  locks_->setEnabled(!running);
+  stop_->setEnabled(running);
+  change_folder_->setEnabled(!running);
+  stop_at_error_->setEnabled(!running);
+  options_->setEditable(!running);
+  output_->setInputEnabled(running);
+}
+
+void HubWidget::showNode(int node) {
+  if (node >= 0 && !text_->hasFocus() && running_node_ < 0) {
+    const Statement &s = workflow_->script().statements[workflow_->nodes()[node].statement];
+    text_->setTextCursor(QTextCursor(text_->document()->findBlockByNumber(s.first_line - 1)));
+    text_->centerCursor();
+  }
+  markLines();
+  options_->showNode(workflow_.get(), node, int(canvas_->selectedNodes().size()));
+  updateRunButtons();
+  results_panel_->selectNode(node);
+}
+
+void HubWidget::markLines() {
+  QList<QTextEdit::ExtraSelection> marks;
+  auto mark = [&](int node, const QColor &color) {
+    if (node < 0 || node >= workflow_->nodes().size())
+      return;
+    const Statement &s = workflow_->script().statements[workflow_->nodes()[node].statement];
+    for (int l = s.first_line; l <= s.last_line; l++) {
+      QTextEdit::ExtraSelection e;
+      e.format.setProperty(QTextFormat::FullWidthSelection, true);
+      e.format.setBackground(color);
+      e.cursor = QTextCursor(text_->document()->findBlockByNumber(l - 1));
+      marks << e;
+    }
+  };
+  QColor selected = palette().color(QPalette::Highlight);
+  selected.setAlpha(running_node_ < 0 ? 80 : 30); // the running step stands out
+  for (int i : canvas_->selectedNodes())
+    if (i != running_node_)
+      mark(i, selected);
+  mark(running_node_, kRunningLine);
+  text_->setExtraSelections(marks);
+}
+
+void HubWidget::setRunningNode(int node) {
+  running_node_ = node;
+  markLines();
+  if (node < 0 || !canvas_->followsRun())
+    return;
+  /* only the view moves, not the cursor or what the person has selected */
+  const Statement &s = workflow_->script().statements[workflow_->nodes()[node].statement];
+  QScrollBar *bar = text_->verticalScrollBar(); // counts lines
+  const int lines = text_->viewport()->height() / qMax(1, text_->fontMetrics().lineSpacing());
+  if (s.first_line - 1 < bar->value() || s.last_line > bar->value() + lines)
+    bar->setValue(qMin(s.first_line - 1, (s.first_line + s.last_line - 1 - lines) / 2));
+}
+
+} // namespace hub

@@ -1,0 +1,36 @@
+{
+ "command": "mblist",
+ "title": "List soundings",
+ "common": [
+  "input",
+  "output-format",
+  "output-file",
+  "decimate",
+  "dump-mode",
+  "check-mode",
+  "bounds",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Secondary file",
+   "type": "text",
+   "file": "{secondary-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{output-file|>}"
+  }
+ ],
+ "new_output": "soundings.txt"
+}

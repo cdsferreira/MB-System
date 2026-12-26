@@ -1,0 +1,77 @@
+{
+ "command": "mbbackclass",
+ "title": "Classify seafloor",
+ "common": [
+  "samples",
+  "level-grid",
+  "theme-grid",
+  "label-column",
+  "grain-columns",
+  "area",
+  "output",
+  "combine",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Samples",
+   "type": "text",
+   "file": "{samples}"
+  },
+  {
+   "name": "Backscatter grid",
+   "type": "grid",
+   "file": "{level-grid}"
+  },
+  {
+   "name": "Theme grid",
+   "type": "grid",
+   "file": "{theme-grid}",
+   "main": false
+  },
+  {
+   "name": "Class names",
+   "type": "text",
+   "file": "{class-map}",
+   "main": false
+  },
+  {
+   "name": "Training areas",
+   "type": "text",
+   "file": "{training-areas}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Class map",
+   "type": "grid",
+   "file": "{output:mbbackclass}_level.grd",
+   "when": "level-grid",
+   "unless": "area"
+  },
+  {
+   "name": "Class map of themes",
+   "type": "grid",
+   "file": "{output:mbbackclass}_theme.grd",
+   "main": false,
+   "when": "theme-grid",
+   "unless": "area"
+  },
+  {
+   "name": "Combined class map",
+   "type": "grid",
+   "file": "{output:mbbackclass}_combined.grd",
+   "main": false,
+   "when": "combine",
+   "unless": "area"
+  },
+  {
+   "name": "Color table",
+   "type": "palette",
+   "file": "{output:mbbackclass}.cpt",
+   "main": false
+  }
+ ],
+ "repeatable": true
+}

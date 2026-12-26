@@ -1,0 +1,88 @@
+{
+ "command": "mbsslayout",
+ "title": "Lay out sidescan",
+ "common": [
+  "input",
+  "platform-file",
+  "topo-grid-file",
+  "swath-width",
+  "line-route",
+  "output-name1",
+  "output-name2",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{platform-file}",
+   "main": false
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{topo-grid-file}"
+  },
+  {
+   "name": "Route",
+   "type": "route",
+   "file": "{line-route}",
+   "main": false
+  },
+  {
+   "name": "Line times",
+   "type": "text",
+   "file": "{line-time-list}",
+   "main": false
+  },
+  {
+   "name": "Line positions",
+   "type": "text",
+   "file": "{line-position-list}",
+   "main": false
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{nav-file}",
+   "main": false
+  },
+  {
+   "name": "Sensor depth",
+   "type": "text",
+   "file": "{sensordepth-file}",
+   "main": false
+  },
+  {
+   "name": "Altitude",
+   "type": "text",
+   "file": "{altitude-file}",
+   "main": false
+  },
+  {
+   "name": "Heading",
+   "type": "text",
+   "file": "{heading-file}",
+   "main": false
+  },
+  {
+   "name": "Attitude",
+   "type": "text",
+   "file": "{attitude-file}",
+   "main": false
+  },
+  {
+   "name": "Sound speed",
+   "type": "text",
+   "file": "{soundspeed-file}",
+   "main": false
+  }
+ ],
+ "outputs": []
+}

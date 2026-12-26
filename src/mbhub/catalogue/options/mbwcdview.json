@@ -1,0 +1,284 @@
+{
+ "command": "mbwcdview",
+ "summary": "Display water column data, one swath at a time and as a curtain",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "The swath file to open. For Kongsberg data either the *.kmwcd or the *.kmall, or the *.wcd or the *.all, of a survey line; the other file is found as described above. For Reson 7k data the *.s7k file. For R2Sonic data the *.wc file. A datalist opens its first file. The file name may also be given as the last argument."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "The MBIO format of the input file. By default it is taken from the file name; *.kmwcd files are read as format 261, *.wcd files as format 58, *.s7k files as format 89 and R2Sonic *.wc files (whose first packet is a WCD0 packet) as format 271.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "ping",
+   "short": "Pp",
+   "argument": "required",
+   "value": "index",
+   "help": "The water column ping (counted from 0) shown first, exported or summarized. Default: 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "swath",
+   "short": "S",
+   "argument": "required",
+   "value": "index",
+   "help": "With --export, the swath of the ping (0 is the aftmost swath in multiple swath modes). Default: the first swath.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "bottom",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --export, draw the soundings of the matching survey ping."
+  },
+  {
+   "long": "wc-bottom",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --export, draw the bottom detections recorded in the water column."
+  },
+  {
+   "long": "straight",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --export, use straight rays instead of ray tracing."
+  },
+  {
+   "long": "export",
+   "short": "",
+   "argument": "required",
+   "value": "image.png",
+   "help": "Write an image of one swath at 1:1 (PNG or JPEG by the file name) and exit without opening a window."
+  },
+  {
+   "long": "export-curtain",
+   "short": "",
+   "argument": "required",
+   "value": "image.png",
+   "help": "Write an image of the curtain (PNG or JPEG by the file name), with a line at the ping given by --ping, and exit without opening a window. With --export both images are written."
+  },
+  {
+   "long": "beams",
+   "short": "",
+   "argument": "required",
+   "value": "first/last",
+   "help": "The range of beams (numbers counted from 0 within each swath) in the curtain; the wedge view dims the others. Default: all beams."
+  },
+  {
+   "long": "combine",
+   "short": "",
+   "argument": "required",
+   "value": "mean|max",
+   "help": "How the curtain combines the samples of a depth cell: the mean of their linear power or the strongest. Default: mean."
+  },
+  {
+   "long": "palette",
+   "short": "",
+   "argument": "required",
+   "value": "viridis|haxby|grayscale|rainbow",
+   "help": "The colour palette of the amplitudes. Default: viridis."
+  },
+  {
+   "long": "curtain",
+   "short": "",
+   "argument": "required",
+   "value": "below|beside|off",
+   "help": "Where the window shows the curtain. Default: below."
+  },
+  {
+   "long": "exaggeration",
+   "short": "",
+   "argument": "required",
+   "value": "value",
+   "help": "The vertical exaggeration of the curtain, metres per pixel along track over metres per pixel in depth. Default: 1 (1:1)."
+  },
+  {
+   "long": "size",
+   "short": "",
+   "argument": "required",
+   "value": "widthxheight",
+   "help": "The size in pixels of the exported images. Default: 1400x900."
+  },
+  {
+   "long": "range",
+   "short": "",
+   "argument": "required",
+   "value": "min/max",
+   "help": "The amplitude range (dB) of the colour palette in the exported images and 3D files, and with --export-3d the samples exported. Default: the amplitude range of the file, all samples."
+  },
+  {
+   "long": "export-3d",
+   "short": "",
+   "argument": "required",
+   "value": "fan|curtain|both|bottom[,...]",
+   "help": "Write the fans, the curtain or both as 3D points (see DESCRIPTION) and exit without opening a window; with --export or --export-curtain the images are written too. A comma separated list may name several; bottom (single beam echosounder files only) writes the detected bottom."
+  },
+  {
+   "long": "export-3d-name",
+   "short": "",
+   "argument": "required",
+   "value": "name",
+   "help": "The start of the names of the 3D files, which may include a directory. Default: the input file name without its extension, in the current directory."
+  },
+  {
+   "long": "pings",
+   "short": "",
+   "argument": "required",
+   "value": "current|first/last[/step]",
+   "help": "The water column pings (counted from 0) of the 3D export: the ping of --ping, or the pings first to last, every step-th. The curtain gets the columns of these pings. Default: current, for single beam echosounder files all pings."
+  },
+  {
+   "long": "format-3d",
+   "short": "",
+   "argument": "required",
+   "value": "vec,ply,las",
+   "help": "The formats of the 3D export, one or more separated by commas. Default: vec."
+  },
+  {
+   "long": "budget",
+   "short": "",
+   "argument": "required",
+   "value": "points",
+   "help": "The most points written for the fans and for the curtain; above it every n-th selected point is kept. Default: 0, all points."
+  },
+  {
+   "long": "lasso",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "Export only the samples in the polygons of a lasso file, as the window saves it: lines fan or curtain each start a polygon, followed by lines of x and depth in metres (across track for the fan view, along track for the curtain); # starts a comment. A fan sample is exported when it lies in a fan polygon (or there is none) and its ping and depth lie in a curtain polygon (or there is none); a curtain cell when it lies in a curtain polygon."
+  },
+  {
+   "long": "channel",
+   "short": "",
+   "argument": "required",
+   "value": "index",
+   "help": "For single beam echosounder files: the channel (frequency) shown in the curtain and exported, counted from 0 as --dump lists them (default: the first). It is the beam range index/index; with --beams the channels of a range are combined instead. Not allowed for other files."
+  },
+  {
+   "long": "value",
+   "short": "",
+   "argument": "required",
+   "value": "sv|pr|ts|along|athwart|envelope|amplitude",
+   "help": "For single beam echosounder files: the volume backscattering strength Sv (default), the received power Pr, the target strength TS, or the alongship or athwartship split-beam angle. For sub-bottom profiler SEG-Y files: the envelope (default) or the amplitude of the traces, in dB. A value of the other kind of file gives that file's default. The swath image of --export and the fans of --export-3d are refused for these files, which have no wedge view."
+  },
+  {
+   "long": "heave",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "For single beam echosounder files: place the samples with the heave recorded with each ping (default) or without it."
+  },
+  {
+   "long": "curtain-axis",
+   "short": "",
+   "argument": "required",
+   "value": "auto|distance|ping",
+   "help": "The curtain's along axis (see DESCRIPTION), also of --export-curtain, whose image shows the whole curtain on a ping axis unless --exaggeration is given, and of the lasso of --export-3d. Default: auto."
+  },
+  {
+   "long": "no-heave",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "sound-speed",
+   "short": "",
+   "argument": "required",
+   "value": "m/s",
+   "help": "For sub-bottom profiler SEG-Y files: the sound speed (1000 to 2000 m/s) that turns the times of the samples into depths, in place of the one of MB-System's own SEG-Y files or 1500 m/s."
+  },
+  {
+   "long": "segy-coordinates",
+   "short": "",
+   "argument": "required",
+   "value": "auto|arcsec|degrees|dms|projection",
+   "help": "For SEG-Y files: the units of the trace coordinates, in place of those the trace headers state (auto, the default): seconds of arc, decimal degrees, degrees, minutes and seconds (+-DDDMMSS.ss), or projected X/Y coordinates in the given projection (UTM31N, EPSG:32631, ...), turned into longitude and latitude."
+  },
+  {
+   "long": "segy-scalar",
+   "short": "",
+   "argument": "required",
+   "value": "scalar",
+   "help": "For SEG-Y files: the coordinate scalar of every trace, in place of the one of the trace headers (a multiplier if positive, a divisor if negative, 1 if 0)."
+  },
+  {
+   "long": "segy-source-depth",
+   "short": "",
+   "argument": "required",
+   "value": "m",
+   "help": "For SEG-Y and PARASOUND PS3 files: the source (transducer) depth of every trace in metres, in place of the one of the trace headers."
+  },
+  {
+   "long": "segy-water-depth",
+   "short": "",
+   "argument": "required",
+   "value": "surface|transducer",
+   "help": "For SEG-Y and PARASOUND PS3 files: whether the water depth of the trace headers (the bottom line) is below the surface (default) or below the source, as Atlas PARASOUND and Kongsberg TOPAS exports write it."
+  },
+  {
+   "long": "nav",
+   "short": "",
+   "argument": "required",
+   "value": "file",
+   "help": "For sub-bottom files (SEG-Y, PARASOUND PS3, EdgeTech JSF, Reson 7k): the positions of the traces from a navigation file, interpolated linearly at their times, in place of those of the traces; traces outside the file's times get none. Each line holds an ISO 8601 time (2026-05-30T04:06:00.93Z), longitude and latitude, as the R2R navigation files (*.r2rnav) do; or year, month, day, hour, minute, second, seconds since 1970, longitude and latitude, as MB-System navigation; or seconds since 1970, longitude and latitude. Fields are separated by spaces, tabs or commas; lines starting with # or // are left out. Knudsen SEG-Y files, for example, hold no positions."
+  },
+  {
+   "long": "slant-range",
+   "short": "",
+   "argument": "required",
+   "value": "min/max",
+   "help": "For swath files: the water column from min to max metres along every beam, as the range from the transducer (the one-way travel time of a sample times the sound speed at the transducer), so that every beam is cut at the same distance, in the wedge view, the curtain, the images and the 3D export. The window starts with these values (the Range controls). Default: all."
+  },
+  {
+   "long": "dump",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Print a summary of the survey line and exit: the files found, the numbers of pings, matched pings and position records, the amplitude range and fill value, the longest slant range and the top of the default depth window, the position, speed, course, heading and transducer depth (interpolated for a water column ping without a survey ping) at the ping given by --ping, the curtain of the beams of --beams (columns, depth cells and their height, the cells with a value and the along-track length), and the depth ratio and across track difference between the bottom detections of the water column and the soundings, for straight and for ray traced geometry, over every tenth water column ping. Each beam's detection is compared with the sounding (not null) whose two-way travel time (from mb_ttimes, see mbio(3)) is nearest to its own among those seen within 10 degrees of its direction in straight geometry: the detection recorded with the water column is the sonar's own detection of the beam, so its travel time finds the beam's sounding however the soundings are ordered (extra and multiple detections, several receive fans, lost water column datagrams) and positioned. Of several soundings as near in time, where the ping gives its detections in fractions of a sample (Kongsberg *.kmall, Reson 7k), within the float precision of the travel times, the one nearest in direction is taken; where it gives them in whole samples (*.all and *.wcd, *.kmall water column datagrams of version 0), within a sample, the one whose beam angle (mb_ttimes) is nearest to the beam's own, unless the ping's beam angles disagree with those of the water column by more than half the beam spacing (as MBIO's for *.kmall, computed with the roll at the echo, can), and then again the one nearest in direction. The summary says how many beams were compared each way. The same pairs serve both geometries."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Print the program name and version, and with --export, --export-curtain and --export-3d what was written."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Print the usage message and exit."
+  },
+  {
+   "long": "renderer",
+   "short": "",
+   "argument": "required",
+   "value": "auto|metal|d3d11|d3d12|vulkan|opengl|legacy-gl|null",
+   "help": "Chooses how the swath is drawn, with the values of MB_RENDERER (see ENVIRONMENT), which it overrides. The value can also follow as the next argument (--renderer metal); if the option is given more than once, the last one counts. An unknown or missing value is a usage error. The option has no short form and cannot be abbreviated, and it is looked for before the other options: an input file whose name is --renderer or begins with --renderer= is given as ./--renderer...."
+  }
+ ],
+ "window": true
+}

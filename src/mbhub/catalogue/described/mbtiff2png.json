@@ -1,0 +1,35 @@
+{
+ "command": "mbtiff2png",
+ "title": "GeoTIFF to PNG",
+ "common": [
+  "input",
+  "world",
+  "output",
+  "transparency-white",
+  "transparency-black",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{input}"
+  },
+  {
+   "name": "World file",
+   "type": "text",
+   "file": "{world}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{output}",
+   "suffix": ".png",
+   "else": "{input}",
+   "strip": "\\.tiff?$"
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "command": "mblevitus",
+ "summary": "Create a water velocity profile which is representative of the mean annual water column for a specified 1 degree by 1 degree region",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "location",
+   "short": "Rr",
+   "argument": "required",
+   "value": "lon/lat",
+   "help": "Sets the longitude and latitude of the location of the water velocity profile.  Whole degrees should be used, as the database has a 1 degree by 1 degree resolution. Default: lon=0, lat=0."
+  },
+  {
+   "long": "output-file",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the output file for the water velocity profile. Default: outfile = \"velocity\"."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mblevitus outputs only a minor bit of information to the stdout stream.  If the -V flag is given, then mblevitus works in a \"verbose\" mode and also outputs the program version being used and the complete water column structure used to calculate the water velocity profile."
+  }
+ ]
+}

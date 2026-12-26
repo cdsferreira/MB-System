@@ -1,0 +1,23 @@
+{
+ "command": "mbfnv2navlab",
+ "title": "Fnv to NavLab",
+ "common": [
+  "input",
+  "output",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{input|<}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "NavLab file",
+   "type": "navlab",
+   "file": "{output|>}"
+  }
+ ]
+}

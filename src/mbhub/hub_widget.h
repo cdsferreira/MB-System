@@ -1,0 +1,169 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  hub_widget.h  26/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* The Central Hub as a widget that another program can hold: workflow, options, script and output. */
+#ifndef HUB_WIDGET_H_
+#define HUB_WIDGET_H_
+
+#include <memory>
+
+#include <QPointF>
+#include <QVector>
+#include <QWidget>
+
+#include "hub_history.h"
+#include "hub_runner.h"
+#include "hub_workflow.h"
+
+class QCheckBox;
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QTabWidget;
+class QUndoStack;
+
+namespace hub {
+
+class Canvas;
+class OptionsPanel;
+class OutputPanel;
+class ResultsPanel;
+
+class HubWidget : public QWidget {
+  Q_OBJECT
+public:
+  explicit HubWidget(QWidget *parent = nullptr);
+  ~HubWidget() override; // stops a run
+
+  bool openScript(const QString &path, QString *error);
+  /* the script and, beside it, the node positions */
+  bool saveScript(const QString &path, QString *error);
+  void newScript(const QString &text = "#!/bin/bash\n"); // other text counts as not saved // empty, without a file
+  bool isOpen() const { return open_; }
+  const QString &path() const { return path_; } // empty: not saved yet
+  bool isModified() const;
+  const Workflow &workflow() const { return *workflow_; }
+
+  /* where the script runs: the folder of the script, unless changed */
+  const QString &folder() const { return folder_; }
+  void setFolder(const QString &folder);
+  void editSetting(int setting, const QString &value);
+  bool run(int first, int last) { return run(stepRange(first, last)); }
+  bool run(const QVector<int> &steps); // in the order of the script; shows a message in the output if it cannot start
+  bool isRunning() const { return runner_->isRunning(); }
+  const NodeResult &result(int node) const { return results_[node]; }
+
+  Canvas *canvas() const { return canvas_; }
+  OptionsPanel *options() const { return options_; }
+  OutputPanel *output() const { return output_; }
+  Runner *runner() const { return runner_; }
+  const QUndoStack *undoStack() const { return undo_; } // to change it: undo() and redo()
+
+  /* Changes of the steps, each with undo. They return false and show why if not possible. */
+  bool addStep(int after, const QString &text, int from = -1, int from_pin = -1, const QPointF *at = nullptr);
+  bool addCommand(int after, const QString &command, int from = -1, int from_pin = -1, const QPointF *at = nullptr);
+  bool connectSteps(int from, int from_pin, int to, int to_pin);
+  bool disconnectWire(int wire);
+  bool moveSelected(int by);
+  bool replaceSelected(const QString &text);
+  QString notice() const; // the message shown above the workflow
+
+public slots:
+  void chooseStep(); // asks which one, and adds it after the selected step
+  void deleteSelected();
+  void switchSelected(); // off, or on again if all are off
+  bool selectedAreOff() const;
+  void duplicateSelected();
+  void editSelected(); // asks for the text of the step
+  void undo(); // not during a run: its steps would be others
+  void redo();
+  void runAll();
+  void runFromSelected();
+  void runChangedSteps(); // what is out of date, was changed or has not run
+  void runSelected(); // one or several
+  void stop();
+  /* Writes a record of each run into the working folder, and remembers there which steps ran, so
+   * that the Hub knows also later what is out of date. Off unless the program asks for it. */
+  void setKeepsRecords(bool on);
+  /* plots that the scripts would open during a run stay closed; the tab Results shows them */
+  void setHoldsPlots(bool on) { holds_plots_ = on; }
+  bool keepsRecords() const { return keeps_; }
+  QString lastRecord() const; // the newest record of the working folder
+  void checkFiles();          // looks again what is out of date, after a change outside of the Hub
+  void removeLocks();         // shows the lock files and asks
+  ResultsPanel *results() const { return results_panel_; }
+  const Catalog &catalog() const { return catalog_; }
+
+signals:
+  void changed(); // another script, saved, edited, or a node moved
+  void runChanged();
+
+private:
+  friend class EditCommand;
+  void showNode(int node);
+  void showFiles(); // the thumbnails, if they are in view
+  void markLines(); // of the selected and the running step in the script
+  void setRunningNode(int node); // -1: none
+  void editArguments(int node, const QVector<Argument> &arguments);
+  /* another text; from: for each new node the old one, or -1 with its place */
+  void replaceText(const QString &text, const QVector<int> &from, const QVector<QPointF> &places, const QVector<bool> &placed);
+  bool apply(const Edit &edit, const QString &what, int select, const QPointF *at = nullptr);
+  void chooseStepAt(const QPointF *at, int from, int from_pin);
+  void showMenu(QPoint global, QPointF at, int node, int wire);
+  void showNotice(const QString &text, bool bad = true);
+  void showWorkflow(std::unique_ptr<Workflow> next, const QString &path, const QString &folder);
+  void setResult(int node, const NodeResult &result);
+  void updateRunButtons();
+  int oneStep(); // the selected one; -1, with a message if there are several
+
+  Catalog catalog_;
+  QString catalog_error_;
+  std::unique_ptr<Workflow> workflow_;
+  QString path_, folder_;
+  int running_node_ = -1;
+  History history_;
+  RunRecord record_;
+  bool keeps_ = false, holds_plots_ = false;
+  QDateTime step_start_;
+  bool changed_only_ = false; // the last run was runChangedSteps()
+  ResultsPanel *results_panel_;
+  QPushButton *run_changed_, *locks_;
+  bool moved_ = false, open_ = false;
+  QVector<NodeResult> results_;
+  QVector<int> run_steps_; // of the last run
+  Runner *runner_;
+  QUndoStack *undo_;
+  Canvas *canvas_;
+  OptionsPanel *options_;
+  OutputPanel *output_;
+  QPlainTextEdit *text_;
+  QTabWidget *tabs_;
+  QPushButton *run_all_, *run_from_, *run_one_, *stop_, *change_folder_;
+  QCheckBox *stop_at_error_;
+  QLabel *folder_label_, *notice_;
+  QPushButton *add_step_;
+};
+
+} // namespace hub
+
+#endif

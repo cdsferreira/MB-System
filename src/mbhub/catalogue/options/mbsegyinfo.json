@@ -1,0 +1,53 @@
+{
+ "command": "mbsegyinfo",
+ "summary": "Output some basic statistics of segy format seismic data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input segy seismic data filename. Default: infile = \"stdin\"."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0 (as set by mbdefaults).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-file",
+   "short": "Oo",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes the program output to be directed to \".sinf\" files rather than to stdout. Each \".sinf\" file is named using the original data file path with an \".sinf\" suffix appended."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsegyinfo only prints out the statistics obtained by reading all of the data.  If the -V flag is given, then mbsegyinfo works in a \"verbose\" mode and outputs the program version being used and all read error status messages."
+  },
+  {
+   "long": "",
+   "short": "Ww",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  }
+ ]
+}

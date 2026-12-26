@@ -1,0 +1,147 @@
+{
+ "command": "mbbackara",
+ "summary": "Computes Angular Range Analysis parameters of seafloor patches from backscatter angular responses, and groups the patches into acoustic themes",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "average",
+   "short": "Mm",
+   "argument": "required",
+   "value": "db|linear",
+   "help": "Means of the values in dB (db, the default, as in the papers), or of the linear intensities, given in dB (linear). Slopes and intercepts are fitted to the bin means of the chosen kind."
+  },
+  {
+   "long": "correction",
+   "short": "Ff",
+   "argument": "required",
+   "value": "file",
+   "help": "With --themes, writes the theme correction file file and its grids file_theme.grd and file_conf.grd; see DESCRIPTION and THEME CORRECTION FILE."
+  },
+  {
+   "long": "correction-blend",
+   "short": "Uu",
+   "argument": "required",
+   "value": "confidence|none",
+   "help": "The blend weight of the theme tables: the confidence of each cell (the default), or 1 in every cell with a theme (none: the theme tables alone)."
+  },
+  {
+   "long": "correction-response",
+   "short": "Qq",
+   "argument": "required",
+   "value": "file",
+   "help": "The angular response file from which the tables of the correction file are made; it must hold the windows of the input. The option may be repeated. Default: the input files."
+  },
+  {
+   "long": "data-kind",
+   "short": "Aa",
+   "argument": "required",
+   "value": "kind",
+   "help": "Use the beam amplitude windows (kind = 1, the default) or the sidescan windows (kind = 2) of the response files."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "An angular response file written by mbbackangle --response. The option may be repeated; all patches of all files then share one trend line."
+  },
+  {
+   "long": "intercepts",
+   "short": "Cc",
+   "argument": "required",
+   "value": "near/far",
+   "help": "The angles (degrees from the vertical) of the near and far intercepts. Default: 10/40."
+  },
+  {
+   "long": "min-count",
+   "short": "Nn",
+   "argument": "required",
+   "value": "count",
+   "help": "The number of values a range needs. Default: 50."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "The output file. Default: the first input file with \".ara\" appended."
+  },
+  {
+   "long": "points",
+   "short": "Pp",
+   "argument": "required",
+   "value": "prefix",
+   "help": "Also writes one file per parameter, named prefix_parameter.xyz, with longitude, latitude and value of each patch, for gridding or plotting with GMT."
+  },
+  {
+   "long": "ranges",
+   "short": "Rr",
+   "argument": "required",
+   "value": "near/far/outer/max",
+   "help": "The limits of the angle ranges (degrees from the vertical): the near range from near to far, the far range from far to outer and the outer range from outer to max. Default: 0/25/55/85."
+  },
+  {
+   "long": "theme-cell",
+   "short": "Dd",
+   "argument": "required",
+   "value": "metres",
+   "help": "The cell size of the theme grid in metres (converted to degrees at the mean latitude). Default: a fifth of the median distance between neighbouring patch centres."
+  },
+  {
+   "long": "theme-distance",
+   "short": "Ll",
+   "argument": "required",
+   "value": "metres",
+   "help": "The largest distance in metres from a grid cell to its patch centre, for both the --theme-grid map and the grid of the correction file. Default: for the map, twice the median distance between neighbouring patch centres; for the correction file, the larger of that and 1.25 times the 95th percentile of the patches' distance from the track. Both defaults need the pairwise distances, which are computed only for up to 50000 patches; above that both options must be given."
+  },
+  {
+   "long": "theme-grid",
+   "short": "Gg",
+   "argument": "required",
+   "value": "file",
+   "help": "With --themes, writes the theme grid to file."
+  },
+  {
+   "long": "theme-response",
+   "short": "Ee",
+   "argument": "required",
+   "value": "file",
+   "help": "With --themes, the file for the angular responses of the themes. Default: the output file with \"_themes.bar\" appended."
+  },
+  {
+   "long": "theme-smooth",
+   "short": "Ss",
+   "argument": "required",
+   "value": "neighbours",
+   "help": "Each patch takes the majority theme of itself and its neighbours nearest patches (0 to 100; 0 keeps the k-means themes). Default: 6. The same number of nearest patches gives the confidence of the correction file (at least one). Smoothing needs the pairwise distances (up to 50000 patches)."
+  },
+  {
+   "long": "themes",
+   "short": "Kk",
+   "argument": "required",
+   "value": "k",
+   "help": "Groups the patches into k acoustic themes (2 to 50); see DESCRIPTION."
+  },
+  {
+   "long": "trend",
+   "short": "Tt",
+   "argument": "required",
+   "value": "all|robust",
+   "help": "The trend line from all patches (default) or robust (see DESCRIPTION)."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbbackara works quietly. The -V option causes it to print the numbers of windows and patches and the trend line."
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "command": "mbbackara",
+ "title": "Acoustic themes",
+ "common": [
+  "input",
+  "output",
+  "data-kind",
+  "themes",
+  "theme-grid",
+  "theme-response",
+  "correction",
+  "points",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Angular response",
+   "type": "response",
+   "file": "{input}"
+  },
+  {
+   "name": "Response for correction",
+   "type": "response",
+   "file": "{correction-response}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Parameters",
+   "type": "text",
+   "file": "{output}",
+   "else": "{input}.ara"
+  },
+  {
+   "name": "Theme grid",
+   "type": "grid",
+   "file": "{theme-grid}"
+  },
+  {
+   "name": "Theme responses",
+   "type": "response",
+   "file": "{theme-response}",
+   "main": false
+  },
+  {
+   "name": "Theme correction",
+   "type": "theme correction",
+   "file": "{correction}",
+   "main": false
+  }
+ ],
+ "repeatable": true
+}

@@ -1,0 +1,62 @@
+{
+ "command": "mbroutetime",
+ "summary": "Program to output a list of the times when a survey passes the waypoints of a planned survey route",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes mbroutetime to print out status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format for the input swath data using MBIO integer format identifiers. This program uses the MBIO library and will read any swath format supported by MBIO. A list of the swath data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read any swath format supported by MBIO. A list of the swath data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "waypointtimefile",
+   "help": "Sets the name of the output file listing, for each route waypoint reached, the longitude, latitude, and time (in decimal epoch seconds) at which the survey passed that waypoint. Default: waypointtimefile is the input file or datalist name (set with the -I option) with the suffix \"_wpttime_d.txt\" appended."
+  },
+  {
+   "long": "range-threshold",
+   "short": "Uu",
+   "argument": "required",
+   "value": "rangethreshold",
+   "help": "Sets the distance in meters that the survey navigation must come within a route waypoint for that waypoint to be considered reached. Default: rangethreshold = 25.0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "route-file",
+   "short": "Rr",
+   "argument": "required",
+   "value": "routefile",
+   "help": "Sets the name of the input MBgrdviz route file containing the planned survey waypoints against which the survey data are checked. This option is required."
+  }
+ ]
+}

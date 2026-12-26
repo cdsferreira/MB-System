@@ -1,0 +1,136 @@
+{
+ "command": "mbvelocitytool-qt",
+ "summary": "Interactive water sound velocity profile editor (Qt6 version)",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Swath file to read at startup."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "The MBIO format id of the swath file. Default: 0, the format is found from the file name, and the program asks for it in the window if the name does not tell.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Pings before this time are ignored. Default: 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "Pings after this time are ignored. Default: 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "display-svp-file",
+   "short": "Ss",
+   "argument": "required",
+   "value": "svpfile",
+   "help": "A display profile to read at startup."
+  },
+  {
+   "long": "edit-svp-file",
+   "short": "Ww",
+   "argument": "required",
+   "value": "svpfile",
+   "help": "The editable profile to read at startup. The first residuals are calculated with it."
+  },
+  {
+   "long": "dump",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Without a window: load the data, raytrace it through the editable profile, and print the profiles found, the number of rays that failed or stopped at the bottom of the profile, and the table of beam residuals."
+  },
+  {
+   "long": "raypaths",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --dump, also print the points of the raypaths."
+  },
+  {
+   "long": "angle-mode",
+   "short": "",
+   "argument": "required",
+   "value": "mode",
+   "help": "The angle mode: 0 do not change the beam angles, 1 adjust them using Snell's law, 2 adjust them using the sonar geometry. Default: 1."
+  },
+  {
+   "long": "threads",
+   "short": "",
+   "argument": "required",
+   "value": "number",
+   "help": "The number of threads for Reprocess. Default: 0, half of the processors, or two thirds of them from 12 on. The result does not depend on this number."
+  },
+  {
+   "long": "save-edit-svp",
+   "short": "",
+   "argument": "required",
+   "value": "svpfile",
+   "help": "Without a window: write the editable profile to this file."
+  },
+  {
+   "long": "save-swath-svp",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Without a window: do what Save Swath SVP File does, below."
+  },
+  {
+   "long": "save-residuals",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Without a window: do what Save Residuals As Offsets does, below."
+  },
+  {
+   "long": "export",
+   "short": "",
+   "argument": "required",
+   "value": "image.png",
+   "help": "Without showing a window: load the data, raytrace it, and write an image of the window."
+  },
+  {
+   "long": "size",
+   "short": "",
+   "argument": "required",
+   "value": "widthxheight",
+   "help": "The size of the image of --export. Default: 1016x668."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Print the program version and, when given again, debugging information from MBIO."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Print a description of the program and exit."
+  }
+ ],
+ "window": true
+}

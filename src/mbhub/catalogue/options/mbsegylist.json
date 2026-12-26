@@ -1,0 +1,83 @@
+{
+ "command": "mbsegylist",
+ "summary": "List selected header values in segy format seismic data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsegylist works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbsegylist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "binary-output",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the output to be binary (native double precision floating point) rather than ASCII. Some output options cannot be represented as single binary floats (e.g. time strings and longitude or latitude broken into degrees and minutes. These values are output as multiple fields as appropriate. Default: ASCII output with fields separated by tabs."
+  },
+  {
+   "long": "decimate",
+   "short": "Dd",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the decimation of the output data. By default (i.e. decimate=1), every available data record is output. If decimate>1, then only every \"decimate\"th record will be output. Default: decimate=1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "delimiter",
+   "short": "Gg",
+   "argument": "required",
+   "value": "character",
+   "help": "Sets the character(s) used to separate output fields when ascii columns are output. Default: tabs are used as delimiters."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the input segy seismic data file."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-format",
+   "short": "Oo",
+   "argument": "required",
+   "value": "list",
+   "help": "Determines the form of the output; output_format is a string composed of one or more of the following characters:\n/ special character: this causes the value indicated by the next character to be inverted. This applies only to simple numeric values such as depth and heading and not to values like time strings orpositions with hemisphere characters.\n- special character: this causes the value indicated by the next character to be multiplied by -1. This applies only to simple numeric values such as depth and heading and not to values like time strings or positions with hemisphere characters.\nC for CMP (or RP or CDP) gather number of a trace\nc for trace number within a CMP (or RP or CDP) gather\nD for trace start delay (seconds)\nI for sample length (seconds)\ni for time interval since last trace (seconds)\nJ for a time string (yyyy jd hh mm ss.ssssss) where jd is the day of the year\nj for a time string (yyyy jd dm ss.ssssss) where jd is the day of the year and dm is the minute of the day\nL for trace length (seconds)\nl for line number from the file header\nM for unix (epoch) time in decimal seconds since 1/1/70 00:00:00\nm for time in decimal seconds since first record\nN for number of samples in the trace\nn for trace counter (starts from 0)\nR  for range from source to receiver (m)\nS  for shot number\ns  for trace number within a shot gather\nT  for a time string (yyyy/mm/dd/hh/mm/ss)\nt  for a time string (yyyy mm dd hh mm ss)\nU  for unix time in integer seconds since 1/1/70 00:00:00\nu  for time in integer seconds since first record\nV  for shot or ping interval (decimal seconds)\nX  for longitude (decimal degrees)\nx  for longitude (degrees + decimal minutes + E/W)\nY  for latitude (decimal degrees)\ny  for latitude (degrees + decimal minutes + N/S)\nZ  for source or sonar depth (positive downwards) (m)\nz  for depth (positive downwards) (m)\nDefault output_format = TiXYSsCcDINL (time, time interval, lon, lat, shot, shot trace #, cmp, cmp trace #, delay, sample length, number samples, trace length)"
+  },
+  {
+   "long": "segment-tag",
+   "short": "Zz",
+   "argument": "required",
+   "value": "tag",
+   "help": "Causes the ascii output of different input segy files (e.g. when a datalist is specified with the -I option) to be separated by lines with segment. If segment is a single character, then the output is a multiple segment file of the sort accepted by the GMT program psxy. This option only works with ascii output, and is thus disabled when the -A option is specified. The most common usage is -Z\\I>."
+  },
+  {
+   "long": "use-feet",
+   "short": "Ww",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsegylist outputs the sonar depth (Z) and water depth (z) values in meters.  If the -W flag is given, then mbsegylist outputs these values in feet."
+  }
+ ]
+}

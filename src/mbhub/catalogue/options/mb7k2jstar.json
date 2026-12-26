@@ -1,0 +1,127 @@
+{
+ "command": "mb7k2jstar",
+ "summary": "extracts subbottom profiler and/or sidescan sonar data from Reson 7k format data files into Edgetech Jstar format data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "This option increases the verbosity of mb7k2jstar, causing it to print out messages regarding its progress to stdout."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "bottom-pick",
+   "short": "Bb",
+   "argument": "required",
+   "value": "mode[/threshold]",
+   "help": "This option sets the source of the sonar first arrival time embedded into the Jstar format trace headers. This value can be used for laying out sidescan on the seafloor. If bottompickmode = 1, then mb7k2jstar will extract the first arrival time from multibeam bathymetry in the 7k data stream. If bottompickmode = 2, then mb7k2jstar will use the altitude value associated with platform navigation. If bottompickmode = 3, then mb7k2jstar will pick the first arrival time in the sidescan sonar data by looking for the first sample with an amplitude > bottompickthreshold times the maximum amplitude in the trace. Default: bottompickmode = 2.",
+   "reads": [
+    "d/f"
+   ]
+  },
+  {
+   "long": "check-route-bearing",
+   "short": "Mm",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mb7k2jstar to omit data during turns when extracting into line files according to a specified set of waypoints (-R option). The traces will not be output until the heading is within 15 degrees of the next survey line's bearing."
+  },
+  {
+   "long": "comments",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mb7k2jstar to print out any comment records encountered in the input Reson 7k data."
+  },
+  {
+   "long": "extract-mode",
+   "short": "Aa",
+   "argument": "required",
+   "value": "type",
+   "help": "This option sets the types of data to be extracted and output. If -A1 is given, then any low frequency sidescan in the input will be extracted to the output. If -A2 is given, then any high frequency sidescan records are extracted. The -A3 option causes subbottom profiler records to be extracted. Default: All Edgetech sidescan and subbottom profiler records are extracted."
+  },
+  {
+   "long": "flip-sidescan",
+   "short": "Xx",
+   "argument": "none",
+   "value": "",
+   "help": "This option switches port and starboard sidescan channels."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format used if the input is read from stdin or from a file. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program only reads Reson 7k format data files (MBIO format 88).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "gain",
+   "short": "Gg",
+   "argument": "required",
+   "value": "mode[/factor]",
+   "help": "This option applies a gain correction to the extracted sidescan data. If gainmode = 0, no gain correction is applied. If gainmode = 1, a time-varying gain (proportional to range squared beyond the bottom return) scaled by gainfactor is applied to the sidescan samples. Default: gainmode = 0; gainfactor = 1.0.",
+   "reads": [
+    "d/f"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input file path. If format > 0 (set with the -f option or mbdefaults) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 88\n  datafile2 88\nThis program only reads Reson 7k format data files (MBIO format 88)."
+  },
+  {
+   "long": "line-root",
+   "short": "Ll",
+   "argument": "required",
+   "value": "startline/lineroot",
+   "help": "This option sets the starting line number and the output filename root used when -R is specified so that data are output according to planned survey lines. Default: startline = 1; lineroot = \"jstar\"."
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "This option sets the output Edgetech Jstar (MBIO format 132/133) format file path. If -O is not invoked, the output jstar filename (or files if a datalist is being processed) will be the input swath filename with the \".s7k\" or \".mb88\" suffix replaced by a new suffix. An \".jsf\" suffix is used when all Edgetech record types are extracted to the output, \".mb132\" is used when the low frequency sidescan records are extracted, and \".mb133\" is used when the high frequency sidescan records are extracted. The record types to be extracted are set using the -A option."
+  },
+  {
+   "long": "route-file",
+   "short": "Rr",
+   "argument": "required",
+   "value": "file",
+   "help": "This option specifies an mbgrdviz route file containing the intended waypoints of the survey. If routefile is specified, mb7k2jstar will output Jstar data in files corresponding to the planned survey lines. The output Jstar file names will be based on lineroot and will include the line number starting with starline, both of which are specified using the -L options.  If neither -O nore -R are invoked, the output Jstar filename (or files if a datalist is being processed) will be the input swath filename with an appropriate suffix appended (\".jsf\" for mixed Jstar files, \".mb132\" for low frequency sidescan only files, and \".mb133\" for high frequency sidescan only files)."
+  },
+  {
+   "long": "smooth",
+   "short": "Ss",
+   "argument": "required",
+   "value": "value",
+   "help": "This option applies smoothing to the extracted sidescan trace samples. If smooth is positive, each sample is replaced by the boxcar average of the samples within smooth samples on either side. If smooth is negative, each sample is replaced by the RMS value of the samples within |smooth| samples on either side. Default: smooth = 0 (no smoothing).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "time-shift",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timeshift",
+   "help": "This option shifts the timestamps of the extracted data by timeshift seconds. Default: timeshift = 0.0.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

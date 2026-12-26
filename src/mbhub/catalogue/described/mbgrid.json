@@ -1,0 +1,54 @@
+{
+ "command": "mbgrid",
+ "title": "Grid bathymetry",
+ "titles": [
+  {"option": "data-type", "value": "1", "title": "Grid bathymetry"},
+  {"option": "data-type", "value": "2", "title": "Grid bathymetry"},
+  {"option": "data-type", "value": "3", "title": "Grid amplitude"},
+  {"option": "data-type", "value": "4", "title": "Grid sidescan"}
+ ],
+ "common": ["input", "output", "data-type", "algorithm", "spacing", "bounds", "clip", "use-nan", "extra-grids", "verbose"],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Background grid",
+   "type": "grid",
+   "file": "{background-data}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{output:grid}.grd"
+  },
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output:grid}.grd.cmd",
+   "yields": "{output:grid}.grd.ps",
+   "main": false
+  },
+  {
+   "name": "Counts",
+   "type": "grid",
+   "when": "extra-grids",
+   "file": "{output:grid}_num.grd",
+   "main": false
+  },
+  {
+   "name": "Standard deviation",
+   "type": "grid",
+   "when": "extra-grids",
+   "file": "{output:grid}_sd.grd",
+   "main": false
+  }
+ ],
+ "new": [{"option": "data-type", "value": "2"}, {"option": "output", "value": "bathymetry"}]
+}

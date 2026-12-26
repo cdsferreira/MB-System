@@ -1,0 +1,25 @@
+{
+ "command": "mbformat",
+ "title": "List formats",
+ "common": [
+  "input",
+  "format",
+  "list-ids"
+ ],
+ "inputs": [
+  {
+   "name": "Swath file",
+   "type": "swath",
+   "file": "{input}",
+   "main": false,
+   "must_exist": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

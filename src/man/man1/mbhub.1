@@ -1,0 +1,365 @@
+.TH mbhub 1 "26 December 2026" "MB-System 5.0" "MB-System 5.0"
+.SH NAME
+\fBmbhub\fP \- MB-System Central Hub: shows, builds and runs scripts of MB-System commands as workflows.
+
+.SH VERSION
+Version 5.0
+
+.SH SYNOPSIS
+\fBmbhub\fP
+.br
+[\fB\-\-input\fP=\fIscript\fP {\fB\-I\fP\fIscript\fP}
+.br
+\fB\-\-template\fP=\fIname\fP [\fB\-\-set\fP=\fINAME\fP=\fIvalue\fP ...]
+.br
+\fB\-\-list\-templates\fP
+.br
+\fB\-\-copy\-template\fP=\fIname\fP
+.br
+\fB\-\-dump\fP
+.br
+\fB\-\-output\fP=\fIscript\fP {\fB\-O\fP\fIscript\fP}
+.br
+\fB\-\-rebuild\fP=\fIscript\fP
+.br
+\fB\-\-export\fP=\fIimage.png\fP
+.br
+\fB\-\-run\fP [\fB\-\-folder\fP=\fIfolder\fP]
+.br
+\fB\-\-help\fP {\fB\-H\fP}]
+
+.SH DESCRIPTION
+\fBmbhub\fP opens a bash script and draws every command in it as a node.
+Red dashed lines show the order in which the commands run, coloured lines the
+files that one command writes and a later one reads. The colour of a node
+shows the kind of work: dark blue for preparing files, blue for processing,
+light blue for editing, green for grids and mosaics, yellow for plots, lists
+and exports, and grey for other commands. A coloured line has the colour of
+the command that writes the file. Commands can be added,
+connected, changed, removed and run in the window. The script stays the
+document: what is saved is an ordinary bash script that runs without
+\fBmbhub\fP, and the parts that were not changed keep their text, with the
+comments.
+
+The program knows the options of the MB-System programs and macros from their
+man pages, and the files that they read and write. Other commands (GMT
+modules, for instance) are shown and run as well, without their files.
+Comments are not interpreted.
+
+The positions of the nodes and the working folder are kept in a second file
+beside the script, \fIscript\fP.mbhub. The script does not need it.
+
+\fBmbhub\fP is built only by CMake, with the option \-DbuildQt6Tools=ON.
+
+.SH MB-SYSTEM AUTHORSHIP
+David W. Caress
+.br
+  Monterey Bay Aquarium Research Institute
+.br
+Dale N. Chayes
+.br
+  Center for Coastal and Ocean Mapping
+.br
+  University of New Hampshire
+.br
+Christian dos Santos Ferreira
+.br
+  MARUM - Center for Marine Environmental Sciences
+.br
+  University of Bremen
+
+.SH OPTIONS
+Without \fB\-\-dump\fP, \fB\-\-output\fP, \fB\-\-rebuild\fP, \fB\-\-export\fP and
+\fB\-\-run\fP the window is opened. With any of them the program does its work
+without a window.
+.TP
+.B \-\-input=script \-Iscript
+Opens this script. The name may also be given without the option.
+.TP
+.B \-\-template=name
+Starts a new script from a template, see TEMPLATES. Not together with
+\fB\-\-input\fP.
+.TP
+.B \-\-set=NAME=value
+Sets a value of the template. The option may be repeated. Values that are not
+set keep their defaults.
+.TP
+.B \-\-list\-templates
+Prints the templates with their values and defaults, and the folder for own
+templates, then exits.
+.TP
+.B \-\-copy\-template=name
+Copies a built-in template to the folder for own templates, to change it
+there, prints the name of the copy and exits. A copy that is there already is
+not changed.
+.TP
+.B \-\-dump
+Prints the nodes, their files and the lines between them.
+.TP
+.B \-\-output=script \-Oscript
+Saves the script under this name, with the positions of the nodes.
+.TP
+.B \-\-rebuild=script
+Saves the script with every command written new from its node. This serves to
+test the program.
+.TP
+.B \-\-export=image.png
+Saves a picture of the workflow.
+.TP
+.B \-\-run
+Runs the script and prints its output and the result of every step. The exit
+status is 0 only if every step succeeded. The output appears while the script
+runs. Programs that ask for input read the standard input: what is typed in a
+terminal, or a pipe or file. Without any input a question ends with an error, as
+in \fBbash\fP.
+.TP
+.B \-\-folder=folder
+The working folder of the run. The default is the one kept with the script,
+or else the folder of the script.
+.TP
+.B \-\-help \-H
+Prints a description of the options, then exits.
+
+.SH INTERACTIVE CONTROLS
+The workflow is in the middle, the selected step at the right, and the script
+and the output of the run are at the bottom.
+.TP
+.B File
+\fBNew Script\fP starts an empty script, \fBNew from Template\fP one of the
+ready-made workflows. \fBSave as Template\fP makes an own template from the
+open script. \fBOpen Script\fP, \fBSave\fP and \fBSave As\fP work with bash
+scripts; a script can also be dropped on the window. \fBExport Image\fP
+saves the drawing as a PNG picture. \fBUse for Another Survey\fP writes a copy
+of the open script into the folder with the data of another survey. It asks for
+the values of the settings, lists the files that the script also reads (such as
+tides) to copy them, replaces the path of the old folder where the script names
+it, and says what the new folder lacks. No file is replaced, and the open script
+and its folder stay as they are.
+.TP
+.B Edit
+\fBAdd Step\fP searches all commands by name or purpose, and also takes any
+command line as text. \fBDuplicate Step\fP, \fBEdit Step as Text\fP,
+\fBRun Step Earlier\fP and \fBRun Step Later\fP act on the selected step,
+\fBDelete Steps\fP on all that are selected. Every change can be undone.
+\fBSwitch Steps Off or On\fP keeps the selected steps in the script without
+running them. They are drawn in grey, and in the script their lines start with
+"#off# ", so bash takes them as comments. Steps inside of loops, conditions or
+functions, and settings, cannot be switched off.
+.TP
+.B Run
+\fBRun All\fP runs the script, \fBRun From Here\fP from the selected step to the
+end, \fBRun Selected Steps\fP only those that are selected, in the order of the script.
+To select several steps, hold Shift (or Command, on other systems Control) and
+click them, hold Shift and draw a frame around them, or mark their lines in the
+script. \fBStop\fP ends the programs of the run,
+also plots that it opened directly. After a run that was not stopped they stay open.
+\fBRun What Changed\fP runs only the steps whose results are out of date (see
+\fBResults out of date\fP below). The run ends at the first step that fails, unless \fBStop at the first error\fP is
+off. A command that only tidies up, such as \fBrm\fP, does not end it.
+.PP
+Some programs return success although they gave up. A step is therefore an
+error, shown in red, if the command ended with an error status, or if an
+MB-System command printed that it terminated, that an option or parameter is
+not known, or that its grid is empty, or did not write its main file. The
+message is shown above the workflow. A step is marked \fBCHECK\fP, and the run goes
+on, if something looks wrong but may be intended, for instance a file that is
+older than the run.
+.PP
+A program that crashes is an error too, also inside of a plot script or a pipe;
+one that an earlier step left running in the background only gives
+\fBCHECK\fP. A program that crashed or was stopped may leave lock files
+(*.lck). \fBmbprocess\fP then leaves out these swath files, which the step
+reports with \fBCHECK\fP. If there are such files in the working folder or the
+folders in it, a button \fBRemove Locks\fP appears. It shows which program,
+user and computer made each lock and when, and removes them after a
+confirmation. Do this only if no program works on the files, also not on
+another computer.
+.PP
+With \fBKeep Records of Runs\fP (on at first) each run writes a text file into
+the folder mbhub_runs inside of the working folder: date, versions of MB-System
+and GMT, settings, the command, output, result and time of each step, a
+summary, and the script. \fBShow Last Record\fP opens the newest one. The files
+can be deleted at any time.
+.PP
+Before a run the steps are checked for options that the program does not have
+and for values that it cannot read, such as \fB-E\fPabc of \fBmbgrid\fP, which
+the program would replace by a default without a message. Such a value is shown
+in red in the list of options, with the reason below it. The run does not start;
+to run the script all the same, untick "Stop at the first error". Only the form
+of numbers, bounds and cell sizes is checked, and the data type and
+algorithm of \fBmbgrid\fP and the data type of \fBmbmosaic\fP; whether a number
+makes sense for the survey is not. Values that are only known when the script
+runs are left out.
+.PP
+In the same way the run does not start if an input file is not in the working
+folder and no earlier step of this run writes it; if an earlier step that is
+not part of the run makes it, its number is given. Files are not looked for if
+an earlier step may write anything, such as shell text, \fBcd\fP or a program
+that the Hub does not know, and the swath files named in a datalist are not
+checked.
+.TP
+.B View
+Fits the workflow to the window, arranges the nodes, and shows or hides the
+two kinds of lines. With \fBFollow Running Step\fP the drawing moves when a step
+starts that is not in view; its size does not change. The running step has a
+blue light around it that slowly gets brighter and darker, and its lines are
+marked in the script and in the output; the script view follows as well. The
+node shows how long the step has been running.
+\fBKeep Window on Top\fP keeps the window above those of other programs, such as
+plots. Not every window system allows this (Wayland on Linux does not).
+.SS Connecting steps
+Drag from an output at the right side of a node to an input at the left side
+of another one: the file name is entered in the option of that input. If the
+output is dropped on the empty canvas, the commands that can read such a file
+are offered. A hollow input means that no earlier step makes its file, so it
+must exist already.
+.SS Results out of date
+A step is marked as out of date, with an amber clock at its corner, if its result no longer fits: a file that it
+reads is newer than its last run (also a swath file in its datalist, and the
+edits and parameters beside it), a step before it that it depends on was changed,
+failed or ran again, the same program wrote its file with other options, a file
+that it wrote is gone, or a new swath file is not in its datalist. A filled clock and a thick frame show where it
+started, a hollow clock marks the steps that only follow from it. The reason is
+shown when the mouse is over the step. This is also known after the Hub was closed, as
+long as records of runs are kept, but only for runs in the Hub, not for commands
+typed in a terminal. A changed step counts as not run. Programs with a window, such as
+\fBmbeditviz\-qt\fP, never become out of date: what they saved does it for the
+steps after them. For shell text and programs that the Hub does not know, only the
+file names in their text are looked at.
+.SS Results
+The tab \fBResults\fP at the bottom shows a thumbnail of each grid, plot and picture
+that the steps of the script made, in the order of the script. A plot that exists in several formats,
+such as PostScript, JPEG and PDF, has one thumbnail; GeoTIFFs have their own. The slider
+above them changes their size. A click selects the step that made the file and
+brings it into view; a click on a step marks its thumbnails. A
+double-click opens the file in its default program (of several formats PNG first,
+then JPEG, PDF and PostScript), and a grid in \fBmbgrdviz\-qt\fP if it is installed. The right mouse button offers
+every format. Pale thumbnails with a clock are out of date. Grids are drawn by GMT and PostScript by Ghostscript.
+.PP
+Plots that the scripts would open during a run stay closed. \fBOpen Plots During Runs\fP in the
+Run menu opens them as in a terminal. This concerns \fBopen\fP, \fBxdg\-open\fP, \fBgio\fP, the usual
+PostScript and picture viewers, and the viewers set with \fBmbdefaults\fP, and only
+plots and pictures; the scripts are not changed.
+.SS Options
+The panel at the right lists all options of the selected step. \fBAdd Option\fP
+shows every option of the command, with its description, and searches in
+them; \fBRemove Option\fP removes the option that is selected in the list. The
+names can be shown as long options, as letters or both.
+
+.SS Settings
+If no step is selected, the panel at the right lists the settings of the script
+(\fINAME\fP=\fIvalue\fP lines) and the steps that use them. Double-click a value to
+change it.
+
+.SH TEMPLATES
+Templates are complete workflows with a few values to fill in, such as the
+name of the datalist or the cell size of the grid. They are a start: every step
+can be changed afterwards. Look at the result before relying on it, above all
+at what the automatic cleaning flagged.
+.TP
+.B bathymetry_all
+From raw Kongsberg .all files to a cleaned bathymetry map.
+.TP
+.B bathymetry_kmall
+The same for Kongsberg .kmall files.
+.TP
+.B edit_and_regrid
+Opens \fBmbeditviz\-qt\fP to edit soundings by hand, then applies the edits and
+makes the map again.
+.TP
+.B tides
+Predicts tides with \fBmbotps\fP and applies them. Needs the OTPS programs and a
+tide model.
+.TP
+.B backscatter_mosaic
+Corrects sidescan for the grazing angle, smooths it and makes a mosaic.
+.TP
+.B survey_overview
+Statistics and plots of the tracks and the depths of a survey.
+.TP
+.B export_other_programs
+Writes soundings as text and as a LAS point cloud, and a grid as a GeoTIFF
+image.
+.TP
+.B subbottom_section
+Statistics, trace headers and a plotted section of a SEG-Y file.
+.SS Own templates
+Own templates are text files with the ending .sh in the folder
+\fI.mbhub/templates\fP in the home folder, or in the folder named by the
+environment variable MBHUB_TEMPLATES, for instance one that a group shares.
+They can be written with any text editor, also while \fBmbhub\fP is not running,
+or with \fBNew\fP and \fBEdit\fP in the window of \fBNew from Template\fP.
+The list is read each time that window is opened.
+.PP
+A file with the name of a built-in template is used in its place. Editing a
+built-in template makes such a file; \fBUse Original\fP moves it to the trash.
+.PP
+A template is a bash script with lines at its top that begin with "#:":
+.PP
+.nf
+	#: title: Quick map
+	#: about: Grids a datalist and plots it.
+	#: ask: LIST | Datalist | datalist.mb-1
+	#: ask: SIZE? | Cell size in meters | 50 | number
+	#!/bin/bash
+	mbgrid --input=@LIST@ --data-type=2[[ --spacing=@SIZE@/@SIZE@/meters]] --output=map
+	mbm_grdplot -Imap.grd -G2 -Omap_plot
+	bash map_plot.cmd
+.fi
+.PP
+An \fBask\fP line has the name of the value, the question, the default and a
+check, which may be missing: \fBnumber\fP (above 0) or \fBsuffix\fP (begins with a
+dot). The value replaces @NAME@ in the script. With a question mark behind the
+name the value may stay empty; the text between [[ and ]] that uses it is
+then left out. Values must have no blanks and no signs with a meaning in bash.
+@NAME:processed@ is the name of the datalist of the processed files,
+@NAME:preprocessed@ the ending that \fBmbpreprocess\fP gives to files. A script
+without \fBask\fP lines is a template as well.
+A template with a mistake stays in the list, with the mistake.
+
+.SH EXAMPLES
+To open a script in the window:
+.br
+	mbhub --input=step01_preprocess.cmd
+
+To make a script for a bathymetry map with cells of 50 m, without opening the
+window:
+.br
+	mbhub --template=bathymetry_all --set=SPACING=50 --output=map.sh
+
+To run it, and to save a picture of the workflow:
+.br
+	mbhub --input=map.sh --run --export=map.png
+
+.SH LIMITS
+A script is opened if it is UTF-8 text. Loops, conditions, pipes and other
+shell constructions are kept and run, but shown as one text step each.
+Programs that ask for input get it from the line below the output.
+Scripts are run with \fBbash\fP. If the first line of a script names another
+program, such as \fBcsh\fP, a message says so when it is opened, and it is not
+run unless "Stop at the first error" is off. Scripts for \fBsh\fP and
+\fBdash\fP run as well.
+On Windows scripts can be made and changed, but not run.
+\fBmbhub\fP runs scripts with the rights of the user: run only scripts that you
+trust.
+
+.SH FILES
+.TP
+.I script\fP.mbhub
+Positions of the nodes and the working folder (JSON).
+.TP
+.I mbhub_runs/*.txt
+Records of the runs in a working folder.
+.TP
+.I mbhub_runs/steps.json
+Which commands ran there and when. Without it all steps count as not run.
+.TP
+.I ~/.mbhub/templates/*.sh
+Own templates.
+
+.SH SEE ALSO
+\fBmbsystem\fP(1), \fBmbpreprocess\fP(1), \fBmbprocess\fP(1), \fBmbgrid\fP(1), \fBmbdatalist\fP(1),
+\fBmbeditviz\-qt\fP(1)
+
+.SH BUGS
+Let us know.

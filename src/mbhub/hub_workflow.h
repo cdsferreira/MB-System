@@ -1,0 +1,170 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  hub_workflow.h  26/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* The workflow of a script: a node per command, with the files that link them. */
+#ifndef HUB_WORKFLOW_H_
+#define HUB_WORKFLOW_H_
+
+#include <QPair>
+#include <QHash>
+#include <QPointF>
+#include <QString>
+#include <QVector>
+
+#include "hub_catalog.h"
+#include "hub_script.h"
+
+namespace hub {
+
+struct Pin {
+  QString name;            // what it is: "Platform"
+  QString type;            // datalist, swath, platform, grid, script, plot
+  QString file;            // file name, or a pattern for several files; empty: not set yet (inputs)
+  QString written;         // as file, with the settings ($NAME) of the script
+  QString content;         // datalist: the files in it
+  int rule = -1;           // input: its place in the description
+  bool is_default = false; // not in the script: the command takes this name by itself
+  bool listed = false;     // read through a datalist, or found beside the swath files
+  bool certain = true;     // output: always written if the command succeeds
+  bool linked = false;     // input: made by an earlier node; output: read by a later one
+  bool main = true;        // shown in the node also without a link
+  bool shown() const { return main || (linked && !listed); }
+};
+
+/* Described: files and options known; Plain: a program whose files are not described */
+enum class NodeKind { Described, Plain, Shell };
+
+struct Node {
+  NodeKind kind = NodeKind::Shell;
+  int statement = 0;
+  QString command;
+  QString title;
+  const Command *description = nullptr;
+  QVector<Argument> arguments;
+  Word redirected_input, redirected_output; // < file, > file
+  QVector<Pin> inputs, outputs;
+  int column = 0; // of the first layout
+  QPointF position;
+  bool placed = false; // position is set
+  bool off = false;    // a comment in the script: neither runs nor gives files to others
+};
+
+struct Wire {
+  int from = 0, from_pin = -1; // pin -1: the running order
+  int to = 0, to_pin = -1;
+  bool isOrder() const { return from_pin < 0; }
+};
+
+/* A changed script. For each of its nodes the node it was before, -1 for a new one. */
+struct Edit {
+  QString text;
+  QVector<int> from;
+  QString error; // not possible, and why; text is empty then
+  bool ok() const { return error.isEmpty(); }
+};
+/* two changes, one after the other, as one */
+Edit joinEdits(const Edit &first, const Edit &second);
+
+struct Setting {
+  QString name, value;
+  int statement = -1;
+};
+
+class Workflow {
+public:
+  /* the catalogue must outlive the workflow */
+  static Workflow fromText(const QString &text, const Catalog &catalog);
+
+  const Script &script() const { return script_; }
+  const QVector<Node> &nodes() const { return nodes_; }
+  const QVector<Wire> &wires() const { return wires_; }
+  const QVector<Setting> &settings() const { return settings_; }
+
+  void setPosition(int node, QPointF position);
+
+  /* the script unchanged */
+  QString text() const { return script_.text(); }
+  /* every command written new from its node; comments and shell text kept */
+  QString rebuiltText() const;
+  /* The script with other arguments for one node. Empty, with a message, if bash or the
+   * program would not read them as they are meant. */
+  QString textWithArguments(int node, const QVector<Argument> &arguments, QString *error) const;
+
+  /* Changes of the steps. Only the lines concerned change; the comment right above a step
+   * moves with it and stays in the script when the step is removed. */
+  Edit withArguments(int node, const QVector<Argument> &arguments) const;
+  Edit withSetting(int setting, const QString &value) const;
+  /* Options that the program does not have and values that it cannot read, by argument; also for a
+   * value that comes from a setting. What is only known when the script runs is left out. */
+  QHash<int, QString> problems(int node) const;
+  /* Input files that are not in the folder, if these steps run. A file that an earlier
+   * one of them writes, or may write as far as that can be told, is not reported. */
+  QStringList missingFiles(int node, const QVector<int> &run, const QString &folder) const;
+  /* the steps whose text uses it, directly or through another setting */
+  QVector<int> usersOf(int setting) const;
+  Edit insertStep(int after, const QString &text) const; // after -1: at the start
+  Edit removeStep(int node) const;
+  Edit switchSteps(const QVector<int> &nodes, bool on) const;
+  Edit moveStep(int node, int to) const;                 // to: its new place in the running order
+  Edit replaceStep(int node, const QString &text) const; // by any text with at least one command
+  /* Sets the option of "to" that names the file. A pin of -1 is chosen by the type. If "to"
+   * runs before "from", it is moved behind it. */
+  Edit connect(int from, int from_pin, int to, int to_pin, OptionStyle style) const;
+  Edit disconnect(const Wire &wire) const; // takes the option away
+  /* the text of a new step, with the options it needs and output names not used yet */
+  QString newStep(const QString &command, OptionStyle style) const;
+
+  /* the nodes that use what this one writes, directly or not; all later ones if that is not known */
+  QVector<int> dependents(int node) const;
+  /* a listing for tests and for reading in a terminal */
+  QString dump() const;
+
+  /* the node positions, saved beside the script */
+  QByteArray layoutJson() const;
+  bool applyLayout(const QByteArray &json);
+
+private:
+  void link();
+  Edit connectAt(int from, int from_pin, int to, int rule, OptionStyle style) const;
+
+  const Catalog *catalog_ = nullptr;
+  Script script_;
+  QVector<Node> nodes_;
+  QVector<Wire> wires_;
+  QVector<Setting> settings_;
+};
+
+/* the names that mbpreprocess gives its output: x.all -> x.mb59, x.mb59 -> xr.mb59 */
+QString preprocessedName(const QString &name);
+
+/* true if an input of this type can take what an output of that type gives */
+bool accepts(const QString &input_type, const QString &output_type);
+/* true if one of the inputs of the command can take it */
+bool commandAccepts(const Command &command, const QString &output_type);
+
+/* the file with the node positions of a script */
+QString layoutPath(const QString &script_path);
+
+} // namespace hub
+
+#endif

@@ -1,0 +1,17 @@
+{
+ "command": "mbtime",
+ "title": "Convert time",
+ "common": [
+  "epoch-time",
+  "calendar-time",
+  "verbose"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ]
+}

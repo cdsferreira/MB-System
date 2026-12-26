@@ -1,0 +1,184 @@
+{
+ "command": "mbm_grdtiff",
+ "summary": "Create an executable shellscript which will generate a TIFF image of gridded data in a GMT grd file",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Aa",
+   "argument": "required",
+   "value": "magnitude[/azimuth/elevation]",
+   "help": "Sets the parameters which control the synthetic illumination of the gridded data (shaded relief). The value magnitude is an effective vertical exaggeration which modulates the intensity of the shading; typical values are in the 0.1 to 10 range. The value azimuth is the azimuth in degrees from north from which the data is illuminated. The value elevation is the elevation of the illumination in degrees from horizontal. Defaults: magnitude = 1.0; azimuth = 0.0; elevation = 30.0;"
+  },
+  {
+   "long": "",
+   "short": "Dd",
+   "argument": "optional",
+   "value": "[flipcolor/flipshade]",
+   "help": "Normally, the color or grayscale tables used for color maps run from cool colors (or dark grays) for low grid values to hot colors (or light grays) for high grid values. This option reverses the color table so that cool colors (dark grays) correspond to high values and hot colors (light grays) to low values. If -D is given alone, it applies to the color table used for color or gray fill plots,  shaded or unshaded. If the plot is to be shaded,  either by synthetic illumination (-G2) or using an intensity file (-K and -G3 options), then setting flipshade = 1 will cause the shading convention to be reversed (e.g. high intensities overlaid as light shading). Using -D0/1 will flip the shading convention but leave the default color convention."
+  },
+  {
+   "long": "",
+   "short": "Gg",
+   "argument": "optional",
+   "value": "color_mode",
+   "help": "Turns on color fill plot and sets the style of the plot.\n  color_mode = 1: Color/gray fill.\n  color_mode = 2: Color/gray fill shaded by\n  synthetic illumination.\n  color_mode = 3: Color/gray fill shaded by\n  an intensity file. The -K\n  option must be used to specify\n  the intensity file.\n  color_mode = 4: Color/gray fill of slope\n  magnitude.\n  color_mode = 5: Color/gray fill shaded by\n  slope magnitude.\nSee the mbgrdtiff and grdimage manual pages for information on shading with intensity files"
+  },
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "grdfile",
+   "help": "Sets the name of the gridded data file to be plotted. The data must be in a form acceptable to GMT version 3 programs (see the GMT Cookbook & Technical Reference). Alternatively, grdfile may be a list of grid files (one filename on each line). This is useful when data from a region is broken up into several grid files rather than a single very large grid file; each grid in the list makes its own image, named after the grid (e.g. tile1.grd makes tile1.tif and tile1.tfw), using the combined bounds of all the grids unless -R is given."
+  },
+  {
+   "long": "",
+   "short": "Jj",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Kk",
+   "argument": "required",
+   "value": "intensity_file",
+   "help": "Sets the name of the gridded data file containing instensity values to be used for shading the map. Alternatively, grdfile may be a list of grid files (one filename on each line) to be used together. If a list of files is supplied, the intensity files must conform in order to the list of data grid files they will shade."
+  },
+  {
+   "long": "",
+   "short": "Ll",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Mm",
+   "argument": "join",
+   "value": "",
+   "help": "A series of \"miscellaneous\" options are provided which are given as -M followed by a two character identifier, followed by any other parameters associated with that option. The -M options may be strung together separated by colons, e.g. \"-MGQ100:GU:CA200/10\", which is equivalent to \"-MGQ -MGU -MCA200/10\".",
+   "sub": [
+    {
+     "name": "GD",
+     "value": "D",
+     "help": "gmtdef/value\nAllows the user to set the GMT default values used as the plot is constructed. This command may be given repeatedly to set as many GMT defaults as required. For example, to set the basemap annotation font to Courier, use \"-MGDANOT_FONT/Courier\"."
+    },
+    {
+     "name": "GS",
+     "value": "S",
+     "help": "scalefactor\nThe gridded data is multiplied by scalefactor. This option is most often used flip the sign of the data (scalefactor = -1). [Default no scaling]"
+    },
+    {
+     "name": "GW",
+     "value": "W",
+     "help": "A \"world\" file with a \".tfw\" suffix is always generated parallel to the GeoTiff image, so this option is no longer needed; it is accepted for compatibility with older scripts. Some software packages (e.g. Winfrog) do not recognize the coordinate information embedded in the GeoTiff file, and look for a world file."
+    }
+   ]
+  },
+  {
+   "long": "",
+   "short": "Nn",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Oo",
+   "argument": "required",
+   "value": "root",
+   "help": "Sets the root used to construct the filename of the output shellscript (root.cmd) and names of files created when the shellscript is run.  Normally the name of the input grid file or grid file list is used as the root."
+  },
+  {
+   "long": "",
+   "short": "Pp",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Qq",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, the output plot generation shellscript includes lines which execute the program xv to display the TIFF image on the screen. This option causes those lines to be commented out so that executing the shellscript produces a TIFF image but does not attempt to display it on the screen."
+  },
+  {
+   "long": "",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "west, east, south, and north specify the Region of interest.  To specify boundaries in degrees and minutes [and seconds], use the dd:mm[:ss] format.  Append r if lower left and upper right map coordinates are given instead of wesn. You may ask for a larger w/e/s/n region to have more room between the image and the axes. A smaller region than specified in the grdfile will result in a subset of the grid [Default is region given by the grdfile]."
+  },
+  {
+   "long": "",
+   "short": "Ss",
+   "argument": "optional",
+   "value": "[color/shade]",
+   "help": "This option enables effective histogram equalization of the color and/or shading of the gridded data. The equalization is not achieved by changing the data values, but rather by constructing the color or shading tables so that the boundaries in the tables encompass equal fractions of the datapoints. This serves to focus color or shading contrasts in value ranges corresponding to the bulk of the data values. If -S is given alone or with color = 1, it enables equalization of the color table used for color or gray fill plots,  shaded or unshaded. If the plot is to be shaded,  either by synthetic illumination (-G2) or using an intensity file (-K and -G3 options), then setting shade = 1 will cause the shading to be equalized. Using -S0/1 will equalize the shading without equalizing the color table."
+  },
+  {
+   "long": "",
+   "short": "Tt",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Uu",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbm_grdtiff to operate in \"verbose\" mode so that it outputs more information than usual."
+  },
+  {
+   "long": "",
+   "short": "Ww",
+   "argument": "required",
+   "value": "[color_style[/palette[ncolors]] | cptfile]",
+   "help": "This option controls the color scheme used for color fill plots.\nIf color_style = 1 [default], then the color scheme used will be a continuous grading of colors. If color_style = 2, the color scheme will be a set of discrete color intervals. The color palette used is set using palette. Seven palettes are available:\n  palette = 1: Haxby colors [default]\n  palette = 2: high Intensity colors\n  palette = 3: low Intensity colors\n  palette = 4: grayscale\n  palette = 5: uniform grayscale\n  palette = 6: uniform black\n  palette = 7: uniform white\nThe RGB definitions of the color palettes are:\ncolor palette 1 - Haxby Color Table\n  red: 255 255 255 255 240 205 138 106 50 40 37\n  green: 255 186 161 189 236 255 236 235 190 127 57\n  blue: 255 133 68 87 121 162 174 255 255 251 175\ncolor palette 2 - High Intensity Colors\n  red: 255 255 255 255 128 0 0 0 0 128 255\n  green: 0 64 128 255 255 255 255 128 0 0 0\n  blue: 0 0 0 0 0 0 255 255 255 255 255\ncolor palette 3 - Low Intensity Colors\n  red: 200 194 179 141 90 0 0 0 0 90 141\n  green: 0 49 90 141 179 200 141 90 0 0 0\n  blue: 0 0 0 0 0 0 141 179 200 179 141\ncolor palette 4 - Grayscale\n  red: 255 230 204 179 153 128 102 77 51 26 0\n  green: 255 230 204 179 153 128 102 77 51 26 0\n  blue: 255 230 204 179 153 128 102 77 51 26 0\ncolor palette 5 - Uniform Grayscale\n  red: 128 128 128 128 128 128 128 128 128 128 128\n  green: 128 128 128 128 128 128 128 128 128 128 128\n  blue: 128 128 128 128 128 128 128 128 128 128 128\ncolor palette 6 - Uniform Black\n  red: 0 0 0 0 0 0 0 0 0 0 0\n  green: 0 0 0 0 0 0 0 0 0 0 0\n  blue: 0 0 0 0 0 0 0 0 0 0 0\ncolor palette 7 - Uniform White\n  red: 255 255 255 255 255 255 255 255 255 255 255\n  green: 255 255 255 255 255 255 255 255 255 255 255\n  blue: 255 255 255 255 255 255 255 255 255 255 255\nThe Haxby colors have been adapted from a palette developed by Dr. William Haxby of the Lamont-Doherty Earth Observatory; this palette is pleasing to the eye and well suited for shading. The high intensity colors describe linear paths through RGB space from red to blue to green to purple; because the colors are high intensity they are not well suited to shading. The low intensity colors are similar to the high intensity, but muted and thus well suited to shading. The grayscale palette runs linearly from white to black and is commonly used for plots of sidescan and amplitude data. The uniform grayscale is useful for non-color shaded relief plots.\nThe ncolors parameter sets the number of color values used in plotting, whether the colors are represented in a continuous color scale or a stepped, discrete color scale [default is 11].\nIf the option argument is the path to an existing GMT color palette (CPT) file, then that CPT file and its color scheme will be used for the plot"
+  },
+  {
+   "long": "",
+   "short": "Xx",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbm_grdtiff creates an executable shellscript and then exits.  This option will cause the shellscript to be executed in the background before mbm_grdtiff exits."
+  },
+  {
+   "long": "",
+   "short": "Yy",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbm_grdtiff generates nicely rounded numbers for the boundaries of the color palette. Often, the resulting color bounds extend well outside the range of the gridded data. This option causes the minimum and maximum color boundaries to exactly conform to the minimum and maximum values of the grid, or, if the -Z option is used, the minimum and maximum values specified by the user."
+  },
+  {
+   "long": "",
+   "short": "Zz",
+   "argument": "required",
+   "value": "min/max[/mode]",
+   "help": "This option overrides the minimum and maximum values of the gridded data, affecting the color palette and the contour interval if those parameters are not specified by the user. By default (i.e. mode is omitted or equal to 0), the macro selects the color palette bounds so that they encompass min and max while using nicely rounded numbers. If mode is omitted or equal to 0, then the color palette will end near min and max whether it is linear stretched or histogram equalized. If mode = 1, then the color stretching calculations will be done using min and max, but then the first and last values in the color palette will be set to the actual minimum and maximum values.so that all the data are displayed."
+  }
+ ]
+}

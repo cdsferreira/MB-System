@@ -1,0 +1,37 @@
+{
+ "command": "mbsvplist",
+ "title": "List sound speed",
+ "common": [
+  "input",
+  "output",
+  "counts",
+  "duplicates",
+  "process",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".par"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "when": "process",
+   "main": false
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "command": "mbphins2fnv",
+ "title": "PHINS to fnv",
+ "common": [
+  "input",
+  "output",
+  "date",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "PHINS file",
+   "type": "phins",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{output}",
+   "else": "{input}.fnv"
+  }
+ ]
+}

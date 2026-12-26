@@ -1,0 +1,27 @@
+{
+ "command": "mbbackpattern",
+ "title": "Beam pattern",
+ "common": [
+  "input",
+  "output",
+  "angle-bin",
+  "min-count",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Beam pattern table",
+   "type": "beam pattern",
+   "file": "{output}",
+   "else": "{input:datalist.mb-1}.bsp"
+  }
+ ]
+}

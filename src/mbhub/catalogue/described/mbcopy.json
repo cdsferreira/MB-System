@@ -1,0 +1,39 @@
+{
+ "command": "mbcopy",
+ "title": "Copy or convert",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "merge-file",
+  "ping-average",
+  "bounds",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath file",
+   "type": "swath",
+   "file": "{input|<}"
+  },
+  {
+   "name": "Data to merge",
+   "type": "swath",
+   "file": "{merge-file}",
+   "main": false
+  },
+  {
+   "name": "Comments",
+   "type": "text",
+   "file": "{comment-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Swath file",
+   "type": "swath",
+   "file": "{output|>}"
+  }
+ ]
+}

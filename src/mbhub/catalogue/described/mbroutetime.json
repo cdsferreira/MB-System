@@ -1,0 +1,32 @@
+{
+ "command": "mbroutetime",
+ "title": "Times on route",
+ "common": [
+  "input",
+  "route-file",
+  "output",
+  "range-threshold",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Route",
+   "type": "route",
+   "file": "{route-file}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Waypoint times",
+   "type": "text",
+   "file": "{output}",
+   "else": "{input:datalist.mb-1}_wpttime_d.txt"
+  }
+ ]
+}

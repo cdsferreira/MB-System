@@ -1,0 +1,25 @@
+{
+ "command": "mbsegylist",
+ "title": "List SEG-Y headers",
+ "common": [
+  "input",
+  "output-format",
+  "decimate",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "SEG-Y file",
+   "type": "segy",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ],
+ "new_output": "segy.txt"
+}

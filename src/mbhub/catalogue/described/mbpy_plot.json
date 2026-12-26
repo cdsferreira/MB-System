@@ -1,0 +1,51 @@
+{
+ "command": "mbpy_plot",
+ "title": "Prepare swath plot",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "color-mode",
+  "contour",
+  "navigation",
+  "title",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".ffa",
+    ".ffs"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": ".sh",
+   "makes": [
+    ".sh",
+    ".{format:pdf}"
+   ],
+   "else": "{input:datalist.mb-1}",
+   "strip": "^.*/|\\.[^./]*$"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".{format:pdf}",
+   "when": "execute",
+   "else": "{input:datalist.mb-1}",
+   "strip": "^.*/|\\.[^./]*$"
+  }
+ ]
+}

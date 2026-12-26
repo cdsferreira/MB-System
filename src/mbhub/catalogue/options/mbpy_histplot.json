@@ -1,0 +1,140 @@
+{
+ "command": "mbpy_histplot",
+ "summary": "Create an executable shellscript which will generate a GMT modern-mode frequency histogram plot of a set of data values",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "",
+   "help": "input data file, one value per line"
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "",
+   "help": "output root name [default: the input file"
+  },
+  {
+   "long": "format",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "output format: pdf, png, ps, jpg, tif, eps, ... [pdf]"
+  },
+  {
+   "long": "title",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "plot title [default: "
+  },
+  {
+   "long": "xlabel",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "x-axis label [none]"
+  },
+  {
+   "long": "ylabel",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "y-axis label ["
+  },
+  {
+   "long": "dpi",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "final raster"
+  },
+  {
+   "long": "execute",
+   "short": "X",
+   "argument": "none",
+   "value": "",
+   "help": "run the generated script immediately"
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "print the generated script path and a brief summary"
+  },
+  {
+   "long": "cell-width",
+   "short": "C",
+   "argument": "required",
+   "value": "",
+   "help": "bin width, or \\\"xmin/xmax/width\\\" to also override the data"
+  },
+  {
+   "long": "fill",
+   "short": "G",
+   "argument": "required",
+   "value": "",
+   "help": "bar fill color, or "
+  },
+  {
+   "long": "pen",
+   "short": "W",
+   "argument": "required",
+   "value": "",
+   "help": "bar outline pen [1p]"
+  },
+  {
+   "long": "region",
+   "short": "R",
+   "argument": "required",
+   "value": "",
+   "help": "plot region [default: data x range, computed y range]"
+  },
+  {
+   "long": "projection",
+   "short": "J",
+   "argument": "required",
+   "value": "",
+   "help": "GMT projection/scale spec, e.g. "
+  },
+  {
+   "long": "pagesize",
+   "short": "P",
+   "argument": "required",
+   "value": "",
+   "help": "page size code (a, b, c, ... a4, ...) [a]"
+  },
+  {
+   "long": "portrait",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force portrait orientation"
+  },
+  {
+   "long": "landscape",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "force landscape orientation"
+  },
+  {
+   "long": "tick-info",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "raw -B basemap tick spec override"
+  },
+  {
+   "long": "gmt-default",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "override a GMT default (repeatable)"
+  }
+ ]
+}

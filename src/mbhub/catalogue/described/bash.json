@@ -1,0 +1,8 @@
+{
+ "command": "bash",
+ "title": "Run script",
+ "titles": [{"yields": true, "title": "Draw plot"}],
+ "common": [],
+ "inputs": [{"name": "Script", "type": "script", "file": "{#1}"}],
+ "outputs": [{"name": "Plot", "type": "plot", "content": "yields"}]
+}

@@ -1,0 +1,37 @@
+{
+ "command": "mbsegygrid",
+ "title": "Grid SEG-Y",
+ "common": [
+  "input",
+  "output",
+  "trace-mode",
+  "time-sweep",
+  "decimation",
+  "gain",
+  "agc",
+  "filter",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "SEG-Y file",
+   "type": "segy",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{output}",
+   "suffix": ".grd"
+  },
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}.grd.cmd",
+   "main": false,
+   "yields": "{output}.grd.ps"
+  }
+ ]
+}

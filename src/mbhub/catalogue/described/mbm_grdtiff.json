@@ -1,0 +1,44 @@
+{
+ "command": "mbm_grdtiff",
+ "title": "Prepare GeoTIFF",
+ "common": [
+  "I",
+  "O",
+  "G",
+  "A",
+  "D",
+  "K",
+  "W",
+  "Z",
+  "V",
+  "X"
+ ],
+ "inputs": [
+  {
+   "name": "Grid",
+   "type": "grid",
+   "file": "{I}"
+  },
+  {
+   "name": "Shading grid",
+   "type": "grid",
+   "file": "{K}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{O|I}_tiff.cmd",
+   "yields": "{O|I}.tif"
+  },
+  {
+   "name": "Image",
+   "type": "image",
+   "file": "{O|I}.tif",
+   "main": false,
+   "when": "X"
+  }
+ ]
+}

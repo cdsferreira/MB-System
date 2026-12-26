@@ -1,0 +1,124 @@
+{
+ "command": "mbsvplist",
+ "summary": "List water sound velocity profiles in swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsvplist works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mblist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "When the -S option has been specified, this option sets the longitude and latitude bounds within which SSV values will be output. Default: all SSV values are output.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "counts",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbsvplist to output the number of unique SVPs in each file to the shell (standard out)."
+  },
+  {
+   "long": "duplicates",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbsvplist to output duplicate SVPs. This is equivalent to -M2."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the format for the input swath sonar data using MBIO integer format identifiers. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in file is read and processed. If format < 0, then file is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the file file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: file = \"datalist.mb-1\"."
+  },
+  {
+   "long": "min-num-pairs",
+   "short": "Nn",
+   "argument": "required",
+   "value": "min_num_pairs",
+   "help": "Sets the minimum number of depth-velocity pairs an SVP must contain in order to be listed or output. SVPs with fewer than min_num_pairs pairs are ignored. This is particularly useful for data formats (e.g. Isis/.xse data) in which a single sound speed value may be recorded as a one-point \"SVP\". Default: min_num_pairs = 0 (no minimum, all SVPs are considered).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "mode",
+   "short": "Mm",
+   "argument": "required",
+   "value": "mode",
+   "help": "Sets the SVP output mode. If mode=0 (the default), then the first SVP of each file will be output, plus any SVP that is different from the previous SVP. If mode=1, then only the first instance of each unique SVP will be output, even through multiple files referenced through a datalist structure. If mode=2, then all SVPs will be output even if they are duplicates (equivalent to the -D option).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "none",
+   "value": "",
+   "help": "By default, mbsvplist writes the SVP records to stdout. This option causes the program to instead write the SVPs to individual files with names FILE_XXX.svp, where FILE is the source swath data filename and XXX is the SVP count within the file."
+  },
+  {
+   "long": "process",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "This option implies the output option -O. Additionally, this option sets the first SVP output for each swathfile to be used for recalculating the bathymetry in that swathfile by mbprocess by modifying the associated parameter file."
+  },
+  {
+   "long": "source",
+   "short": "Aa",
+   "argument": "required",
+   "value": "source",
+   "help": "Sets the source data record type for the SVPs to be output. By default, mbsvplist uses MB_DATA_VELOCITY_PROFILE type records as the source for the SVPs. For some data formats, CTD profile records may also be a source of SVP models, and these are typically identified as MB_DATA_CTD type records. Use -AS to specify use of SVP records, and -AC to specify use of CTD records."
+  },
+  {
+   "long": "ssv",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbsvplist to output the sound velocity values used for beamforming by the sonar (often called surface sound velocity, or SSV) instead of SVP profiles. Each SSV value will be paired with the corresponding sonar depth, and in general one depth-SSV pair will be output for each survey ping."
+  },
+  {
+   "long": "table",
+   "short": "Tt",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbsvplist to output a CSV table to stdout listing, for each SVP, the SVP count number, time, longitude, latitude, and number of depth-velocity pairs, rather than outputting the full SVP profile listing."
+  },
+  {
+   "long": "zero-depth",
+   "short": "Zz",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbsvplist faithfully outputs the SVP data just as it is stored in the swath files. Rarely, sonars may store SVP data with a nonzero depth for the first sound speed value, a circumstance that causes problems with bathymetry recalculation using mbprocess. The -Z option causes mbsvplist to replace the first depth value with zero before outputting the SVP."
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "command": "mbm_grdplot",
+ "title": "Prepare grid plot",
+ "common": ["I", "O", "G", "A", "C", "D", "L", "Z", "V"],
+ "inputs": [{"name": "Grid", "type": "grid", "file": "{I}"}],
+ "outputs": [{"name": "Plot script", "type": "script", "file": "{O|I}.cmd", "yields": "{O|I}.ps"}]
+}

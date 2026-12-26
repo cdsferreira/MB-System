@@ -1,0 +1,63 @@
+{
+ "command": "mbgetphotocorrection",
+ "title": "Image correction table",
+ "common": [
+  "input",
+  "output",
+  "platform-file",
+  "calibration-file",
+  "topography-grid",
+  "threads",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "List of images",
+   "type": "imagelist",
+   "file": "{input:imagelist.mb-1}"
+  },
+  {
+   "name": "Camera calibration",
+   "type": "calibration",
+   "file": "{calibration-file}",
+   "main": false
+  },
+  {
+   "name": "Platform",
+   "type": "platform",
+   "file": "{platform-file}",
+   "main": false
+  },
+  {
+   "name": "Navigation",
+   "type": "navigation",
+   "file": "{navigation-file}",
+   "main": false
+  },
+  {
+   "name": "Tide",
+   "type": "tide",
+   "file": "{tide-file}",
+   "main": false
+  },
+  {
+   "name": "Image quality",
+   "type": "text",
+   "file": "{image-quality-file}",
+   "main": false
+  },
+  {
+   "name": "Topography grid",
+   "type": "grid",
+   "file": "{topography-grid}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Image correction",
+   "type": "imagecorrection",
+   "file": "{output|correction-file:imagelist_cameracorrection.yml}"
+  }
+ ]
+}

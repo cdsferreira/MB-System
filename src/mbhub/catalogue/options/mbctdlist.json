@@ -1,0 +1,86 @@
+{
+ "command": "mbctdlist",
+ "summary": "List CTD data in swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbctdlist works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbctdlist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "binary",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the output to be binary (native double precision floating point) rather than ASCII. Some output options cannot be represented as single binary floats (e.g. time strings and longitude or latitude broken into degrees and minutes. These values are output as multiple fields as appropriate. Default: ASCII output with fields separated by tabs."
+  },
+  {
+   "long": "decimate",
+   "short": "Dd",
+   "argument": "required",
+   "value": "decimate",
+   "help": "Sets the decimation of the output data. By default (i.e. decimate=1), every available data record is output. If decimate>1, then only every \"decimate\"th record will be output. Default: decimate=1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the format for the input swath sonar data using MBIO integer format identifiers. This program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "delimiter",
+   "short": "Gg",
+   "argument": "required",
+   "value": "delimiter",
+   "help": "Sets the character(s) used to separate output fields when ascii columns are output. Default: tabs are used as delimiters."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in file is read and processed. If format < 0, then file is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the file file, each data file should be followed by a data format identifier, e.g.:\n  datafile.mb88 88\n  datafile.mb88 88\nThis program uses the MBIO library and will read any swath sonar format supported by MBIO. However, only files in formats supporting CTD data will contain relevant data and produce an output. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: file = \"datalist.mb-1\"."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-format",
+   "short": "Oo",
+   "argument": "required",
+   "value": "output_format",
+   "help": "Determines the form of the output. Output_format is a string composed of one or more of the following characters:\n  / inverts the next simple value (e.g. 1/value)\n  - flips the sign of the next simple value\n  1 for sensor 1 value (volts)\n  2 for sensor 2 value (volts)\n  3 for sensor 3 value (volts)\n  4 for sensor 4 value (volts)\n  5 for sensor 5 value (volts)\n  6 for sensor 6 value (volts)\n  7 for sensor 7 value (volts)\n  8 for sensor 8 value (volts)\n  C for conductivity (S/m)\n  ^C for sonar altitude (meters)\n  c for temperature (degree C)\n  ^c for sonar depth (meters)\n  H for heading (degrees)\n  h for course made good (degrees)\n  J for a time string (yyyy jd hh mm ss.ssssss)\n  where jd is the julian day of the year\n  j for a time string (yyyy jd dm ss.ssssss)\n  where jd is the julian day of the year\n  and dm is the minute of the day\n  L for cumulative along-track distance (km)\n  l for cumulative along-track distance (m)\n  M for unix time in decimal seconds since 1/1/70 00:00:00\n  m for time in decimal seconds since first record\n  P for potential temperature (degree)\n  S for salinity (ppu)\n  ^S for speed (km/hr)\n  s for water sound speed (m/s)\n  ^s for speed made good (km/hr)\n  T for a time string (yyyy/mm/dd/hh/mm/ss)\n  t for a time string (yyyy mm dd hh mm ss)\n  U for unix time in integer seconds since 1/1/70 00:00:00\n  u for time in integer seconds since first record\n  V for ping interval (decimal seconds)\n  X for longitude (decimal degrees)\n  x for longitude (degrees + decimal minutes + E/W)\n  Y for latitude (decimal degrees)\n  y for latitude (degrees + decimal minutes + N/S)\nDefault output_format = TXYHCc^cSs (Time, lon, lat, heading, conductivity, temperature, depth, salinity, sound speed)."
+  },
+  {
+   "long": "segment",
+   "short": "Zz",
+   "argument": "required",
+   "value": "segment",
+   "help": "Causes the ascii output of different input swath files (e.g. when a datalist is specified with the -I option) to be separated by lines with segment. If segment is a single character, then the output is a multiple segment file of the sort accepted by the GMT program psxy. This option only works with ascii output, and is thus disabled when the -A option is specified. The most common usage is -Z>."
+  }
+ ]
+}

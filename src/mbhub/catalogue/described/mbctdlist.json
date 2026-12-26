@@ -1,0 +1,26 @@
+{
+ "command": "mbctdlist",
+ "title": "List CTD data",
+ "common": [
+  "input",
+  "output-format",
+  "decimate",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  }
+ ],
+ "new_output": "ctd.txt"
+}

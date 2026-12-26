@@ -1,0 +1,182 @@
+{
+ "command": "mbbackangle",
+ "summary": "Generates tables of the average amplitude or sidescan values in swath sonar data as a function of the grazing angle with the seafloor",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "data-kind",
+   "short": "Aa",
+   "argument": "required",
+   "value": "kind",
+   "help": "Determines if beam amplitude (kind = 1) and/or sidescan (kind = 2) data will be processed. Default: both amplitude and sidescan data are processed.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "beam-pattern-mode",
+   "short": "Bb",
+   "argument": "required",
+   "value": "mode[/beamwidth/depression]",
+   "help": "Sets the algorithm used to represent the sonar's beam pattern when generating the amplitude and/or sidescan versus grazing angle tables. If mode = 0, an empirical correction is used: the table is defined directly by the average amplitude or sidescan value observed at each grazing angle bin. If mode = 1, a parametric model combining a Gaussian transmit/receive beam pattern with spherical spreading is used instead; in this case ssbeamwidth sets the effective angular beam width in degrees of the sidescan sonar, and ssdepression sets the sonar's depression angle from the horizontal in degrees. Default: mode = 0; ssbeamwidth = 50.0; ssdepression = 20.0.",
+   "reads": [
+    "d/f/f"
+   ]
+  },
+  {
+   "long": "symmetric-correction",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbbackangle produces a table of amplitude vs grazing angle values which is asymmetric about the vertical (zero angle) axis. If -C is specified, the amplitude vs grazing angle function will be forced to be symmetric. Generally, it is better to not use this option in mbbackangle, and to instead use mbset to set symmetric or asymmetric sidescan correction in the mbprocess parameter file."
+  },
+  {
+   "long": "dump-output",
+   "short": "Dd",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbbackangle to dump the output to stdout rather than to \".sga\" or \".aga\" files.."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the MBIO integer format identifier for the input file specified with the -I option. By default, mbbackangle infers the format from the \"*.mbXX\" MB-System suffix convention.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output-grid",
+   "short": "Gg",
+   "argument": "required",
+   "value": "gridmode/angle/min/max/n_columns/n_rows",
+   "help": "This option causes mbbackangle to output gridded histograms of the amplitude versus grazing angle data for each swath file processed. The program also generates a shellscript to produce a first-cut GMT postscript plot of the histogram overlain by the amplitude versus grazing angle tables used by mbprocess. The kind parameter indicates whether an amplitude (kind = 1) or sidescan (kind = 2) histogram is desired; the -G command must be given twice (once with kind = 1 and once with kind = 2) to generate both amplitude and sidescan histograms. The histogram grid consists of nx bins extending from -angle to +angle degrees in the x-dimension, and ny bins of backscatter value extending from min to max in the y-dimension. The values of the histogram are normalized so that they sum to 1000.0 within each angle bin.",
+   "reads": [
+    "d/f/f/d/d",
+    "d/f/f/f/d/d"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag causes the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read and process the data in each one of these files. Each input file will have an associated output file with either the \".sga\" or \".aga\" suffix. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "angle-bins",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nangles/angle_max",
+   "help": "The amplitude vs grazing angle table is calculated by binning the amplitude values according to their grazing angles and averaging the amplitudes within each bin. This option sets the number of grazing angle bins (nangle) and the maximum angle considered (angle). The grazing angle function will be defined at nangle points spaced equally from -angle to +angle. The nangle value should be an odd integer so that the middle bin is centered on the angle 0.0. Default: nangle = 81, angle = 80.0.",
+   "reads": [
+    "d/f"
+   ]
+  },
+  {
+   "long": "average",
+   "short": "Mm",
+   "argument": "required",
+   "value": "db|linear",
+   "help": "Sets how the values of an angle bin are averaged into the table. With db (the default, and the behaviour of earlier versions) the values in dB are averaged. With linear the table value is the mean of the linear intensities 10^(value/10), given in dB, which is what a mean backscattering strength is; for speckle the dB mean lies up to 2.5 dB below it, by an amount that can change with the angle. The standard deviation in the table stays that of the dB values. Tables made with linear carry the comment line \"## Averaging: linear\". Values of formats stored as linear amplitudes are averaged as they are in either case."
+  },
+  {
+   "long": "pings-average",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Sets the number of pings to be read and averaged for each amplitude vs grazing angle table. The output \"*.sga\" or \".aga\" files will generally contain many tables, each with a timestamp corresponding to the average of the ping times used for each table. A table may be output averaged over a lesser number of beams if a time gap is encountered in the data, and also at the end of the file. Default: pings = 50.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "remove-lambert",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --response-only: removes the sonar's Lambert's law flattening in the backscatter level reduction of this run (as BSLEVELLAMBERT 1 would, see mbprocess(1)), whatever the parameter files say. This gives the backscattering strength against incidence angle that mbbackara(1) needs while the imagery chain keeps Lambert's law. Files whose level reduction is off are not affected (a warning names them). Not allowed without --response-only, so that correction tables are never made from values mbprocess does not produce."
+  },
+  {
+   "long": "response",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Writes the angular response of the data to file (suggested suffix \".bar\"): for each correction table window, and for the whole input, the number of values, the mean of the linear intensities, the mean and the standard deviation in dB per angle bin. The windows are the same as those of the correction tables (-P), so the angles and the values are exactly those the tables are made from. One file is written for the whole input; each window names its swath file."
+  },
+  {
+   "long": "response-only",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "With --response: writes only the angular response. No correction tables, grids or plots are made, and parameter files are not changed."
+  },
+  {
+   "long": "slope-correction",
+   "short": "Qq",
+   "argument": "none",
+   "value": "",
+   "help": "By default, mbbackangle does not use seafloor slopes in calculating the grazing angles for each amplitude beam and sidescan pixel. This option causes the program to calculate acrosstrack slopes from swath bathymetry, if available, and to factor these slopes into the grazing angle calculation for each data point."
+  },
+  {
+   "long": "reference-angle",
+   "short": "Rr",
+   "argument": "required",
+   "value": "refangle",
+   "help": "Sets the reference angle that will be used by mbprocess in applying the amplitude and/or sidescan correction tables generated by mbbackangle. Default: refangle = 30.0 degrees.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "reference-interval",
+   "short": "Ee",
+   "argument": "required",
+   "value": "min/max",
+   "help": "Sets a reference interval (degrees) in the parameter files (AMPCORRREFERENCE, SSCORRREFERENCE): mbprocess then brings the corrected values to the mean of the correction table from min to max on both sides, instead of to its value at the reference angle. An interval on the oblique plateau, for example 30/50, averages many angle bins and so carries less noise than a single angle. max not above min (e.g. 0/0) removes the interval. Without this option the parameter files keep any interval they have.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "skip-existing",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbbackangle to skip processing of input raw swath files that have previously processed and are up to date, as evidenced by the existence of amplitude and/or sidescan correction table files older than the raw files and beam edits."
+  },
+  {
+   "long": "topography-grid",
+   "short": "Tt",
+   "argument": "required",
+   "value": "topogridfile",
+   "help": "By default, mbbackangle does not use seafloor slopes in calculating the grazing angles for each amplitude beam and sidescan pixel. This option causes the program to calculate acrosstrack slopes using the topography grid topogridfile, and to factor these slopes into the grazing angle calculation for each data point."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbbackangle works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbmask works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  },
+  {
+   "long": "altitude",
+   "short": "Zz",
+   "argument": "required",
+   "value": "altitude",
+   "help": "This option specifies a default sonar altitude value in meters to be used whenever bathymetry values are unavailable. A flat seafloor (zero slope) will be assumed wherever the default depth needs to be used (e.g. data files with sidescan but no bathymetry, or the outer parts of swaths where the sidescan may extend further than the bathymetry). If this option is not specified, any amplitude or sidescan values without associated bathymetry information will not be used in calculating the amplitude vs grazing angle table.",
+   "reads": [
+    "f"
+   ]
+  }
+ ]
+}

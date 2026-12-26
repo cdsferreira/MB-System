@@ -1,0 +1,42 @@
+{
+ "command": "mbedit-qt",
+ "title": "Edit pings",
+ "common": [
+  "input",
+  "format",
+  "browse",
+  "run-mbprocess",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true,
+   "beside": [
+    ".esf",
+    ".par"
+   ]
+  },
+  {
+   "name": "Reference grid",
+   "type": "grid",
+   "file": "{reference}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "beside": ".esf"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  }
+ ]
+}

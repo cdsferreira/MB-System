@@ -1,0 +1,22 @@
+{
+ "command": "mbpy_3dtiles",
+ "title": "Prepare 3D tiles",
+ "common": [
+  "input",
+  "output",
+  "subdir",
+  "grid",
+  "datalist",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [],
+ "outputs": [
+  {
+   "name": "Script",
+   "type": "script",
+   "file": "{output:3dtiles}.sh",
+   "certain": false
+  }
+ ]
+}

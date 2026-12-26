@@ -1,0 +1,44 @@
+{
+ "command": "mbpy_histplot",
+ "title": "Prepare histogram",
+ "common": [
+  "input",
+  "output",
+  "format",
+  "cell-width",
+  "title",
+  "execute",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Data",
+   "type": "text",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{output}",
+   "suffix": ".sh",
+   "makes": [
+    ".sh",
+    ".{format:pdf}"
+   ],
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{output}",
+   "main": false,
+   "suffix": ".{format:pdf}",
+   "when": "execute",
+   "else": "{input}",
+   "strip": "^.*/|\\.[^./]*$"
+  }
+ ]
+}

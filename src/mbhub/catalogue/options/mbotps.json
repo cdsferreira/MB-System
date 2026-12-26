@@ -1,0 +1,150 @@
+{
+ "command": "mbotps",
+ "summary": "Predicts tides using tidal prediction methods and data derived from the OSU Tidal Prediction Software (OTPS) distribution",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Increases the verbosity of mbotps."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the input filename. If format > 0 (set with the --format option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"stdin\"."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the data format of the input swath data file specified with the -I option. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read any swath sonar format with timestamps supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. The default format is set using mbdefaults.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "skip-existing",
+   "short": "S",
+   "argument": "none",
+   "value": "",
+   "help": "If tide models are being generated for swath files specified using the -I option, then skip files that already have an existing tide model."
+  },
+  {
+   "long": "use-mbprocess",
+   "short": "Mm",
+   "argument": "none",
+   "value": "",
+   "help": "If the -I option has been used so that tidal models are created for swath files, then this option causes each swath file's parameter file to be modified so that mbprocess will read and apply the ancillary tidal model file created by mbotps."
+  },
+  {
+   "long": "tide-output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the tidal model output."
+  },
+  {
+   "long": "tide-position",
+   "short": "Rr",
+   "argument": "required",
+   "value": "lon/lat",
+   "help": "Sets the longitude and latitude position at which the tidal model will be calculated.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "tide-format",
+   "short": "Aa",
+   "argument": "required",
+   "value": "format_id",
+   "help": "This option sets the format used to write the output tidal model. If format_id=2, each output line has the format <yr mon day hour min sec tide>. Any other value (format_id=1, 3, or 4) produces output lines with the format <time_d tide>, where time_d is the decimal seconds since 1/1/1970. Default: format_id = 2.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "interval",
+   "short": "Dd",
+   "argument": "required",
+   "value": "interval",
+   "help": "This option sets the time interval between tidal model values in seconds. Default: 60 seconds.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "start-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "year/month/day/hour/minute/second",
+   "help": "This option sets the starting time for for the output tidal model.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "year/month/day/hour/minute/second",
+   "help": "This option sets the ending time for the output tidal model",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "tide-station-file",
+   "short": "Nn",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the tide station data file used to correct the output tide model."
+  },
+  {
+   "long": "tide-station-position",
+   "short": "Uu",
+   "argument": "required",
+   "value": "lon/lat",
+   "help": "Sets the longitude and latitude position of the tide station from which the data specified with the --tide-station-file option were obtained.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "tide-station-format",
+   "short": "Cc",
+   "argument": "required",
+   "value": "format_id",
+   "help": "This option sets the format of the tide station data in the file specified using the -Ntidestationfile option. The tide station data may be in one of four ASCII, space delimited, table formats:\n  tidestationformat=1: format is <time_d tide>\n  tidestationformat=2: format is <yr mon day hour min sec tide>\n  tidestationformat=3: format is <yr jday hour min sec tide>\n  tidestationformat=4: format is <yr jday daymin sec tide>\nNote that in format 1 the value time_d = decimal seconds since 1/1/1970 and that format 4 the value daymin = decimal minutes since the start of day.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "otps-model",
+   "short": "Tt",
+   "argument": "required",
+   "value": "model_name",
+   "help": "Sets the name of the OTPS tidal model to be used. This model must be part of the local OTPS model installation at the location given by --otps-path, either as a \"Model_\"-prefixed control file (e.g. \"tpxo9_atlas_v5\" for \"Model_tpxo9_atlas_v5\") or as the name of a model directory found directly under DATA/ (e.g. \"TPXO10_atlas_v2\"); see OBTAINING AND INSTALLING A TPXO TIDAL MODEL above. Default: \"tpxo10_atlas\""
+  },
+  {
+   "long": "otps-path",
+   "short": "Pp",
+   "argument": "required",
+   "value": "path",
+   "help": "Sets the path to the local installation of OTPS tidal model data, i.e. the directory containing the \"DATA\" subdirectory with the \"Model_\"-prefixed control files and the tidal model data files themselves. Default: /usr/local/src/otps"
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  }
+ ]
+}

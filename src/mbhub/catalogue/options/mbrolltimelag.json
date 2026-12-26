@@ -1,0 +1,95 @@
+{
+ "command": "mbrolltimelag",
+ "summary": "Calculates cross correlation between the apparent bottom slope in swath bathymetry data and the roll time series used by the sonar in order to assess attitude time lag problems",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "The -V option causes the program to be verbose."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "correlation-threshold",
+   "short": "Cc",
+   "argument": "required",
+   "value": "value",
+   "help": "Sets the correlation coefficient threshold used to decide whether the peak cross correlation value found for a given set of pings represents a valid time lag estimate. Only peak correlation values exceeding rthreshold are included in the output time lag histogram and estimate files. Default: rthreshold = 0.9.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the MBIO integer format identifier for the input file specified with the -I option. By default, mbrolltimelag infers the format from the \"*.mbXX\" MB-System suffix convention.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "swathdata",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read and process the data in each one of these files. Each input file will have an associated output file with either the \".sga\" or \".aga\" suffix. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "lag-range",
+   "short": "Tt",
+   "argument": "required",
+   "value": "nlag/lagmin/lagmax",
+   "help": "Sets the time lag values used for the cross correlation calculations. A total of nlag cross correlation values will be calculated evenly spaced from lagmin seconds to lagmax seconds. Default: nlag = 41, lagmin = -2.0 seconds, lagmax = 2.0 seconds.",
+   "reads": [
+    "d/f/f"
+   ]
+  },
+  {
+   "long": "nav-channel",
+   "short": "Ss",
+   "argument": "required",
+   "value": "navchannel",
+   "help": "Sets MBrolltimelag to read the roll data from navigation records rather than the record type listed as the \"navigation source\" for a particular data format. Swath data formats may contain synchronous navigation (navigation is included in survey data records), asynchronous navigation (navigation comes in records separate from and at different times than the survey data records), or both (survey records contain merged navigation while the original asynchronous navigation is preserved in separate navigation records). Some data formats provide for multiple navigation sources, so that there are more than one channel of asynchronous data records. In this case one channel is always designated as the primary or active navigation channel. The -S option allows the user to specify that MBrolltimelag uses roll from the primary asynchronous navigation (-S0) or from one of three auxiliary navigation channels (-S1, -S2, or -S3). If -S is used but the data file does not contain asynchronous navigation or the specified auxiliary navigation channels, then mbnavlist will output nothing. To determine if a datafile contains asynchronous navigation and/or auxiliary navigation, run mbinfo using its -N option to get counts of all data record types in the file. Default: navchannel = 1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "npings",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nping",
+   "help": "Sets the number of pings to be read for each cross correlation calculation. Default: nping = 100.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "output",
+   "short": "Oo",
+   "argument": "required",
+   "value": "outputname",
+   "help": "Sets the root of the output filenames. Default: output root is is the input filename minus any MB-System filename suffixe (e.g. the root derived from \"datalistp.mb-1\" will be \"datalist\")."
+  },
+  {
+   "long": "roll-source",
+   "short": "Kk",
+   "argument": "required",
+   "value": "rollsource",
+   "help": "This option sets the type of data record from which the roll values will be extracted. By default, the roll values are extracted from survey data records. If the -S option is used, the roll data will be extracted from primary or ancillary navigation records. If this -K option is set, then the roll data will be extracted from data records of type Krollsource, where the possible values are listed here:\n  MB_DATA_DATA 1 /* general survey data */\n  MB_DATA_CALIBRATE 4 /* Hydrosweep DS */\n  MB_DATA_MEAN_VELOCITY 5 /* Hydrosweep DS */\n  MB_DATA_VELOCITY_PROFILE 6 /* general */\n  MB_DATA_NAV 12 /* Simrad, Reson 7k */\n  MB_DATA_HEADING 17 /* Simrad, Hypack */\n  MB_DATA_ATTITUDE 18 /* Simrad, Hypack, Reson 7k */\n  MB_DATA_SSV 19 /* Simrad */\n  MB_DATA_NAV1 29 /* ancillary nav system 1 */\n  MB_DATA_NAV2 30 /* ancillary nav system 2 */\n  MB_DATA_NAV3 31 /* ancillary nav system 3 */\n  MB_DATA_MOTION 33 /* Reson 7k */\n  MB_DATA_SIDESCAN2 38 /* Reson 7k, XTF */\n  MB_DATA_SIDESCAN3 39 /* Reson 7k, XTF */\n  MB_DATA_ROLL 41 /* Reson 7k */\n  MB_DATA_PITCH 42 /* Reson 7k */\n  MB_DATA_NMEA_RMC 49 /* NMEA */\n  MB_DATA_NMEA_DBT 50 /* NMEA */\n  MB_DATA_NMEA_DPT 51 /* NMEA */\n  MB_DATA_NMEA_ZDA 52 /* NMEA */\n  MB_DATA_NMEA_GLL 53 /* NMEA */\n  MB_DATA_NMEA_GGA 54 /* NMEA */\n  MB_DATA_ATTITUDE1 56 /* ancillary attitude system 1 */\n  MB_DATA_ATTITUDE2 57 /* ancillary attitude system 2 */\n  MB_DATA_ATTITUDE3 58 /* ancillary attitude system 3 */\nA typical value is Krollsource=18, which specifies extraction of roll from asynchronous attitude data records. This option supercedes the -S option.",
+   "reads": [
+    "d"
+   ]
+  }
+ ]
+}

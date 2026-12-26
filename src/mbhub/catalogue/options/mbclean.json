@@ -1,0 +1,473 @@
+{
+ "command": "mbclean",
+ "summary": "Tool to automatically flag bad beams in swath sonar bathymetry data",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbclean works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbclean works in a \"verbose\" mode and outputs the program version being used, all error status messages, and the number of beams flagged as bad."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "deviation-max",
+   "short": "Aa",
+   "argument": "required",
+   "value": "max",
+   "help": "This option sets the range of acceptable depth values relative to the local median depth. The median depth is obtained from the current ping and the pings immediately before and after that ping.  If a depth value deviates from the median depth by more than max, then it will be flagged. No deviation from the median depth checking is done if the -A option is not used.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "depth-range",
+   "short": "Bb",
+   "argument": "required",
+   "value": "low/high",
+   "help": "This option sets the range of acceptable depth values.  If a depth value is less than low or more than high then it will be flagged. No depth range checking is done if the -B option is not used.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "max-slope",
+   "short": "Cc",
+   "argument": "required",
+   "value": "slope/unit",
+   "help": "The value slope is the maximum acceptable slope. Beams associated with excessive slopes will be flagged or removed according to the operational mode specified using the -M option. This method will be used if no other algorithms are specified; if other algorithms are specified but -C is not used then no slope checking will occur. unit is optional and specifies the unit of slope, 0 (default) indicates the slope is in tangents, 1 slope is in radians, 2 slope is in degrees. Default: slope = 1.0",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "distance-range",
+   "short": "Dd",
+   "argument": "required",
+   "value": "min/max",
+   "help": "Sets the minimum and maximum allowed distances between beams used for some of the flagging algorithms.  Both values are expressed in terms of fractions of the local median depth. Thus, -D0.01/0.25 will translate, if the local median depth is 1000 meters, to a minimum distance of 10 meters and a maximum distance of 250 meters. The min value sets the minimum distance between beams required for an excessive slope to be used to flag bad beams. The navigation and heading of the ship are used to calculate the locations of beams.  Ship turns often cause beams of adjacent pings to overlap, causing the distances between these beams to become quite small.  This can, in turn, magnify noise in the bathymetry data to produce slope estimates which are excessively large. The max value sets the maximum distance between the current beam and other beams for those beams to be used in evaluating the current beam. For instance, only beams within the maximum distance are used to calculate the local median depth, and only beams within the maximum distance are used to check for excessive slopes. Default: min/max = 0.01/0.25.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "max-acrosstrack",
+   "short": "Ee",
+   "argument": "required",
+   "value": "max_acrosstrack",
+   "help": "This option sets the maximum acceptable acrosstrack distance for a sounding. If the absolute value of a beam's acrosstrack distance exceeds max, then it will be flagged. No acrosstrack distance checking is done if the -E option is not used. Default: max = 120.0 meters.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format used if the input is read from stdin or from a file. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "fraction-range",
+   "short": "Gg",
+   "argument": "required",
+   "value": "fraction_low/fraction_high",
+   "help": "This option sets the range of acceptable depth values relative to low and high fractions of the local median depth. The median depth is obtained from the current ping and the pings immediately before and after that ping.  If a depth value is less than fraction_low times the median depth (e.g. fraction_low = 0.5 means one half the median depth) or more than fraction_high times the median depth then it will be flagged. No fractional depth range checking is done if the -G option is not used.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "range-min",
+   "short": "Kk",
+   "argument": "required",
+   "value": "range_min",
+   "help": "This option causes all unflagged beams with ranges less than range_min to be flagged as bad. The value range_min is specified in meters.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read and process the data in each one of these files. Each input file will have an associated output file with either the \".sga\" or \".aga\" suffix. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "lonflip",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values used. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "mode",
+   "short": "Mm",
+   "argument": "required",
+   "value": "mode",
+   "help": "Sets the manner in which bad beams identified by excessive slope are handled.\n  mode = 1: Flags one beam associated with each outlier slope.\n  The flagged beam is the one furthest from the local\n  median depth.\n  mode = 2: Flags both beams associated with each outlier slope.\nDefault: mode = 1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "ping-deviation-tolerance",
+   "short": "Nn",
+   "argument": "required",
+   "value": "tolerance",
+   "help": "When specified mbclean calculates the rms deviation between each ping and the pings before and after. When the rms deviation exceeds the specified threshold, then all unflagged valid soundings in that ping are flagged as bad. This option is generally used to detect and remove data pings affected by interference from other active sonars.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "speed-range",
+   "short": "Pp",
+   "argument": "required",
+   "value": "min_speed/max_speed",
+   "help": "This option causes mbclean to flag as bad all beams in pings associated with platform speed outside the acceptable range from speed_low to speed_high. The speed values are specified in km/hour.",
+   "reads": [
+    "f/f"
+   ]
+  },
+  {
+   "long": "zap-rails",
+   "short": "Qq",
+   "argument": "required",
+   "value": "backup_dist",
+   "help": "This flag causes mbclean to search for bad \"rails\" in the swath sonar swath; the \"rails\" refer to groups of outer beams which have crosstrack distances (and depths) much less than they should have.  These are identified when one or more outer beams lies more than backup meters inboard of a more inner beam; all beams meeting this criteria are flagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "max-heading-rate",
+   "short": "Rr",
+   "argument": "required",
+   "value": "maxheadingrate",
+   "help": "The value maxheadingrate is the maximum acceptable rate of change in heading in degrees/second. All soundings associated with pings for which the heading was changing at a greater rate will be flagged.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "spike-max",
+   "short": "Ss",
+   "argument": "required",
+   "value": "spike_slope/mode/format",
+   "help": "The value slope is the maximum acceptable spike slope. If the slope from the preceding beam to this beam exceeds this value, and the slope from this beam to subsequent beam exceeds this value but with an opposite sign this beam is considered a spike and will be flagged or removed according to the operational mode specified using the -M option. Acrosstrack slopes are determined by the preceding and subsequent beams in the same ping. Alongtrack slopes are determined from the same beam in the previous and subsequent pings. Alongtrack are fairly sensitive to the minimum distance -D option, which will normally need to be set less to a very small value for alongtrack slopes to be detected. There is no test that alongtrack distances are all in the same direction.\nIf mode is 1 (default) only acrosstrack spikes are detected. If mode is 2 only alongtrack spikes are detected. If mode is 3 both along track and across track slopes are checked.\nunit is optional and specifies the unit of slope, 0 (default) indicates the slope is in tangents, 1 slope is in radians, 2 slope is in degrees. A beam is not considered a spike if either the preceding or subsequent beam has already been flagged. Default: slope = 1.0",
+   "reads": [
+    "f/d/d"
+   ]
+  },
+  {
+   "long": "timestamp-tolerance",
+   "short": "Tt",
+   "argument": "required",
+   "value": "tolerance",
+   "help": "If requested this option will reset the timestamps of edit events from an existing esf file to exactly match the timestamps of the survey pings. The tolerance value sets how close timestamps must be in seconds to be considered a match. This option handles the case where survey data have been processed using non-MB-System software and a user is extracting the edits from one set of files with mbgetesf and then applying them to another using mbprocess.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "min-good-beams",
+   "short": "Uu",
+   "argument": "required",
+   "value": "num_good_min",
+   "help": "This flag causes mbclean to search for port or starboard halves of pings which contain fewer than nmin good bathymetry values. All bathymetry values in the affected half-pings are flagged.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Ww",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "This option causes mbclean to flag as bad all beams in pings with navigation outside the specified acceptable bounds.",
+   "reads": [
+    "f/f/f/f"
+   ]
+  },
+  {
+   "long": "zap-beams",
+   "short": "Xx",
+   "argument": "required",
+   "value": "beamsleft/beamsright",
+   "help": "If this option is used, the outermost zap_beams at both ends of the swath are flagged as bad; this is useful if the outer beams are known to be unreliable. Default: zap_beams = 0.",
+   "reads": [
+    "d/d"
+   ]
+  },
+  {
+   "long": "flag-distance-angle",
+   "short": "Yy",
+   "argument": "required",
+   "value": "distanceleft/distanceright[/mode]",
+   "help": "This option causes mbclean to flag and/or unflag beams according to acrosstrack distance. If mode=1 or is not specified, then all beams outside the specified range (acrosstrack distances more to port/left than distanceleft or more to starboard/right than distanceright) will be flagged as bad. If mode=2, then all beams inside the specified range (acrosstrack distances more to starboard/right than distanceleft and more to port/left than distanceright) will be flagged as good. The distances are defined in meters, and distances to port of nadir are negative. If mode=3, then all beams outside the specified range of beam angles (angles from vertical more to port/left than distanceleft or more to starboard/right than distanceright) will be flagged as bad; this is the angular equivalent of mode=1. If mode=4, then all beams inside the specified range of beam angles (angles from vertical more to starboard/right than distanceleft and more to port/left than distanceright) will be flagged as good; this is the angular equivalent of mode=2. For mode=3 and mode=4, distanceleft and distanceright are beam angles expressed in degrees rather than acrosstrack distances in meters, with angles to port of vertical negative.",
+   "reads": [
+    "f/f/d"
+   ]
+  },
+  {
+   "long": "zero-position",
+   "short": "Zz",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbclean to flag as bad all beams in pings with zero longitude and latitude values."
+  },
+  {
+   "long": "cube-spacing",
+   "short": "",
+   "argument": "required",
+   "value": "dx[/dy]",
+   "help": "Turns on CUBE flagging (see CUBE FLAGGING) with a CUBE grid of node spacing dx meters east and dy meters north (default dy = dx). CUBE flagging cannot be combined with the other tests."
+  },
+  {
+   "long": "cube-region",
+   "short": "",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the bounds of the CUBE grid in degrees. By default the bounds of the input data are used (from the \".inf\" files, which are created if needed), as in mbgrid."
+  },
+  {
+   "long": "cube-flag",
+   "short": "",
+   "argument": "required",
+   "value": "hypothesis|outlier|both",
+   "help": "Selects the CUBE flagging criteria (see CUBE FLAGGING). Default: outlier. The hypothesis criterion, the literal rule of the CUBE User's Manual, also flags valid soundings where CUBE has split a sloping or rough seafloor into several hypotheses at a node; use it only with a node spacing that resolves the terrain, and preferably with --cube-flag-strength-max."
+  },
+  {
+   "long": "cube-flag-nadir",
+   "short": "",
+   "argument": "required",
+   "value": "angle/threshold[/shallow|both]",
+   "help": "Gives the soundings whose beam angle from the vertical is less than angle degrees on either side of nadir their own outlier threshold threshold (a normalized error, see CUBE FLAGGING). With shallow (the default) only soundings shallower than the selected hypothesis by more than threshold are flagged there; with both, soundings deeper by more than threshold are flagged too. Soundings outside the sector keep the threshold of --cube-flag-threshold. Needs the outlier criterion. With -V the beam angle is added at the end of the lines listing the flagged soundings. Default: off."
+  },
+  {
+   "long": "cube-flag-threshold",
+   "short": "",
+   "argument": "required",
+   "value": "threshold",
+   "help": "Sets the normalized error from the selected hypothesis above which the outlier criterion flags a sounding. Default: the single sample outlier threshold of the CUBE monitor, 2.50 with the default --cube-est-offset and --cube-bayes-factor."
+  },
+  {
+   "long": "cube-flag-strength-max",
+   "short": "",
+   "argument": "required",
+   "value": "strength",
+   "help": "Applies the hypothesis criterion only at nodes whose hypothesis strength (0 for a certain node, up to 5 for an ambiguous one) is at most strength, leaving soundings at ambiguous nodes for inspection, for example in mbeditviz. Default: 5 (no limit)."
+  },
+  {
+   "long": "cube-bayes-factor",
+   "short": "",
+   "argument": "required",
+   "value": "threshold",
+   "help": "CUBE: Bayes factor threshold (0.001 to 10 as in the reference implementation; the CUBE manual recommends values below 1) below which a sounding, or a sequence of soundings, is taken as evidence for a new hypothesis. It must also be below exp(h^2/2), the largest Bayes factor of a single sounding, with h the estimate offset (--cube-est-offset; 2981 with the default offset of 4): from there on every sounding would be an outlier. Default: 0.135."
+  },
+  {
+   "long": "cube-blunder",
+   "short": "",
+   "argument": "required",
+   "value": "min/fraction/scalar|off",
+   "help": "CUBE: blunder test of soundings at nodes with a predicted depth: a sounding is rejected if it is deeper than the predicted depth by more than the largest of min meters, fraction times the depth, and scalar times the predicted surface sigma. Shallow soundings are never rejected. Default: 10/0.25/3 (on)."
+  },
+  {
+   "long": "cube-capture-min",
+   "short": "",
+   "argument": "required",
+   "value": "distance",
+   "help": "CUBE: minimum capture distance in meters (0 to 100), the largest distance from a node to a sounding it accepts. Default: 0.5."
+  },
+  {
+   "long": "cube-capture-scale",
+   "short": "",
+   "argument": "required",
+   "value": "fraction",
+   "help": "CUBE: capture distance as a fraction of the depth (0 to 1); the capture distance is the larger of this and --cube-capture-min, so a fraction of 0 gives a fixed capture distance. Default: 0.05 (5% of depth)."
+  },
+  {
+   "long": "cube-context",
+   "short": "",
+   "argument": "required",
+   "value": "min/max",
+   "help": "CUBE: minimum and maximum distances in meters searched for a guide node with a single hypothesis by the likelihood and posterior selection rules. As in the reference CUBE implementation, the distances are divided by the node spacing and truncated to whole square rings of nodes, ring 0 being the node itself. The defaults suit grids of about a meter: when the maximum is shorter than the node spacing no neighbouring node is searched, the likelihood and posterior rules fall back to the prior rule, and a warning is printed. For deep water grids give the distances as multiples of the node spacing, for example --cube-context=50/250 (1 to 5 nodes) with -E50/50/meters. Default: 5/10."
+  },
+  {
+   "long": "cube-depth-reference",
+   "short": "",
+   "argument": "required",
+   "value": "sonar|surface",
+   "help": "CUBE: depth used by the uncertainty models, the capture distance and the influence radius: the depth below the sonar (sonar) or below the sea surface (surface, as the reference CUBE implementation). Default: sonar."
+  },
+  {
+   "long": "cube-dist-exp",
+   "short": "",
+   "argument": "required",
+   "value": "exponent",
+   "help": "CUBE: exponent (1 to 10) of the growth of a sounding's vertical variance with its distance to the node. Default: 2."
+  },
+  {
+   "long": "cube-est-offset",
+   "short": "",
+   "argument": "required",
+   "value": "offset",
+   "help": "CUBE: offset (0.1 to 10, in units of the forecast standard deviation) considered a significant change of depth by the Bayes factor monitoring. Default: 4."
+  },
+  {
+   "long": "cube-extractor",
+   "short": "",
+   "argument": "required",
+   "value": "prior|likelihood|posterior",
+   "help": "CUBE: rule selecting the hypothesis reported at nodes with more than one. prior takes the hypothesis with the most soundings (the oldest one on ties); likelihood takes the hypothesis closest to the depth of the nearest node with a single hypothesis (see --cube-context); posterior combines the two; predicted takes the hypothesis closest to the predicted surface (see --cube-prediction). Without a guide node or a prediction the other rules fall back to the prior rule. Default: prior."
+  },
+  {
+   "long": "cube-horiz-scale",
+   "short": "",
+   "argument": "required",
+   "value": "scale",
+   "help": "CUBE: multiple (0 to 10) of a sounding's horizontal sigma added to its distance to the node when its vertical variance is propagated. Default: 1.96."
+  },
+  {
+   "long": "cube-iho-ccom",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "CUBE: use the survey order limits of the errmod_iho module of the CCOM/JHC reference CUBE implementation instead of an IHO S-44 edition, with the orders special, 1, 2 and 3 (the edition 4 orders it is based on): a = 0.2, 0.5, 1.0 and 1.0 m, b = 0.0075, 0.013, 0.023 and 0.023, and a constant THU of 2, 5, 20 and 150 m. Cannot be combined with --cube-iho-edition."
+  },
+  {
+   "long": "cube-iho-edition",
+   "short": "",
+   "argument": "required",
+   "value": "4|5|6",
+   "help": "CUBE: IHO S-44 edition whose survey order limits are used by the iho uncertainty model and to bound the influence radius of soundings: 4 (April 1998), 5 (February 2008) or 6 (Editions 6.0.0 of 2020 and 6.1.0 of 2022, which have the same limits). The edition determines the valid orders of --cube-order. With the iho uncertainty model the edition and order are appended to the grid title. Default: 6."
+  },
+  {
+   "long": "cube-influence-scale",
+   "short": "",
+   "argument": "required",
+   "value": "scale",
+   "help": "CUBE: multiple (0 to 10) of a sounding's horizontal sigma limiting its radius of influence (the CUBE Horizontal Error Scalar). The radius is never smaller than the node spacing. Default: 2.95."
+  },
+  {
+   "long": "cube-median-length",
+   "short": "",
+   "argument": "required",
+   "value": "length",
+   "help": "CUBE: length of the median pre-filter queue of each node, an odd number from 3 to 101. Default: 11."
+  },
+  {
+   "long": "cube-memory-limit",
+   "short": "",
+   "argument": "required",
+   "value": "gigabytes",
+   "help": "CUBE: largest memory estimate in gigabytes for which the program runs; it includes the median predicted surface (8 bytes per sounding), which is checked while the data are read. Default: 16."
+  },
+  {
+   "long": "cube-model",
+   "short": "",
+   "argument": "required",
+   "value": "iho|constant|depth",
+   "help": "CUBE: model of the sounding uncertainties. iho uses the IHO S-44 limits of --cube-order as 95% values; constant uses the vertical and horizontal sigmas --cube-sigma-v and --cube-sigma-h; depth uses a vertical sigma sqrt(a^2 + (b * d)^2) from --cube-model-a and --cube-model-b and a horizontal sigma sqrt(sigma_h^2 + (c * d)^2) from --cube-sigma-h and --cube-model-c. Default: iho."
+  },
+  {
+   "long": "cube-model-a",
+   "short": "",
+   "argument": "required",
+   "value": "sigma",
+   "help": "CUBE: fixed vertical sigma in meters of the depth model. Default: 0.25."
+  },
+  {
+   "long": "cube-model-b",
+   "short": "",
+   "argument": "required",
+   "value": "fraction",
+   "help": "CUBE: depth dependent vertical sigma of the depth model, as a fraction of the depth. Default: 0.0066."
+  },
+  {
+   "long": "cube-model-c",
+   "short": "",
+   "argument": "required",
+   "value": "fraction",
+   "help": "CUBE: depth dependent horizontal sigma of the depth model, as a fraction of the depth; the horizontal sigma is sqrt(sigma_h^2 + (c * d)^2) with sigma_h from --cube-sigma-h. Default: 0."
+  },
+  {
+   "long": "cube-order",
+   "short": "",
+   "argument": "required",
+   "value": "exclusive|special|1a|1b|2|1|3",
+   "help": "CUBE: IHO S-44 survey order used by the iho uncertainty model and to bound the influence radius of soundings (see the DESCRIPTION section for suggested orders). The order must exist in the selected edition (--cube-iho-edition): exclusive, special, 1a, 1b or 2 in edition 6; special, 1a, 1b or 2 in edition 5; special, 1, 2 or 3 in edition 4 and with --cube-iho-ccom. Default: 2."
+  },
+  {
+   "long": "cube-prediction",
+   "short": "",
+   "argument": "required",
+   "value": "median[/factor]|gridfile",
+   "help": "CUBE: predicted (initialization) surface. median computes it in a first pass over the data as the median of the soundings nearest to each node of a grid factor times coarser than the output grid (default 1), interpolated bilinearly to the nodes (nodes without surrounding medians get no prediction). With dense data (many soundings per node) the default works well; with sparse data the median of one or two soundings is not robust, and a single outlier would become the prediction for its node and, through the slope correction, its neighbours: use a factor of 2 to 4 there. Otherwise the argument is a GMT grid in the same coordinates as the output grid (geographic, or projected with -J; a warning is printed if the projection names differ), gridline or pixel registered, sampled bilinearly at the nodes; its values are depths in meters, positive down (topography with -A2). If more of the soundings compared with the grid have the opposite sign than the same sign, the grid does not match -A and mbgrid stops after reading the data; a grid that covers no node gives a warning. Default: no prediction."
+  },
+  {
+   "long": "cube-prediction-hypotheses",
+   "short": "",
+   "argument": "required",
+   "value": "on|off",
+   "help": "CUBE: whether each node with a prediction starts with a hypothesis at the predicted depth. Default: on, as in the reference implementation."
+  },
+  {
+   "long": "cube-prediction-topography",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "The predicted surface grid file (--cube-prediction=gridfile) holds heights (positive up), as a grid made with mbgrid -A2 or a global relief model, instead of depths (positive down)."
+  },
+  {
+   "long": "cube-prediction-uncertainty",
+   "short": "",
+   "argument": "required",
+   "value": "percent",
+   "help": "CUBE: uncertainty of the predicted surface as a percentage of depth at 95% confidence. With the default depth reference the depth is the predicted depth below the sonar of the first sounding that reaches each node, so that AUV and ROV surveys get realistic initial hypotheses and blunder margins; with --cube-depth-reference=surface it is the predicted depth itself, as in the reference implementation. Default: 5."
+  },
+  {
+   "long": "cube-quotient-limit",
+   "short": "",
+   "argument": "required",
+   "value": "limit",
+   "help": "CUBE: outlier quotient limit (0.1 to 255) of the median pre-filter queue; higher values remove fewer soundings. Default: 30."
+  },
+  {
+   "long": "cube-runlength",
+   "short": "",
+   "argument": "required",
+   "value": "count",
+   "help": "CUBE: number of consecutive soundings (1 to 10) favouring a change of depth after which a new hypothesis is started. Default: 5."
+  },
+  {
+   "long": "cube-sigma-h",
+   "short": "",
+   "argument": "required",
+   "value": "sigma",
+   "help": "CUBE: horizontal sigma in meters of the constant and depth models. Default: 1.0."
+  },
+  {
+   "long": "cube-sigma-v",
+   "short": "",
+   "argument": "required",
+   "value": "sigma",
+   "help": "CUBE: vertical sigma in meters of the constant model. Default: 0.25."
+  }
+ ]
+}

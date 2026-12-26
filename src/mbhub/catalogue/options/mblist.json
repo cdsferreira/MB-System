@@ -1,0 +1,219 @@
+{
+ "command": "mblist",
+ "summary": "List data in swath data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "beam-range",
+   "short": "Mm",
+   "argument": "required",
+   "value": "beam_start/beam_end|A|Xexcludepercent",
+   "help": "Determines the range of bathymetry beams for which records will be output. If this option is used, then any longitude and latitude values output will reflect the positions of individual beams on the seafloor. If -MA is given, then a record will be output for each valid beam. If start_beam/end_beam is specified, then records will be output only for beams in this range. Beam numbers start with zero on the port side. If -MXexcludepercent is given, then records will be output for each valid, non-excluded beam where the outer excludepercent percentage of beams are excluded. The default is to output a single record for each ping in which longitude and latitude values reflect the sonar navigation, the depth, topography, and amplitude values reflect the valid beam nearest to vertical, and the sidescan value reflects the pixel nearest to vertical."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "binary",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the output to be binary (native double precision floating point) rather than ASCII. Some output options cannot be represented as single binary floats (e.g. time strings and longitude or latitude broken into degrees and minutes. These values are output as multiple fields as appropriate. Default: ASCII output with fields separated by tabs, or by another delimiter specified with the -G option."
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath data will be read. Only the data which lies within these bounds will be read. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "check-mode",
+   "short": "Uu",
+   "argument": "required",
+   "value": "check",
+   "help": "Sets the manner in which mblist handles flagged and null bathymetry, amplitude, and sidescan values. By default, mblist omits lines of output if they contain flagged or null values. This default corresponds to check = 0. If check = 1, then flagged values will be output unchanged and null values will be ignored. If check = 2, then flagged values will be output unchanged and null values will be output as zero (This corresponds to the -Q option). If check = 3, then flagged values will be output unchanged and null values will be output as \"NaN\". If check = 4, then flagged values and null values will be output as \"NaN\"."
+  },
+  {
+   "long": "decimate",
+   "short": "Kk",
+   "argument": "required",
+   "value": "decimate",
+   "help": "Sets the decimation of the output data. By default (i.e. decimate=1), every available data record is output. If decimate>1, then only every \"decimate\"th record will be output. Default: decimate=1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "delimiter",
+   "short": "Gg",
+   "argument": "required",
+   "value": "delimiter",
+   "help": "Sets the character(s) used to separate output fields when ascii columns are output. Default: tabs are used as delimiters."
+  },
+  {
+   "long": "dump-mode",
+   "short": "Dd",
+   "argument": "required",
+   "value": "dumpmode",
+   "help": "Normally, the output format is controlled by the -O option and the number of beams or pixels which are output is controlled by the -M and -N options.  The -D option provides a short cut for producing complete dumps of the longtitude and latitude locations of all beams or pixels along with the associated bathymetry, topography, amplitude, or sidescan values. The \"lon lat value\" triples are often useful for input into gridding programs (e.g. the GMT program surface) or other utilities. All valid (positive) values will be output, unless the -Q option is used to disable value checking. The dumpmode options are:\ndumpmode = 1:  format controlled by -O option\ndumpmode = 2:  longitude latitude depth\ndumpmode = 3:  longitude latitude topography\ndumpmode = 4:  longitude latitude amplitude\ndumpmode = 5:  longitude latitude sidescan\ndumpmode = 6:  backscatter radiometry, one line per beam with: time (s since 1970), beam number, beam flag, acrosstrack distance (m), amplitude, amplitude level state, sidescan level state, transmit sector, frequency (Hz), pulse length (s), absorption (dB/km), source level applied (dB), receiver sensitivity applied (dB), gain applied (dB), BSN (dB), BSO (dB), crossover angle (degrees), calibration offset (dB), range to normal incidence (m), the mean of the beam's own sidescan (seabed image) samples (dB), the beam pointing angle relative to the receive array (degrees) and the sound speed at the transducer (m/s). The level states are sums of 1 (source level), 2 (receiver sensitivity), 4 (range loss), 8 (flat-seafloor area), 16 (the manufacturer's angle model), 32 (calibration), 64 (true-seafloor area), 128 (unknown) and 256 (beam pattern table of mbbackpattern), each counted when the correction is already applied, and for the amplitude 512 when the gain recorded by the sonar holds its angle model but the amplitudes, already reduced, do not, while the sidescan is not reduced (see mb_extract_radiometry in mbio(3)). Values the format does not record are printed as nan. Text output only; available for Kongsberg formats 58, 59 and 261, and for EM3002 data of formats 56 and 57.\nUse of the -D option supercedes the -O, -M, and -N options. Default: mode = 1.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the format for the input swath data using MBIO integer format identifiers. This program uses the MBIO library and will read any swath format supported by MBIO. A list of the swath data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read any swath format supported by MBIO. A list of the swath data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "netcdf",
+   "short": "Cc",
+   "argument": "none",
+   "value": "",
+   "help": "Causes netCDF CDL format output to be generated (see ncgen). When the -A (binary) option is also set mblist will call ncgen to convert the CDL file to a binary netCDF file (default name is mblist.nc), if successful the CDL file will be removed."
+  },
+  {
+   "long": "no-value-check",
+   "short": "Qq",
+   "argument": "none",
+   "value": "",
+   "help": "Disables value checking for validity (only positive bathymetry, amplitude, and sidescan values are valid).  This allows dumps of all of the data, including null or flagged beams and pixels. The flagged values are output without change. Null values are output as zero. This option is equivalent to -U2."
+  },
+  {
+   "long": "output-file",
+   "short": "Xx",
+   "argument": "required",
+   "value": "outfile",
+   "help": "Normally, mblist outputs to stdout. If the -X flag is given, then mblist creates a new file outfile and outputs to it. An output file must be specified if a netCDF file (-C -A) is required."
+  },
+  {
+   "long": "output-format",
+   "short": "Oo",
+   "argument": "required",
+   "value": "output_format",
+   "help": "Determines the form of the output. Output_format is a string composed of one or more of the following characters:\n%fnv Special tag: this is a shortcut for generating \"fast navigation\" or *.fnv files. If the output format is \"%fnv\" or \"%FNV\" then the output format will be set to the string that is used to generate *.fnv files, which is: \"tMXYHScRPr=X=Y+X+Y\".\n/ Special character: this causes the value indicated by the next character to be inverted. This applies only to simple numeric values such as depth and heading and not to values like time strings or positions with hemisphere characters.\n- Special character: this causes the value indicated by the next character to be multiplied by -1. This applies only to simple numeric values such as depth and heading and not to values like time strings or positions with hemisphere characters.\n\\_ Special character: this causes the position indicated by the next 'X', 'x', 'Y', or 'y' character to be that of the sensor rather than the associated seafloor depth or backscatter value. This applies only to position values.\n@ Special character: this causes the position or depth of the associated beam or pixel indicated by the next 'X', 'Y', 'Z', or 'z' character to be reported as the value relative to the location of the sensor. This applies only to position and depth values.\n^ Special character: this causes the position value indicated by the next 'X', or 'Y' character to be expressed as an easting or northing in the projected coordinate system (PCS) specified using the -J option. If no PCS is specified, then a Universal Tranvserse Mercator (UTM) projection will be used with the zone defined by the longitude of the first data point. This applies only to position values.\n= Special character: this causes the value indicated by the next character to derive from the port-most non-null beam or pixel. This applies only to numeric values associated with beams or pixels such as depth, longitude, or latitude.\n+ Special character: this causes the value indicated by the next character to derive from the starboard-most non-null beam or pixel. This applies only to numeric values associated with beams or pixels such as depth, longitude, or latitude.\nA for apparent seafloor crosstrack slope (degrees from horizontal with positive slopes dipping toward port.) Calculated by fitting a line to the the bathymetry data of each ping.\na for apparent seafloor crosstrack slope (degrees from horizontal with positive slopes dipping toward port.) Calculated by interpolation for each beam or pixel.\nB for amplitude\nb for sidescan\nC for sonar altitude above the bottom (m)\nc for sonar transducer depth (m)\nD for bathymetry acrosstrack distance (m)\nd for sidescan acrosstrack distance (m)\nE for bathymetry alongtrack distance (m)\ne for sidescan alongtrack distance (m)\nF for beamflag numeric value (1=null, 0=good, 5=manual, 9=filter, 129=sonar).\nf for beamflag character value ('-'=null, 'G'=good, 'M'=manual, 'F'=filter, 'S'=sonar, 'N'=secondary (multi-pick), 'I'=interpolated).\nG for flat bottom grazing angle (degrees)\ng for grazing angle using seafloor slope (degrees)\nH for heading (degrees)\nh for course made good (degrees)\nJ for a time string (yyyy jd hh mm ss.ssssss) where jd is the day of the year\nj for a time string (yyyy jd dm ss.ssssss) where jd is the day of the year and dm is the minute of the day\nK for proportion of non-null beams that are unflagged\nk for proportion of all possible beams that are unflagged\nL for cumulative along-track distance (km)\nl for cumulative along-track distance (m)\nM for unix (epoch) time in decimal seconds since 1/1/70 00:00:00\nm for time in decimal seconds since first record\nN for ping count (or shot number for SEGY files)\nn for line number (only defined for SEGY files)\nP  for pitch in degrees\np  for draft in meters\nQ  for bottom detection type as letter (A=amplitude, P=phase, U=unknown)\nq  for bottom detection type as number (1=amplitude, 2=phase, 0=unknown)\nR  for roll in degrees\nr  for heave in meters\nS  for speed (km/hr)\ns  for speed made good (km/hr)\nT  for a time string (yyyy/mm/dd/hh/mm/ss)\nt  for a time string (yyyy mm dd hh mm ss)\nU  for unix time in integer seconds since 1/1/70 00:00:00\nu  for time in integer seconds since first record\nV  for ping interval (decimal seconds)\nX  for longitude (decimal degrees)\nx  for longitude (degrees + decimal minutes + E/W)\n^X  for easting (meters in projected coordinate system defined by -J)\nY  for latitude (decimal degrees)\ny  for latitude (degrees + decimal minutes + N/S)\n^Y  for northing (meters in projected coordinate system defined by -J)\nZ  for topography (positive upwards) (m)\nz  for depth (positive downwards) (m)\n#  for beam or pixel number\n, Special character: this causes the next character to be interpreted from the following list rather than the above list. These values allow access to values specific to the calculation of bathymetry from beam travel times and raytracing angles.\n,A  Beam depression angle measured from vertical down (degrees)\n,a  Beam azimuthal angle (angle_forward) measured counterclockwise from starboard (degrees)\n,D  Sensordepth measured positive down (m)\n,H  Beam heave (m)\n,N  Beam null angle measured from vertical down (degrees)\n,O  Beam alongtrack offset distance positive forward (m)\n,R  Beam range (m)\n,S  Sound speed used for beamforming (surface sound velocity, or SSV) (m/s)\n,T  Beam two way travel time (seconds)\n. Special character: this causes the next character to be interpreted from the following list rather than the above list. Most of these allow access to raw values in format specific form and are not be supported by all formats. The \".NNC\" case allows printing values from the \"NN\"th column of a secondary data table file specified using -Y.\n.A  Amplitude (backscatter) in dB (formats 56 & 57 - Simrad multibeam only)\n.a  Mean absorption coefficient in dB/km (formats 56 & 57 - Simrad multibeam some versions only; format 89 - Reson 7k3; format 121 - GSF, R2Sonic pings only)\n.B  Normal incidence backscatter in dB (formats 56 & 57 - Simrad multibeam only)\n.b  Oblique backscatter in dB (formats 56 & 57 - Simrad multibeam only)\n.c  Mean backscatter, one value per ping (formats 56 & 57 - Simrad multibeam only)\n.NNC In which \"NN\" is a number from 1 to 19, which prints the value from \"NN\" column in a secondary file specified using -Y.\n.d  Beam depression angle (formats 56 & 57 - Simrad multibeam only)\n.F  Filename\n.f  File format\n.h  Sonar frequency in Hz (format 89 - Reson 7k3; format 121 - GSF, R2Sonic pings only)\n.G  Start of TVG ramp in samples (formats 56 & 57 - Simrad multibeam only)\n.g  Stop of TVG ramp in samples (formats 56 & 57 - Simrad multibeam only)\n.L  Transmit pulse length (usec) (formats 56 & 57 - Simrad multibeam only; format 89 - Reson 7k3; format 121 - GSF, R2Sonic pings only)\n.l  Transmit pulse length (sec)\n.M  Sounder mode (formats 56 & 57 - Simrad multibeam only)\n.N  Ping number according to sounder (formats 56 & 57 - Simrad multibeam only)\n.p  Raw sidescan pixels in dB (formats 56 & 57 - Simrad multibeam only). May be preceded by a number to give the first n pixels (NaN padded) of the beam, for example .30p will give the first 30 sidescan pixels of each beam.\n.R  Range in samples (formats 56 & 57 - Simrad multibeam only)\n.r  Sampling rate in Hz (formats 56 & 57 - Simrad multibeam only; format 89 - Reson 7k3; format 121 - GSF, R2Sonic pings only)\n.S  Number of raw sidescan pixels per ping (formats 56 & 57 - Simrad multibeam only)\n.s  Number of raw sidescan pixels per beam (formats 56 & 57 - Simrad multibeam only)\n.T  Transmit gain (dB); for format 121 (GSF, R2Sonic pings only) the transmit power in dB re 1 uPa at 1 m as the sonar logged it\n.t  Receive gain (dB); for format 121 (GSF, R2Sonic pings only) the receiver gain setting as the sonar logged it\nIn format 121 the values of .a, .h, .L, .l,\nsubrecord of each ping; pings of other sonars are listed with NaN (.a,\nthese values.\nDefault output_format = TXYHSLZ (time string, longitude, latitude, heading, speed, cumulative along-track distance, and topography)."
+  },
+  {
+   "long": "ping-average",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Sets the ping averaging of the input data. If pings = 1, then no ping averaging is performed. If pings > 0, then that number of input pings will be averaged to produce one output ping.  If pings = 0, then the ping averaging will automatically be done so that the along-track ping spacing is equal to the across-track beam spacing. Default: pings = 1 (no ping averaging).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "pixel-range",
+   "short": "Nn",
+   "argument": "required",
+   "value": "pixel_start/pixel_end|A",
+   "help": "Determines the range of sidescan pixels for which records will be output. If start_pixel/end_pixel is specified, then records will be output only for pixels in this range. Pixel numbers start with zero on the port side. The default is to not output records associated with sidescan pixels. Instead, the default is to output a single record for each ping in which longitude and latitude values reflect the sonar navigation, the depth, topography, and amplitude values reflect the valid beam nearest to vertical, and the sidescan value reflects the pixel nearest to vertical. If -NA is given, then a record will be output for all sidescan pixels."
+  },
+  {
+   "long": "projection",
+   "short": "Jj",
+   "argument": "required",
+   "value": "projection",
+   "help": "Including the 'X' and 'Y' characters in the -Ooutput_format string causes longitude and latitude position values, respectively, to be output. These longitude and latitude values represent position in geographic coordinates, which for MB-System means longitude and latitude using the WGS84 geographic coordinate system. The -J option can be used to specify an alternate, projected coordinate system (PCS) used to represent positions in \"eastings\" and \"northings\" (in meters relative to the PCS origin) rather than longitude and latitude (in degrees). When a PCS is defined with the -J option, users can output eastings by including '^X' in the output_format string defined with the -O option. Similarly, northings can be output using '^Y' in the output_format string. Universal Transverse Mercator (UTM) is the most commonly used PCS in the oceanographic community, but MB-System supports a large number of other PCS's as well. The underlying projection functions derive from the PROJ.4 library created by Gerald Evenden of the U.S. Geological Survey and since extended by Frank Warmerdam and others of the open source geospatial community.\nThe projection argument for the -J option can be either a PCS identifier from the projection definition list provided at the end of this manual page, or simply -JU to specify using UTM in whatever zone is appropriate for the grid bounds specified with the -R option.\nFor instance, to fully specify a particular northern UTM zone, set projection = UTMXXN where XX gives the UTM zone (defined from 01 to 60). As an example, a northern UTM zone 12 projection can be specified using -JUTM12N. Southern UTM zones are specified as UTMXXS. The European Petroleum Survey Group (EPSG) has defined a large number of PCS's used worldwide and assigned number id's to each; one can also specify the northern UTM zone 12 projection using its EPSG designation, or -Jepsg32612. When the projected coordinate system is fully specified by the -J option, then the grid bounds may be specified using -R in either longitude and latitude or in eastings and northings.\nAlternatively, one may indicate a UTM projection without specifying the zone by using -JU. In this case, the UTM zone will be inferred from the longitude and latitude of the first data point. If the user requests easting or northing output in the output_format string without specifying a particular PCS using the -J option, then mblist will use a UTM projection with the zone specified according to the position of the first data point."
+  },
+  {
+   "long": "secondary-file",
+   "short": "Yy",
+   "argument": "required",
+   "value": "secondaryfile",
+   "help": "This option specifies a secondary data file consiting of text columns in which the first column is epoch time (unix seconds == seconds since 1/1/1970) and up to 19 additional columns contain data collected during the survey. If a secondary data file is specified, then values from the secondary file can be included in the mblist output"
+  },
+  {
+   "long": "segment",
+   "short": "Zz",
+   "argument": "required",
+   "value": "segment",
+   "help": "Causes the ascii output of different input swath files (e.g. when a datalist is specified with the -I option) to be separated by lines with segment. If segment is a single character, then the output is a multiple segment file of the sort accepted by the GMT program psxy. This option only works with ascii output, and is thus disabled when the -A option is specified. The most common usage is -Z>. If segment is the string \"swathfile\" then the segment lines will consist of the '#' character followed by the path for the source swath file. If segment is the string \"datalist\" then the segment lines will consist of the '#' character followed by the path for the source datalist file."
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be copied. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "use-feet",
+   "short": "Ww",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mblist outputs bathymetry and across and along track distances in meters.  If the -W flag is given, then mblist outputs these values in feet."
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mblist works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mblist works in a \"verbose\" mode and outputs the program version being used and all error status messages."
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "command": "mbsegyinfo",
+ "title": "SEG-Y statistics",
+ "common": [
+  "input",
+  "output-file",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "SEG-Y file",
+   "type": "segy",
+   "file": "{input}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}"
+  },
+  {
+   "name": "Statistics",
+   "type": "text",
+   "file": "{input}.sinf",
+   "main": false,
+   "when": "output-file"
+  }
+ ]
+}

@@ -1,0 +1,155 @@
+{
+ "command": "mbhistogram",
+ "summary": "Generate a histogram of bathymetry, amplitude, or sidescan values from swath sonar data files",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbhistogram only prints out the statistics obtained by reading all of the data.  If the -V flag is given, then MBCOPY works in a \"verbose\" mode and outputs the program version being used and all read error status messages."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "begin-time",
+   "short": "Bb",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the starting time for data allowed in the input data. The -E option sets the ending time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 1962/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "bins",
+   "short": "Nn",
+   "argument": "required",
+   "value": "nbins",
+   "help": "Sets the number of bins used to calculate the histogram.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read. Only the data which lies within these bounds will be read. Default: west=-360, east=360, south=-90, north=90.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "data-type",
+   "short": "Aa",
+   "argument": "required",
+   "value": "kind",
+   "help": "Sets the kind of data to be processed, where\n  kind = 0 : histogram of bathymetry data\n  kind = 1 : histogram of beam amplitude data\n  kind = 2 : histogram of sidescan data\nDefault: kind = 2.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "end-time",
+   "short": "Ee",
+   "argument": "required",
+   "value": "yr/mo/da/hr/mn/sc",
+   "help": "This option sets the ending time for data allowed in the input data. The -B option sets the starting time for data. If the starting time is before the ending time, then any data with a time stamp before the starting time or after the ending time is ignored. If instead the starting time is after the ending time, then any data between the ending and starting time will be ignored. This scheme allows time windowing both inside and outside a specified interval. Default: yr/mo/da/hr/mn/sc = 2062/2/21/10/30/0.",
+   "reads": [
+    "d/d/d/d/d/d"
+   ]
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format_id",
+   "help": "Sets the data format used if the input is read from stdin or from a file. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "gaussian",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes the data histogram to be recast into a Gaussian distribution."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. If format > 0 (set with the -f option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read the data in each one of these files. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"stdin\"."
+  },
+  {
+   "long": "intervals",
+   "short": "Mm",
+   "argument": "required",
+   "value": "nintervals",
+   "help": "If nintervals > 0 then mbhistogram will calculate and output a list of values which break up the data distribution into equal sized regions.  This can be useful for constructing color tables which accentuate features in amplitude and sidescan data (the macro mbm_plot makes use of this feature). If this option is enabled, then the raw histogram is not output.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "longitude-domain",
+   "short": "Ll",
+   "argument": "required",
+   "value": "lonflip",
+   "help": "Sets the range of the longitude values returned. If lonflip=-1 then the longitude values will be in the range from -360 to 0 degrees. If lonflip=0 then the longitude values will be in the range from -180 to 180 degrees. If lonflip=1 then the longitude values will be in the range from 0 to 360 degrees. Default: lonflip = 0.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "pings",
+   "short": "Pp",
+   "argument": "required",
+   "value": "pings",
+   "help": "Sets the ping averaging of the input data. If pings = 1, then no ping averaging is performed. If pings > 0, then that number of input pings will be averaged to produce one output ping.  If pings = 0, then the ping averaging will automatically be done so that the along-track ping spacing is equal to the across-track beam spacing. Default: pings = 1 (no ping averaging).",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "speed-minimum",
+   "short": "Ss",
+   "argument": "required",
+   "value": "speed",
+   "help": "Sets the minimum speed in km/hr (5.5 kts ~ 10 km/hr) allowed in the input data; pings associated with a smaller ship speed will not be copied. Default: speed = 0.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "time-gap",
+   "short": "Tt",
+   "argument": "required",
+   "value": "timegap",
+   "help": "Sets the maximum time gap in minutes between adjacent pings allowed before the data is considered to have a gap. Default: timegap = 1.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "value-range",
+   "short": "Dd",
+   "argument": "required",
+   "value": "min/max",
+   "help": "Specifies the minimum and maximum data values used for constructing the histogram. The width of the bins is determined by (max - min) divided by nbins (see the -N option). The min value is the center of the first histogram bin, and the max value is the center of the last histogram bin. Data values falling outside the range of the bins are ignored.",
+   "reads": [
+    "f/f"
+   ]
+  }
+ ]
+}

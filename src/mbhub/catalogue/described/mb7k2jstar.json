@@ -1,0 +1,33 @@
+{
+ "command": "mb7k2jstar",
+ "title": "Reson to Jstar",
+ "common": [
+  "input",
+  "output",
+  "extract-mode",
+  "route-file",
+  "bottom-pick",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input}",
+   "reads_listed_files": true
+  },
+  {
+   "name": "Route",
+   "type": "route",
+   "file": "{route-file}",
+   "main": false
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Jstar file",
+   "type": "swath",
+   "file": "{output}"
+  }
+ ]
+}

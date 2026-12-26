@@ -1,0 +1,41 @@
+{
+ "command": "mbtime",
+ "summary": "Translate between calendar time values and unix time",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbtime only prints out the converted time.  If the -V flag is given, then mbtime works in a \"verbose\" mode and also outputs the program version being used."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "epoch-time",
+   "short": "Mm",
+   "argument": "required",
+   "value": "time_d",
+   "help": "Sets the input time to be time_d in unix time, which is defined as seconds since 00:00:00.000000 01 January 1970. If -M is specified, this time will be converted to calendar time and output to stdout in the form\n  yyyy/mm/dd/hh/mm/ss.ssssss",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "calendar-time",
+   "short": "Tt",
+   "argument": "required",
+   "value": "year/month/day/hour/minute/second",
+   "help": "Sets the input time to be year/month/day/hour/minute/second. If -T is specified, this time will be converted to time_d in epoch (Unix) seconds, which are seconds since 00:00:00.000000 01 January 1970. The time_d value will be output to stdout.",
+   "reads": [
+    "d/d/d/d/d/f"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,44 @@
+{
+ "command": "mbm_plot",
+ "title": "Prepare swath plot",
+ "common": [
+  "I",
+  "O",
+  "F",
+  "G",
+  "C",
+  "N",
+  "S",
+  "L",
+  "R",
+  "V",
+  "X"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{I:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".ffa",
+    ".ffs"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Plot script",
+   "type": "script",
+   "file": "{O|I:datalist.mb-1}.cmd",
+   "yields": "{O|I:datalist.mb-1}.ps"
+  },
+  {
+   "name": "Plot",
+   "type": "plot",
+   "file": "{O|I:datalist.mb-1}.ps",
+   "main": false,
+   "when": "X"
+  }
+ ]
+}

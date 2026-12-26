@@ -1,0 +1,142 @@
+{
+ "command": "mbimagelist",
+ "summary": "parses recursive imagelist structures, performing one or more tasks on the image files referenced in the imagelist(s). The default action is to print out out the complete list of image file paths; other possible tasks include also printing out associated timestamps and camera settings, printing out the full imagelist row format, and printing out processing parameter values embedded in the imagelist structure",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "absolutepaths",
+   "short": "Aa",
+   "argument": "none",
+   "value": "",
+   "help": "Causes the image file paths in the output to be converted to absolute paths (by prepending the current working directory to any relative path) rather than being output as they appear in the imagelist. Default: paths are output exactly as they appear in the imagelist."
+  },
+  {
+   "long": "copy",
+   "short": "Cc",
+   "argument": "required",
+   "value": "directory",
+   "help": "Causes each image file listed in the output to also be copied (using the shell cp command) into directory."
+  },
+  {
+   "long": "copyhere",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Equivalent to --copy, except that the destination directory is the current working directory rather than one specified by the user."
+  },
+  {
+   "long": "end",
+   "short": "",
+   "argument": "required",
+   "value": "yyyy/mm/dd/hh/mm/ss.ssssss",
+   "help": "Sets the end of the time period for which image listings are output. Any image (or, for a stereo pair, any record whose left image time is used) with a timestamp later than this time is skipped. The time is specified as year/month/day/hour/minute/second, with the seconds field allowed to include a fractional part. Default: no end time is applied, so image listings are output through the end of the imagelist.",
+   "reads": [
+    "d/d/d/d/d/f"
+   ]
+  },
+  {
+   "long": "file",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "files",
+   "short": "Ff",
+   "argument": "none",
+   "value": "",
+   "help": "Requests that the plain image file paths be listed, one per line. This is the default output mode when none of --parameters, --settings, or --imagelist is specified."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "imagelist",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Requests that image listings be output in the same eight-column form used by imagelist files themselves:\n  left-image-path right-image-path left-time_d right-time_d left-gain right-gain left-exposure right-exposure\nImage paths are output relative to the current working directory (unless --absolutepaths is also given). If an entry has no left or no right image (a single-camera image, or a stereo pair missing one side), \"NULL\" is printed in place of the missing path and 0.0 is printed for its associated time, gain, and exposure values. This option is an alternative to --files (the default) and --settings; if --imagelist is given it takes precedence over --files and --settings regardless of the order in which they are given on the command line. See also --parameters."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the filename of the imagelist to be parsed. Imagelists are recursive, and may reference other imagelists as well as individual image files. Default: file = \"imagelist.mb-2\"."
+  },
+  {
+   "long": "left",
+   "short": "Ll",
+   "argument": "none",
+   "value": "",
+   "help": "Restricts the listing to images from the left camera: stereo pairs (only the left-side path/time/gain/exposure values are listed; the right side is omitted, or written as NULL in --imagelist output) and left-only entries. Single-camera (non-stereo) images are excluded. The end-of-run left/right/single/total image counts, and any file copying requested with --copy, are likewise restricted to what is actually listed. Default: every image is listed."
+  },
+  {
+   "long": "parameter",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "parameters",
+   "short": "Pp",
+   "argument": "none",
+   "value": "",
+   "help": "Causes a line to be printed for each processing parameter entry encountered while parsing the imagelist, in addition to (or instead of, if --files and --settings are not also given) the image file listing. If --imagelist is also in use, each parameter line is printed in the same form found in imagelist files, for example:\n  #PARAMETER --calibration-file=20250325_LASSCameraCalibration.yml\nOtherwise the parameter line is printed as a human-readable summary.\nFor those parameter options whose value is a file path (including but not limited to --platform-file, --calibration-file, --navigation-file, --tide-file, --image-quality-file, and --correction-file), a relative path value is rewritten to be prefixed by the directory containing the imagelist file in which the #PARAMETER entry was found, so that the path output is valid relative to the current working directory. This rewriting is applied regardless of which of --files, --settings, or --imagelist is in effect, and follows the same convention used by mbphotomosaic when it reads these entries. A path value that is already absolute (beginning with '/') is left unmodified. Default: parameter entries are not reported."
+  },
+  {
+   "long": "right",
+   "short": "Rr",
+   "argument": "none",
+   "value": "",
+   "help": "Restricts the listing to images from the right camera: stereo pairs (only the right-side path/time/gain/exposure values are listed; the left side is omitted, or written as NULL in --imagelist output) and right-only entries. Single-camera (non-stereo) images are excluded. The end-of-run left/right/single/total image counts, and any file copying requested with --copy, are likewise restricted to what is actually listed. Default: every image is listed."
+  },
+  {
+   "long": "setting",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "settings",
+   "short": "Ss",
+   "argument": "none",
+   "value": "",
+   "help": "Causes each image line in the output to include the image timestamp, gain, and exposure values, in addition to the file path. Default: only the file path is printed. This option is an alternative to --files (the default); see --imagelist for a further alternative output form."
+  },
+  {
+   "long": "single",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Restricts the listing to single-camera (non-stereo) images, excluding stereo pairs and left-only or right-only entries. The end-of-run left/right/single/total image counts, and any file copying requested with --copy, are likewise restricted to what is actually listed. Default: every image is listed. There is no short option equivalent."
+  },
+  {
+   "long": "start",
+   "short": "",
+   "argument": "required",
+   "value": "yyyy/mm/dd/hh/mm/ss.ssssss",
+   "help": "Sets the start of the time period for which image listings are output. Any image (or, for a stereo pair, any record whose left image time is used) with a timestamp earlier than this time is skipped. The time is specified as year/month/day/hour/minute/second, with the seconds field allowed to include a fractional part. Default: no start time is applied, so image listings are output starting from the beginning of the imagelist.",
+   "reads": [
+    "d/d/d/d/d/f"
+   ]
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Increases the verbosity of mbimagelist. Can be used multiple times. If used at all, a summary of the numbers of left, right, single, and total images listed is printed at the end of execution."
+  }
+ ]
+}

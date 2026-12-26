@@ -1,0 +1,27 @@
+{
+ "command": "mbsvpextract",
+ "title": "Extract sound speed",
+ "common": [
+  "input",
+  "outputfolder",
+  "svpfolder",
+  "period",
+  "resolution",
+  "woa-version",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Sites or route",
+   "type": "route",
+   "file": "{input|sites|route}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Profiles",
+   "type": "folder",
+   "file": "{outputfolder}"
+  }
+ ]
+}

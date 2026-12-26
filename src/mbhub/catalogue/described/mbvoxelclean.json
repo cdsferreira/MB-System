@@ -1,0 +1,38 @@
+{
+ "command": "mbvoxelclean",
+ "title": "Clean by density",
+ "common": [
+  "input",
+  "voxel-size",
+  "occupy-threshold",
+  "neighborhood",
+  "range-minimum",
+  "range-maximum",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "Swath data",
+   "type": "datalist",
+   "file": "{input:datalist.mb-1}",
+   "reads_listed_files": true,
+   "beside": [
+    ".esf",
+    ".par"
+   ]
+  }
+ ],
+ "outputs": [
+  {
+   "name": "Edits",
+   "type": "edits",
+   "beside": ".esf"
+  },
+  {
+   "name": "Parameter files",
+   "type": "parameters",
+   "beside": ".par",
+   "main": false
+  }
+ ]
+}

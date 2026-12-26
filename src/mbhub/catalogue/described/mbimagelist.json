@@ -1,0 +1,34 @@
+{
+ "command": "mbimagelist",
+ "title": "List images",
+ "common": [
+  "input",
+  "files",
+  "imagelist",
+  "left",
+  "right",
+  "parameters",
+  "verbose"
+ ],
+ "inputs": [
+  {
+   "name": "List of images",
+   "type": "imagelist",
+   "file": "{input:imagelist.mb-2}"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "List of images",
+   "type": "imagelist",
+   "file": "{>}",
+   "when": "imagelist"
+  },
+  {
+   "name": "Listing",
+   "type": "text",
+   "file": "{>}",
+   "unless": "imagelist"
+  }
+ ]
+}

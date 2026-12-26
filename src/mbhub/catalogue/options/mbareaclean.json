@@ -1,0 +1,116 @@
+{
+ "command": "mbareaclean",
+ "summary": "Tool to automatically flag bad beams in swath sonar bathymetry data within a specified area",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Normally, mbareaclean works \"silently\" without outputting anything to the stderr stream.  If the -V flag is given, then mbareaclean works in a \"verbose\" mode and outputs the program version being used, all error status messages, and the number of beams flagged as bad."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "beam-range",
+   "short": "Nn",
+   "argument": "required",
+   "value": "[-]minbeam[/maxbeam]",
+   "help": "Limits the beams to which flagging will be applied. Only soundings for beams from min_beam to max_beam, inclusive, will have flags applied. If min_beam is preceded by a - then only beams outside the range will be flagged. If max_beam is not given it will be set so that an equal number of beams lay above it as lay below min_beam. So for a Simrad EM1002 sounder with 111 beams -N-30 will only flag beam numbers 1 to 29 and 82 to 111. All good soundings, regardless of beam, will be included in the calculations of median, mean and standard deviation for the bin."
+  },
+  {
+   "long": "bin-size",
+   "short": "Ss",
+   "argument": "required",
+   "value": "binsize",
+   "help": "Sets the size of the bins to be used in meters. The area specified with the -R option will be broken into a grid with cells that are roughly binsize meters east-west and north-south.\nDefault: A binsize equal to 0.2 times the maximum sonar altitude will be used.",
+   "reads": [
+    "f"
+   ]
+  },
+  {
+   "long": "bounds",
+   "short": "Rr",
+   "argument": "required",
+   "value": "west/east/south/north",
+   "help": "Sets the longitude and latitude bounds within which swath sonar data will be read, binned, and tested. Soundings lying outside these bounds will be ignored.\nDefault: The program will determine and use a square area encompassing all of the data contained in the input files.",
+   "reads": [
+    "bounds"
+   ]
+  },
+  {
+   "long": "detection-type",
+   "short": "Tt",
+   "argument": "required",
+   "value": "type",
+   "help": "Limits the soundings to which flagging will be applied to only those which use the specified bottom detection algorithm. detect_type must be one of:\n  0 - unknown algorithm\n  1 - amplitude detection\n  2 - phase detection\n  3 - lidar detection\n  4 - photogrammetry detection",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "flag-bad",
+   "short": "Bb",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbareaclean to flag as bad any previously unflagged soundings that fail one of the specified statistical tests. If neither -B or -G are specified, then the program will by default use this option."
+  },
+  {
+   "long": "format",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format used to read infile. If format < 0, then the input file specified with the -I option will actually contain a list of input swath sonar data files. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: format = 11.",
+   "reads": [
+    "d"
+   ]
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "infile",
+   "help": "Sets the input filename. If format > 0 (set with the -F option) then the swath sonar data contained in infile is read and processed. If format < 0, then infile is assumed to be an ascii file containing a list of the input swath sonar data files to be processed and their formats.  The program will read and process the data in all of these files. Each input file will have an associated output file with either the \".esf\" suffix. In the infile file, each data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nThis program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page. Default: infile = \"datalist.mb-1\"."
+  },
+  {
+   "long": "median-filter",
+   "short": "Mm",
+   "argument": "required",
+   "value": "threshold[/nmin[/nmax]]",
+   "help": "Turns on use of a median filter test for the soundings. If no other test is specified, the median filter test is used by default. Soundings that differ from the median depth by a value greater than threshold times the sonar altitude will be considered \"bad\". So, if threshold = 0.05, then any sounding that is 5% greater or less than the median depth will be considered bad. The nmin parameter sets the minimum number of soundings required to use the median filter. The nmax parameter sets the maximum number of soundings allowed within a cell; if the number of initially good beams in a cell exceeds nmax, then only the nmax soundings nearest the median value remain unflagged, and the rest are flagged even if they meet the threshold test. The default values are threshold = 0.25, nmin = 10, and nmax = infinite.",
+   "reads": [
+    "f/d/d"
+   ]
+  },
+  {
+   "long": "plane-fit",
+   "short": "Pp",
+   "argument": "required",
+   "value": "arg",
+   "help": "Turns on use of a plane-fit test for the soundings in each bin, as an alternative to the -M and -D tests. An argument value is required by the command line parser but its contents are not currently used. Specifying -P suppresses the default behavior of enabling the median filter (-M) when no test option is given, so if -P is used by itself, no median or standard deviation filtering will be applied to the data."
+  },
+  {
+   "long": "std-dev-filter",
+   "short": "Dd",
+   "argument": "required",
+   "value": "threshold[/nmin]",
+   "help": "Turns on use of a standard deviation filter test for the soundings. Soundings that differ from the mean depth by a value greater than threshold times the standard deviation will be considered \"bad\". So, if threshold = 2.0, then any sounding that is twice the standard deviation from the mean depth will be considered bad. The nmin parameter sets the minimum number of soundings required to use the standard deviation filter. The default values are threshold = 2.0 and nmin = 10.",
+   "reads": [
+    "f/d"
+   ]
+  },
+  {
+   "long": "unflag-good",
+   "short": "Gg",
+   "argument": "none",
+   "value": "",
+   "help": "This option cause mbarealcean to unflag (set good) any previously flagged soundings that pass all of the specified statistical tests. If neither -B or -G are specified, then the program will by default apply the  -B option."
+  }
+ ]
+}

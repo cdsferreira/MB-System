@@ -1,0 +1,9 @@
+{
+ "command": "mbpreprocess",
+ "title": "Preprocess swath data",
+ "common": ["input", "platform-file", "skip-existing", "ignore-water-column", "output-directory", "verbose"],
+ "inputs": [
+  {"name": "Swath data", "type": "datalist", "file": "{input}", "reads_listed_files": true},
+  {"name": "Platform", "type": "platform", "file": "{platform-file}"}],
+ "outputs": [{"name": "Preprocessed files", "type": "swath", "content": "preprocessed"}]
+}

@@ -1,0 +1,28 @@
+{
+ "command": "mbm_rollerror",
+ "summary": "Macro to read a multibeam bathymetry file, calculate the noise in the vertical reference used by the sonar, and generate a file of roll corrections for use by mbprocess",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the input filename. This is a required argument; if it is not supplied the macro prints a diagnostic message and aborts. This program uses the MBIO library and will read any swath sonar format supported by MBIO, though useful roll noise estimates depend on the bathymetry in file being reasonably dense and reasonably free of a real crosstrack seafloor slope trend."
+  },
+  {
+   "long": "",
+   "short": "Ff",
+   "argument": "required",
+   "value": "format",
+   "help": "Sets the data format identifier for file. If this option is omitted, the format is determined automatically by running mbformat on file; if that automatic detection reports a format of 0 (no format recognized), format is instead set to -1, the MBIO convention indicating that file should be treated as a datalist of swath data files rather than as a single swath data file. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page."
+  },
+  {
+   "long": "",
+   "short": "Ww",
+   "argument": "required",
+   "value": "filterwidth",
+   "help": "Sets the width, in seconds, of the cosine-arch low-pass filter (GMT filter1d -Fc option) used to separate the slowly varying seafloor slope trend from the higher-frequency roll noise signal. Default: filterwidth = 60."
+  }
+ ]
+}

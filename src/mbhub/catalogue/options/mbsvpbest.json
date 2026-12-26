@@ -1,0 +1,106 @@
+{
+ "command": "mbsvpbest",
+ "summary": "Compare World Ocean Atlas and embedded sound velocity profiles on swath data over locally planar seafloor",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "apply-best",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "Set the winning profile in the parameter files of the input files and process them with mbprocess. In combined mode the parameter files are put back if any file fails, but outputs already made stay. In per-file mode each winner is applied right after its evaluation, so earlier applications stay after a later failure. Processing can overwrite existing output files: review a ranking first."
+  },
+  {
+   "long": "enddate",
+   "short": "Ee",
+   "argument": "none",
+   "value": "",
+   "help": "Select the month and season from the end of each file instead of its start."
+  },
+  {
+   "long": "help",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "Print a short description and the usage, and exit."
+  },
+  {
+   "long": "input",
+   "short": "Ii",
+   "argument": "required",
+   "value": "file",
+   "help": "Swath file or datalist. Nested datalists are allowed, a datalist that includes itself, a listed file that does not exist and formats below -1 are errors. Default: datalist.mb-1. --swathfile is the same option."
+  },
+  {
+   "long": "minimum-beams",
+   "short": "",
+   "argument": "required",
+   "value": "number",
+   "help": "A ping with fewer valid soundings is left out and counted as rejected. Minimum 3, default 5."
+  },
+  {
+   "long": "nearest",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "Use the profile of the nearest grid cell with valid near-surface coverage, instead of the mean over the cells that bracket the survey. Only the 16 nearest cells are examined, with a warning when a neighbour replaces the nearest cell."
+  },
+  {
+   "long": "outputfolder",
+   "short": "Oo",
+   "argument": "required",
+   "value": "directory",
+   "help": "Parent directory of the output, made if necessary. Default: svpprofiles."
+  },
+  {
+   "long": "period",
+   "short": "Pp",
+   "argument": "required",
+   "value": "period[,period...]",
+   "help": "Climatological periods to use, separated by commas or spaces or by repeating the option. Default: decav, A5B7 and B5C2. Periods that exist for only one edition are used for that edition."
+  },
+  {
+   "long": "plots",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "For each candidate write a table of the mean, standard deviation and count of the residuals by beam, and plot it to a PNG file with GMT. A plot that fails gives a warning and does not stop the evaluation."
+  },
+  {
+   "long": "resolution",
+   "short": "Rr",
+   "argument": "required",
+   "value": "01|04[,...]",
+   "help": "Grid resolutions to use: 01 is 1 degree, 04 is 0.25 degree, separated by commas or spaces or by repeating the option. Default: both."
+  },
+  {
+   "long": "selection",
+   "short": "",
+   "argument": "required",
+   "value": "combined|per-file",
+   "help": "One winner for all input files (default) or one for each input file."
+  },
+  {
+   "long": "svpfolder",
+   "short": "Ss",
+   "argument": "required",
+   "value": "directory",
+   "help": "Directory of the sound speed grids, from the datasets posted at https://zenodo.org/communities/mb-system_woa_svp_datasets/ Required."
+  },
+  {
+   "long": "swathfile",
+   "short": "",
+   "argument": "required",
+   "value": "",
+   "help": "",
+   "in_man": false
+  },
+  {
+   "long": "verbose",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Print the commands that are run. Repeat for debugging output."
+  }
+ ]
+}

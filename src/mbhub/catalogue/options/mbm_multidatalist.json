@@ -1,0 +1,42 @@
+{
+ "command": "mbm_multidatalist",
+ "summary": "Macro to use mbdatalist with the -O option to generate standard ancillary files, using parallel processes",
+ "parser": "mbgetopts",
+ "options": [
+  {
+   "long": "",
+   "short": "Ii",
+   "argument": "required",
+   "value": "datalist",
+   "help": "Sets the input datalist filename. A datalist is an ascii file containing a list of the input swath sonar data files to be copied and their formats. In the datalist file, each swath data file should be followed by a data format identifier, e.g.:\n  datafile1 11\n  datafile2 24\nAs discussed in the MB-System manual page, datalists may reference other datalists, allowing users to construct recursive datalist structures. This program uses the MBIO library and will read or write any swath sonar format supported by MBIO. A list of the swath sonar data formats currently supported by MBIO and their identifier values is given in the MBIO manual page."
+  },
+  {
+   "long": "",
+   "short": "Nn",
+   "argument": "none",
+   "value": "",
+   "help": "This argument causes mbm_multidatalist to generate the three ancillary data files (\"inf\", \"fbt\", and \"fnv\") even if they already exist and are up to date."
+  },
+  {
+   "long": "",
+   "short": "Xx",
+   "argument": "required",
+   "value": "nprocesses",
+   "help": "This option sets the number of parallel, simultaneous mbdatalist processes that may be run."
+  },
+  {
+   "long": "",
+   "short": "Hh",
+   "argument": "none",
+   "value": "",
+   "help": "This \"help\" flag cause the program to print out a description of its operation and then exit immediately."
+  },
+  {
+   "long": "",
+   "short": "Vv",
+   "argument": "none",
+   "value": "",
+   "help": "Causes mbm_multidatalist to operate in \"verbose\" mode so that it outputs more information than usual."
+  }
+ ]
+}

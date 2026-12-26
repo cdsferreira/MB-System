@@ -1,0 +1,35 @@
+{
+ "command": "mbnavlab2fnv",
+ "summary": "converts a Kongsberg Navlab smoothed navigation binary file to an MB-System fast navigation (fnv) text file",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "help",
+   "short": "H",
+   "argument": "none",
+   "value": "",
+   "help": "Prints the program name, usage, and a description of the navlab_smooth.bin field layout, then exits."
+  },
+  {
+   "long": "verbose",
+   "short": "V",
+   "argument": "none",
+   "value": "",
+   "help": "Increases the verbosity of mbnavlab2fnv. With this option the program prints the input and output file names to standard error when they are opened, reports any skipped records with their timestamps, and prints a final summary of the number of records read and written."
+  },
+  {
+   "long": "input",
+   "short": "I",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the path of the input Kongsberg Navlab binary file. If this option is not given, the program reads from standard input."
+  },
+  {
+   "long": "output",
+   "short": "O",
+   "argument": "required",
+   "value": "file",
+   "help": "Sets the path of the output fnv file. If this option is not given, the program writes to standard output."
+  }
+ ]
+}

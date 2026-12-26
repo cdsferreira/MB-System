@@ -1,0 +1,91 @@
+{
+ "command": "mbconfig",
+ "summary": "provides command line access to the MB-System version and to the locations of the levitus database and the OTPS tidal correction software",
+ "parser": "getopt_long",
+ "options": [
+  {
+   "long": "verbose",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "By default mbconfig outputs the desired values with no description or explanation. When --verbose is specified the values are preceded on a separate line by a descriptive identifier."
+  },
+  {
+   "long": "help",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to print out its usage options and exit."
+  },
+  {
+   "long": "prefix",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the MB-System install location. The locations of the executable programs, the linkable libraries, and the header files are in directories named bin, lib, and include in the install locations. For instance, if the install location is \"/usr/local\", then executable programs will be in \"/usr/local/bin\", libraries in \"/usr/local/lib\", and header files in \"/usr/local/include\"."
+  },
+  {
+   "long": "cflags",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the compiler flags needed to compile C programs or libraries that make use of functions available in MB-System linkable libraries. These flags consist of specifying the location of the MB-System header files."
+  },
+  {
+   "long": "libs",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the linker flags needed to link a C program with MB-System libraries. These flags consist of specifying the location of the MB-System dynamic libraries and the list of libraries available for linking."
+  },
+  {
+   "long": "version",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the version string of the installed MB-System."
+  },
+  {
+   "long": "version-id",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output an integer version of the installed MB-System version. This value is constructed as follows:\n  version_id = 10000000 * version_major + 100000 * version_minor + version_archive\nso that:\n  5.5.2304 => 050502304\nThese version id numbers are guaranteed to increase with newer versions."
+  },
+  {
+   "long": "version-major",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the major version number of the installed MB-System. This is the first of three values in an MB-System version string, and is incremented only rarely in conjunction with major changes to MB-System function and interfaces."
+  },
+  {
+   "long": "version-minor",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the minor version number of the installed MB-System. This is the second of three values in an MB-System version string, and is incremented infrequently in conjunction with significant changes to MB-System function."
+  },
+  {
+   "long": "version-archive",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the archive version number of the installed MB-System. This is the third of three values in an MB-System version string, and corresponds to the revision number in the MB-System source code archive. This number is incremented with every commitment of one or more changes to the source code archive. Typically the revision number increments several times between MB-System releases."
+  },
+  {
+   "long": "levitus",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the path to the Levitus water sound speed model database accessed by the program mblevitus."
+  },
+  {
+   "long": "otps",
+   "short": "",
+   "argument": "none",
+   "value": "",
+   "help": "This option causes mbconfig to output the location of the OTPS tidal prediction software accessed by program mbotps."
+  }
+ ]
+}
