@@ -294,6 +294,25 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   auto *legend = new QLabel(theme::legend());
   legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
   statusBar()->addWidget(legend);
+  auto *progress = new QLabel;
+  progress->setObjectName("progress");
+  progress->setStyleSheet("font-weight: bold");
+  progress->setContentsMargins(8, 0, 8, 0);
+  progress->hide();
+  statusBar()->addPermanentWidget(progress);
+  auto *each_second = new QTimer(this);
+  auto show_progress = [this, progress, each_second] {
+    const QString text = hub_->runProgress();
+    progress->setText(text);
+    progress->setVisible(!text.isEmpty());
+    if (text.isEmpty())
+      each_second->stop();
+    else if (!each_second->isActive())
+      each_second->start(250); // so that no second is left out
+  };
+  connect(each_second, &QTimer::timeout, this, show_progress);
+  connect(hub_, &HubWidget::runChanged, this, show_progress);
+  connect(hub_->runner(), &Runner::nodeFinished, this, show_progress);
   auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, before, twice, as_text, earlier, later, off, remove, to_start, advanced, survey_files, survey_map, legend] {
     const bool at_start = isAtStart();
     to_start->setEnabled(!at_start);

@@ -30,6 +30,7 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
@@ -188,6 +189,7 @@ static void runs(const QString &d) {
   put(bin + "gmt", "#!/bin/sh\nexit 1\n", true);
   qputenv("PATH", bin.toUtf8() + ":" + qgetenv("PATH"));
   put(d + "/datalistp.mb-1", "$PROCESSED\ndatalist.mb-1 -1\n");
+  put(d + "/slow.sh", "#!/bin/bash\ntrue\nsleep 1.4\ntrue\n");
   put(d + "/s.sh", "#!/bin/bash\n#zone# All\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap\nmbbackangle -Idatalist.mb-1\n");
 
   HubWindow w;
@@ -329,6 +331,29 @@ static void runs(const QString &d) {
   QFile::remove(d + "/one/b.mb59.esf");
   h->map()->showGrid(d + "/map_selection.grd");
   h->setOnlyOn(true);
+
+  /* the bottom line of the window during a run */
+  {
+    auto *line = w.findChild<QLabel *>("progress");
+    CHECK(line && line->isHidden() && h->runProgress().isEmpty());
+    w.open(d + "/slow.sh");
+    wait();
+    QStringList seen;
+    h->runAll();
+    CHECK(h->isRunning() && line->isVisible() && line->text() == "Running... 0 steps of 3 done. Time elapsed: 00:00:00");
+    while (h->isRunning()) {
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+      if (line->isVisible() && !seen.contains(line->text()))
+        seen << line->text();
+    }
+    wait();
+    CHECK(seen.contains("Running... 1 step of 3 done. Time elapsed: 00:00:00") && seen.contains("Running... 1 step of 3 done. Time elapsed: 00:00:01"));
+    CHECK(line->isHidden());
+    w.open(d + "/s.sh");
+    wait();
+    h->map()->showGrid(d + "/map_selection.grd");
+    h->setOnlyOn(true);
+  }
 
   /* edits that come during a run wait for its end */
   QFile::remove(d + "/processed.txt");

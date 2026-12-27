@@ -390,6 +390,10 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   });
   connect(runner_, &Runner::nodeFinished, this, [this](int i, const NodeResult &ended) {
     NodeResult r = ended;
+    if (r.state == NodeState::Done || r.state == NodeState::Warning)
+      run_done_++;
+    else if (r.state == NodeState::Failed)
+      run_failed_++;
     const Workflow &w = running();
     const int place = placeOf(i);
     if (r.state == NodeState::Done)
@@ -1407,6 +1411,15 @@ void HubWidget::setAfterEdit(AfterEdit what) {
   emit afterEditChanged();
 }
 
+QString HubWidget::runProgress() const {
+  if (!isRunning())
+    return {};
+  const qint64 s = run_clock_.elapsed() / 1000;
+  return QString("Running... %1 of %2 done%3. Time elapsed: %4:%5:%6")
+      .arg(run_done_ == 1 ? QString("1 step") : QString("%1 steps").arg(run_done_)).arg(run_total_).arg(run_failed_ > 0 ? QString(", %1 failed").arg(run_failed_) : QString())
+      .arg(s / 3600, 2, 10, QChar('0')).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'));
+}
+
 bool HubWidget::start(const QVector<int> &chosen) {
   QString error;
   const Workflow &w = running();
@@ -1485,6 +1498,9 @@ bool HubWidget::start(const QVector<int> &chosen) {
     return true;
   });
   keepGrids(steps);
+  run_total_ = int(steps.size());
+  run_done_ = run_failed_ = 0;
+  run_clock_.start();
   const bool ok = runner_->start(w, steps, folder_, stop_at_error_->isChecked(), &error);
   if (ok) {
     output_->appendNote("Working folder: " + folder_);

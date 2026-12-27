@@ -27,6 +27,7 @@
 
 #include <memory>
 
+#include <QElapsedTimer>
 #include <QPixmap>
 #include <QPointF>
 #include <QThreadPool>
@@ -88,6 +89,7 @@ public:
   void setSimple(bool on);
   bool isSimple() const { return simple_; }
   bool isRunning() const { return runner_->isRunning(); }
+  QString runProgress() const; // how many steps are done, and the time since the start; empty: no run
   /* Opens these swath files in mbeditviz-qt. When it is closed, processes what was changed, if wanted. */
   void editFiles(const QStringList &files);
   /* grid: also makes the grid that the map shows again */
@@ -233,6 +235,8 @@ private:
   bool moved_ = false, open_ = false;
   QVector<NodeResult> results_;
   QVector<int> run_steps_; // of the last run
+  int run_total_ = 0, run_done_ = 0, run_failed_ = 0; // with steps that are not in the script
+  QElapsedTimer run_clock_;
   Runner *runner_;
   QUndoStack *undo_;
   Canvas *canvas_;
