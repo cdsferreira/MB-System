@@ -298,6 +298,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(details_, &QToolButton::toggled, this, &HubWidget::setDetails);
   connect(survey_, &SurveyPanel::switched, this, &HubWidget::updateFilesSwitch);
   connect(survey_, &SurveyPanel::surveyRead, this, &HubWidget::updateFilesSwitch);
+  connect(survey_, &SurveyPanel::surveyRead, this, &HubWidget::findLocksLater); // the survey knows of more
   connect(locks_, &QPushButton::clicked, this, &HubWidget::removeLocks);
   connect(stop_, &QPushButton::clicked, this, &HubWidget::stop);
   connect(change_folder_, &QPushButton::clicked, this, [this] {
@@ -1470,8 +1471,8 @@ void HubWidget::findLocksLater() {
   if (finding_locks_)
     return;
   finding_locks_ = true;
-  lock_pool_.start([this, folder = folder_] {
-    const qsizetype locks = findLocks(folder).size();
+  lock_pool_.start([this, folder = folder_, files = lockedFiles(survey_->survey())] {
+    const qsizetype locks = findLocks(folder, files).size();
     QMetaObject::invokeMethod(this, [this, folder, locks] {
       finding_locks_ = false;
       if (folder == folder_) {
@@ -1504,10 +1505,10 @@ void HubWidget::removeLocks() {
   if (isRunning())
     return;
   QApplication::setOverrideCursor(Qt::WaitCursor);
-  const QVector<LockFile> locks = findLocks(folder_);
+  const QVector<LockFile> locks = findLocks(folder_, lockedFiles(survey_->survey()));
   QApplication::restoreOverrideCursor();
   if (locks.isEmpty()) {
-    showNotice("There are no lock files in the working folder.", false);
+    showNotice("There are no lock files in the working folder or beside the files of the survey.", false);
     checkFiles();
     return;
   }

@@ -75,6 +75,8 @@ struct SurveyItem {
 };
 
 /* The datalist with all that it names. Looks at every file: not for the thread of the window. */
+/* the swath files of a survey that are locked */
+QStringList lockedFiles(const SurveyItem &survey);
 /* states false: only whether the files are there, which is much faster on a slow disk */
 SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel = nullptr, bool states = true);
 

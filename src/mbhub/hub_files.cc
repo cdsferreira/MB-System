@@ -310,6 +310,15 @@ QVector<ListEntry> readDatalist(const QString &file) {
   return entries;
 }
 
+QStringList lockedFiles(const SurveyItem &survey) {
+  QStringList files;
+  if (survey.kind == SurveyItem::Kind::File && survey.locked)
+    files << survey.path;
+  for (const SurveyItem &i : survey.items)
+    files << lockedFiles(i);
+  return files;
+}
+
 QString stateName(FileState state) {
   switch (state) {
   case FileState::Missing: return "missing";

@@ -583,19 +583,16 @@ void RunRecord::end(const Workflow &workflow, const QString &how) {
 
 /*--------------------------------------------------------------------*/
 
-QVector<LockFile> findLocks(const QString &folder) {
+QVector<LockFile> findLocks(const QString &folder, const QStringList &swath_files) {
   QVector<LockFile> locks;
-  QStringList folders = {folder};
-  const QStringList inside = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-  for (const QString &d : inside.mid(0, 1000))
-    folders << folder + '/' + d;
-  for (const QString &d : folders)
-    for (const QString &name : QDir(d).entryList({"*.lck"}, QDir::Files)) {
-      QFile f(d + '/' + name);
-      if (!f.open(QIODevice::ReadOnly))
-        continue;
-      LockFile lock;
-      lock.path = f.fileName();
+  QSet<QString> seen;
+  auto look = [&](const QString &path, bool sure) {
+    QFile f(path);
+    if (seen.contains(path) || !f.exists())
+      return;
+    LockFile lock;
+    lock.path = path;
+    if (f.open(QIODevice::ReadOnly))
       for (const QByteArray &line : f.read(100000).split('\n')) {
         const QString t = QString::fromUtf8(line).trimmed();
         for (const auto &[start, field] : {std::pair("Locking Program: ", &lock.program), std::pair("Locking User: ", &lock.user),
@@ -603,9 +600,20 @@ QVector<LockFile> findLocks(const QString &folder) {
           if (t.startsWith(start))
             *field = t.mid(int(qstrlen(start)));
       }
-      if (!lock.program.isEmpty())
-        locks << lock;
+    if (sure || !lock.program.isEmpty()) {
+      seen << path;
+      locks << lock;
     }
+  };
+  for (const QString &file : swath_files)
+    look(QDir::cleanPath(file) + ".lck", true);
+  QStringList folders = {folder};
+  const QStringList inside = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+  for (const QString &d : inside.mid(0, 1000))
+    folders << folder + '/' + d;
+  for (const QString &d : folders)
+    for (const QString &name : QDir(d).entryList({"*.lck"}, QDir::Files))
+      look(QDir::cleanPath(d + '/' + name), false);
 #ifdef Q_OS_UNIX
   if (!locks.isEmpty()) {
     QProcess ps;
@@ -616,13 +624,15 @@ QVector<LockFile> findLocks(const QString &folder) {
       names << QFileInfo(QString::fromUtf8(line).trimmed()).fileName().toLower();
     for (LockFile &l : locks) // Linux gives 15 letters; mbeditviz-qt may call itself mbeditviz
       for (const QString &name : names)
-        l.running = l.running || (!name.isEmpty() && name.startsWith(l.program.toLower().left(15)));
+        l.running = l.running || (!name.isEmpty() && !l.program.isEmpty() && name.startsWith(l.program.toLower().left(15)));
   }
 #endif
   return locks;
 }
 
 QString describe(const LockFile &l) {
+  if (l.program.isEmpty())
+    return QFileInfo(l.path).fileName() + ": does not tell which program made it";
   return QString("%1: %2, by %3 on %4, %5%6").arg(QFileInfo(l.path).fileName(), l.program, l.user, l.computer, l.date, l.running ? " - a program of this name is running" : "");
 }
 

@@ -49,6 +49,7 @@
 #include "hub_history.h"
 #include "hub_results.h"
 #include "hub_survey.h"
+#include "hub_tree.h"
 #include "hub_widget.h"
 
 using namespace hub;
@@ -342,11 +343,19 @@ static void locks(const QString &d) {
   put(d + "/in/b.mb59.lck", QByteArray(lock).replace("mbnotrunning", "mbhub_results_test"));
   put(d + "/other.lck", "of another program");
   put(d + "/s.sh", "echo a\n");
+  /* a file of the survey, deeper, with a lock that tells nothing: MB-System takes it as locked */
+  QDir(d).mkpath("leg/day 2");
+  put(d + "/leg/day 2/c.mb59", "data");
+  put(d + "/leg/day 2/c.mb59.lck", "x\n");
+  put(d + "/datalist.mb-1", "leg/day 2/c.mb59 59 1\n");
   const QVector<LockFile> l = findLocks(d);
+  const QVector<LockFile> three = findLocks(d, {d + "/leg/day 2/c.mb59", d + "/a.mb59", d + "/not_there.mb59"});
+  CHECK(three.size() == 3 && three[0].program.isEmpty() && !three[0].running && describe(three[0]).contains("c.mb59.lck: does not tell"));
   CHECK(l.size() == 2 && l[0].program == "mbnotrunning" && !l[0].running && l[1].running && l[0].user == "me" && l[0].computer == "here");
   QString error;
   HubWidget h;
   h.show();
+  h.survey()->show(); // read while in view
   CHECK(h.openScript(d + "/s.sh", &error));
   QPushButton *b = nullptr; // they are looked for in a thread
   QElapsedTimer patience;
@@ -354,7 +363,7 @@ static void locks(const QString &d) {
   while (!b && patience.elapsed() < 5000) {
     QApplication::processEvents(QEventLoop::AllEvents, 20);
     for (QPushButton *x : h.findChildren<QPushButton *>())
-      if (x->text().startsWith("Remove 2 Locks"))
+      if (x->text().startsWith("Remove 3 Locks"))
         b = x;
   }
   CHECK(b && b->isVisible());
@@ -374,8 +383,8 @@ static void locks(const QString &d) {
   CHECK(QFile::exists(d + "/a.mb59.lck"));
   answer("Remove");
   h.removeLocks();
-  CHECK(!QFile::exists(d + "/a.mb59.lck") && !QFile::exists(d + "/in/b.mb59.lck") && QFile::exists(d + "/other.lck"));
-  CHECK(h.notice() == "2 lock files were removed." && b && !b->isVisible());
+  CHECK(!QFile::exists(d + "/a.mb59.lck") && !QFile::exists(d + "/in/b.mb59.lck") && QFile::exists(d + "/other.lck") && !QFile::exists(d + "/leg/day 2/c.mb59.lck"));
+  CHECK(h.notice() == "3 lock files were removed." && b && !b->isVisible());
 }
 
 static void thumbnails(const QString &d) {

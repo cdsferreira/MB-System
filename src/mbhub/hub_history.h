@@ -113,8 +113,9 @@ struct LockFile {
   QString path, program, user, computer, date;
   bool running = false; // a program of this name runs on this computer
 };
-/* in the folder and the folders in it; other files that end in .lck are left out */
-QVector<LockFile> findLocks(const QString &folder);
+/* In the folder and the folders in it, where other files that end in .lck are left out, and beside
+ * the swath files, wherever they are: for MB-System any file x.lck locks x, also an empty one. */
+QVector<LockFile> findLocks(const QString &folder, const QStringList &swath_files = {});
 QString describe(const LockFile &lock);
 
 } // namespace hub
