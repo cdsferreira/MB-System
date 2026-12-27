@@ -58,6 +58,7 @@
 #include "hub_canvas.h"
 #include "hub_options.h"
 #include "hub_output.h"
+#include "hub_map.h"
 #include "hub_results.h"
 #include "hub_tree.h"
 
@@ -128,6 +129,18 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   tabs_->addTab(results_panel_, "Results");
   survey_ = new SurveyPanel(this);
   survey_->hide();
+  map_ = new MapPanel(this);
+  map_->hide();
+  survey_->readFor(map_);
+  connect(survey_, &SurveyPanel::surveyRead, map_, [this] { map_->setSurvey(survey_->survey(), survey_->off()); });
+  connect(survey_, &SurveyPanel::switched, map_, [this] { map_->setSwitchedOff(survey_->off()); });
+  connect(survey_, &SurveyPanel::filesSelected, map_->view(), &MapView::setSelected);
+  connect(map_->view(), &MapView::selectionChanged, survey_, &SurveyPanel::selectFiles);
+  connect(map_, &MapPanel::menuWanted, survey_, &SurveyPanel::showMenuFor);
+  connect(map_, &MapPanel::shown, this, [this] {
+    survey_->refresh();
+    showFiles();
+  });
   connect(survey_, &SurveyPanel::switched, this, [this] {
     if (open_) {
       moved_ = true;
@@ -226,6 +239,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   });
   connect(canvas_, &Canvas::nodeSelected, this, &HubWidget::showNode);
   connect(results_panel_, &ResultsPanel::nodeWanted, canvas_, &Canvas::pointAt);
+  connect(results_panel_, &ResultsPanel::filesChanged, this, &HubWidget::showFiles);
   connect(canvas_, &Canvas::pulsed, this, [this](qreal strength) {
     pulseLines(text_, strength);
     output_->pulse(strength);
@@ -280,7 +294,17 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
       output_->focusInput();
     }
   });
-  connect(runner_, &Runner::nodeFinished, this, [this](int i, const NodeResult &r) {
+  connect(runner_, &Runner::nodeFinished, this, [this](int i, const NodeResult &ended) {
+    NodeResult r = ended;
+    if (r.state == NodeState::Done)
+      for (const Pin &p : workflow_->nodes()[i].inputs)
+        if (p.type == "datalist" && p.file.endsWith(".mb-1") && r.state == NodeState::Done) {
+          int files = 0;
+          if (const int missed = filesNotRead(QDir(folder_).filePath(p.file), &files)) {
+            r.state = NodeState::Warning;
+            r.message = QString("left out %1 of %2 files: this version of MB-System does not read files with a blank in their path from a datalist").arg(missed).arg(files);
+          }
+        }
     output_->clearMark();
     setRunningNode(-1);
     if (r.state == NodeState::Failed)
@@ -360,6 +384,8 @@ HubWidget::~HubWidget() {
   undo_->blockSignals(true); // it reports its end, also to the window
   runner_->disconnect(this);
   survey_->disconnect(this);
+  survey_->disconnect(map_);
+  map_->disconnect(this);
   if (record_.isOpen())
     record_.end(*workflow_, "The Hub was closed during the run.");
   delete runner_; // stops a run while the rest still exists
@@ -1064,6 +1090,13 @@ void HubWidget::checkFiles() {
 }
 
 void HubWidget::showFiles() {
+  if (map_->isVisible()) {
+    QStringList grids;
+    for (const ResultFile &f : resultsOf(*workflow_, folder_))
+      if (f.paths.first().endsWith(".grd") || f.paths.first().endsWith(".nc"))
+        grids << f.paths.first();
+    map_->setGrids(grids);
+  }
   if (tabs_->currentWidget() == results_panel_)
     results_panel_->refresh(*workflow_, results_, folder_);
 }

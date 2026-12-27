@@ -42,6 +42,7 @@
 #include <QUrl>
 
 #include "hub_canvas.h"
+#include "hub_map.h"
 #include "hub_options.h"
 #include "hub_results.h"
 #include "hub_survey.h"
@@ -58,6 +59,8 @@ static std::unique_ptr<QSettings> settings() {
   return file.isEmpty() ? std::make_unique<QSettings>("MB-System", "mbhub") : std::make_unique<QSettings>(file, QSettings::IniFormat);
 }
 
+constexpr int kPanels = 2; // another number when there are other panels: the places kept before do not count
+
 HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget) {
   setCentralWidget(hub_);
   setAcceptDrops(true);
@@ -68,7 +71,17 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   files_->setAttribute(Qt::WA_MacAlwaysShowToolWindow); // on another screen it stays when other programs are used
   hub_->survey()->show();
   addDockWidget(Qt::LeftDockWidgetArea, files_);
-  resizeDocks({files_}, {380}, Qt::Horizontal);
+  map_ = new QDockWidget("Survey Map", this);
+  map_->setObjectName("map");
+  map_->setWidget(hub_->map());
+  map_->setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+  hub_->map()->setBackground(settings()->value("mapBackground").toString());
+  connect(hub_->map(), &MapPanel::backgroundChanged, this, [](const QString &grid) { settings()->setValue("mapBackground", grid); });
+  hub_->map()->show();
+  addDockWidget(Qt::LeftDockWidgetArea, map_);
+  splitDockWidget(files_, map_, Qt::Vertical);
+  resizeDocks({files_, map_}, {380, 380}, Qt::Horizontal);
+  resizeDocks({files_, map_}, {400, 400}, Qt::Vertical);
 
   QMenu *file = menuBar()->addMenu("&File");
   file->addAction("&New Script", QKeySequence::New, this, [this] {
@@ -171,6 +184,10 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   survey_files->setText("&Survey Files");
   survey_files->setShortcut(QKeySequence("Ctrl+Shift+F"));
   view->addAction(survey_files);
+  QAction *survey_map = map_->toggleViewAction();
+  survey_map->setText("Survey &Map");
+  survey_map->setShortcut(QKeySequence("Ctrl+Shift+M"));
+  view->addAction(survey_map);
   QAction *follow = view->addAction("F&ollow Running Step");
   follow->setCheckable(true);
   follow->setChecked(settings()->value("followRun", true).toBool());
@@ -228,7 +245,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   auto *legend = new QLabel(theme::legend());
   legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
   statusBar()->addWidget(legend);
-  restoreState(settings()->value("panels").toByteArray());
+  restoreState(settings()->value("panels").toByteArray(), kPanels);
 }
 
 void HubWindow::updateTitle() {
@@ -299,7 +316,7 @@ void HubWindow::changeEvent(QEvent *event) {
 
 void HubWindow::closeEvent(QCloseEvent *event) {
   if (mayLeave()) {
-    settings()->setValue("panels", saveState());
+    settings()->setValue("panels", saveState(kPanels));
     event->accept();
   }
   else

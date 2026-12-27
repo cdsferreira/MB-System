@@ -66,6 +66,13 @@ const QStringList &plotKinds() { // the first one that is there is opened: not e
   return kinds;
 }
 bool isPicture(const QString &suffix) { return plotKinds().contains(suffix) || suffix == "tif" || suffix == "tiff"; }
+/* names, dates and sizes: another key when a file was written again */
+QString keyOf(const QStringList &paths) {
+  QString key = paths.join('\n');
+  for (const QString &p : paths)
+    key += QString("\n%1 %2").arg(QFileInfo(p).lastModified().toMSecsSinceEpoch()).arg(QFileInfo(p).size());
+  return key;
+}
 bool isGrid(const QString &suffix) { return suffix == "grd" || suffix == "nc"; }
 
 /* false: failed, took too long, or nobody waits any more */
@@ -372,6 +379,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
   const QVector<ResultFile> files = resultsOf(workflow, folder);
   folder_ = folder;
   const QSignalBlocker quiet(list_);
+  bool changed = list_->count() != files.size();
   QSet<QString> used;
   QStringList before;
   for (const QListWidgetItem *i : list_->selectedItems())
@@ -380,9 +388,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
     delete list_->takeItem(list_->count() - 1);
   for (int i = 0; i < files.size(); i++) {
     const ResultFile &f = files[i];
-    QString key = f.paths.join('\n');
-    for (const QString &p : f.paths)
-      key += QString("\n%1 %2").arg(QFileInfo(p).lastModified().toMSecsSinceEpoch()).arg(QFileInfo(p).size());
+    const QString key = keyOf(f.paths);
     used << key;
     QListWidgetItem *item = list_->item(i);
     if (!item)
@@ -394,6 +400,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
     const QString label = shown + (stale ? "\nout of date" : QString("\nstep %1").arg(f.node + 1));
     if (item->data(kKey).toString() == key && item->data(kNode).toInt() == f.node && item->data(kStale).toBool() == stale && item->data(kFollows).toBool() == follows && item->text() == label)
       continue;
+    changed = true;
     item->setText(label);
     item->setData(kNode, f.node);
     item->setData(kKey, key);
@@ -412,7 +419,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
           t = makeThumbnail(paths, temporary, cancel_);
         if (cancel_)
           return;
-        QMetaObject::invokeMethod(this, [this, key, t] {
+        QMetaObject::invokeMethod(this, [this, key, paths, t] {
           waiting_--;
           if (!known_.contains(key))
             return;
@@ -420,6 +427,9 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
           for (int k = 0; k < list_->count(); k++)
             if (list_->item(k)->data(kKey).toString() == key)
               draw(list_->item(k));
+          redraw();
+          if (keyOf(paths) != key)
+            emit filesChanged(); // written again meanwhile
         }, Qt::QueuedConnection);
       });
     }
@@ -428,6 +438,14 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
   for (auto it = known_.begin(); it != known_.end();)
     it = used.contains(it.key()) ? std::next(it) : known_.erase(it);
   stack_->setCurrentWidget(files.isEmpty() ? static_cast<QWidget *>(empty_) : list_);
+  if (changed)
+    redraw();
+}
+
+/* All of the list, as after a change of the size: new pictures were seen to stay away until then. */
+void ResultsPanel::redraw() {
+  list_->doItemsLayout();
+  list_->viewport()->update();
 }
 
 void ResultsPanel::selectNode(int node) {

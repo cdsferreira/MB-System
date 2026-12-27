@@ -33,6 +33,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -57,6 +58,8 @@ QString longTime(qint64 ms) {
   return s < 60 ? QString::number(double(ms) / 1000, 'f', 1) + " s" : s < 3600 ? QString("%1 min %2 s").arg(s / 60).arg(s % 60) : QString("%1 h %2 min").arg(s / 3600).arg(s / 60 % 60);
 }
 
+} // namespace
+
 QString processedFile(const QString &file) {
   static const QHash<QString, QString> formats = {{".all", ".mb58"}, {".kmall", ".mb261"}, {".s7k", ".mb89"}};
   const qsizetype dot = file.lastIndexOf('.');
@@ -65,6 +68,8 @@ QString processedFile(const QString &file) {
   const QString suffix = file.mid(dot);
   return file.left(dot) + "p" + formats.value(suffix.toLower(), suffix);
 }
+
+namespace {
 
 void listSwath(const QString &file, bool processed, int depth, QStringList *found) {
   QFile f(file);
@@ -105,6 +110,29 @@ QStringList swathFiles(const QString &file, bool processed) {
   QStringList found;
   listSwath(file, processed, 0, &found);
   return found;
+}
+
+int filesNotRead(const QString &datalist, int *files) {
+  *files = 0;
+  bool blanks = false;
+  for (const QString &f : swathFiles(datalist))
+    if (const QFileInfo i(f); i.isFile() && i.size() > 0) {
+      ++*files;
+      blanks = blanks || QDir(QFileInfo(datalist).path()).relativeFilePath(f).contains(' ');
+    }
+  const QString program = blanks ? QStandardPaths::findExecutable("mbdatalist") : QString();
+  if (program.isEmpty())
+    return 0;
+  QProcess p;
+  p.setWorkingDirectory(QFileInfo(datalist).path());
+  p.setProcessChannelMode(QProcess::SeparateChannels);
+  p.start(program, {"-I", QFileInfo(datalist).fileName()}, QIODevice::ReadOnly);
+  if (!p.waitForFinished(10000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+    p.kill();
+    p.waitForFinished(1000);
+    return 0;
+  }
+  return qMax(0, *files - int(p.readAllStandardOutput().count('\n')));
 }
 
 /*--------------------------------------------------------------------*/

@@ -43,6 +43,13 @@ QString recordFolder(const QString &folder);
 /* The swath files of a datalist, as MB-System finds them, or the file itself. */
 QStringList swathFiles(const QString &file, bool processed = false);
 
+/* the name that mbprocess gives by itself */
+QString processedFile(const QString &file);
+
+/* Older versions of MB-System leave out the files of a datalist with a blank in their path and
+ * says nothing. How many the installed one misses, by its mbdatalist; 0: none, or not known. */
+int filesNotRead(const QString &datalist, int *files);
+
 /* Remembers each command that ran in a folder, and when. All scripts of a folder share it: a
  * command counts by its text, with the values of the settings. */
 class History {

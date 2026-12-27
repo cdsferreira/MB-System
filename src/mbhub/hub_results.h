@@ -73,6 +73,7 @@ public:
 
 signals:
   void nodeWanted(int node); // a thumbnail was clicked
+  void filesChanged();       // while a thumbnail was made: refresh() is needed
 
 private:
   struct Known {
@@ -81,6 +82,7 @@ private:
   };
   void draw(QListWidgetItem *item);
   void resizeItems();
+  void redraw();
   void open(const QString &path);
   void showMenu(const QPoint &at);
 

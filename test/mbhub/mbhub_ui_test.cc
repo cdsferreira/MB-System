@@ -22,6 +22,7 @@
  *    See README.md file for copying and redistribution conditions.
  *--------------------------------------------------------------------*/
 /* The widget inside another window, offscreen: open, select, move, save, open again. */
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -40,6 +41,9 @@
 #include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QMainWindow>
+#include <QMouseEvent>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
@@ -48,6 +52,7 @@
 #include <QUndoStack>
 
 #include "hub_canvas.h"
+#include "hub_map.h"
 #include "hub_options.h"
 #include "hub_output.h"
 #include "hub_theme.h"
@@ -289,6 +294,115 @@ int main(int argc, char **argv) {
       CHECK(t->topLevelItemCount() == 3);
       p->refresh(); // and closes while it reads
     }
+
+    /* the map: navigation, the same selection as in the tree, a grid */
+    {
+      QTemporaryDir dir;
+      const QString folder = QFileInfo(dir.path()).canonicalFilePath();
+      auto put = [&](const QString &name, const QByteArray &text) {
+        QFile f(folder + '/' + name);
+        CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+      };
+      auto line = [](double lon, double lat) {
+        return QString("2011 12 19 15 46 27.537000\t1324309587.537000\t%1\t%2\t129.370\t17.604\t5.9950\t 0.410\t-0.620\t 0.0000\t 1 2 3 4\n").arg(lon, 15, 'f', 10).arg(lat, 15, 'f', 10).toUtf8();
+      };
+      QByteArray nav = "## <yyyy mm dd hh mm ss.ssssss> <epoch seconds> <longitude (deg)>\n", big = nav;
+      nav += line(0, 0) + line(10.0, 50.0) + line(10.0, 50.0) + "broken\n" + line(10.1, 50.0);
+      put("a.mb59.fnv", nav);
+      const QPolygonF a = hub::readNavigation(folder + "/a.mb59.fnv");
+      CHECK(a == QPolygonF({QPointF(10, 50), QPointF(10.1, 50)}));
+      for (int i = 0; i <= 20000; i++) // read here and there; it crosses 180 degrees
+        big += line(i <= 10000 ? 179 + i * 1e-4 : -180 + (i - 10000) * 1e-4, 50.05);
+      put("big.fnv", big);
+      const QPolygonF b = hub::readNavigation(folder + "/big.fnv");
+      CHECK(b.size() > 500 && b.size() < 700 && b.first().x() < 179.01 && qAbs(b.last().x() - 181) < 1e-6);
+      for (int i = 1; i < b.size(); i++)
+        CHECK(b[i].x() > b[i - 1].x() && b[i].x() - b[i - 1].x() < 0.01);
+      CHECK(hub::readNavigation(folder + "/none").isEmpty());
+
+      put("b.mb59.fnv", line(10.0, 50.1) + line(10.1, 50.1));
+      put("bp.mb59.fnv", line(10.0, 50.05) + line(10.1, 50.05)); // of the processed file
+      CHECK(hub::navigationOf(folder + "/b.mb59") == folder + "/bp.mb59.fnv");
+      for (const char *f : {"a.mb59", "b.mb59", "c.mb59"})
+        put(f, "x");
+      put("datalist.mb-1", "a.mb59 59\nb.mb59 59\nc.mb59 59\n");
+      put("try.cmd", "#!/bin/bash\nmbgrid -I datalist.mb-1 -O grid\n");
+      hub::HubWindow w;
+      w.show();
+      hub::MapPanel *m = w.hub()->map();
+      hub::MapView *v = m->view();
+      hub::SurveyPanel *p = w.hub()->survey();
+      auto wait = [&] {
+        QElapsedTimer all, quiet;
+        all.start();
+        quiet.start();
+        while (quiet.elapsed() < 350 && all.elapsed() < 20000) { // longer than the map waits for the next move
+          QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+          if (p->isBusy() || m->isBusy())
+            quiet.restart();
+        }
+      };
+      w.open(folder + "/try.cmd");
+      w.hub()->setFolder(folder);
+      wait();
+      CHECK(v->isVisible() && v->lines().size() == 3 && v->lines()[2].points.isEmpty() && !v->isEmpty());
+      const QPointF on_a = v->toScreen(QPointF(10.05, 50)), on_b = v->toScreen(QPointF(10.05, 50.05));
+      CHECK(QRectF(v->rect()).contains(on_a) && on_b.y() < on_a.y() && (v->toMap(on_a) - QPointF(10.05, 50)).manhattanLength() < 1e-9);
+      auto mouse = [&](QEvent::Type type, QPointF at, Qt::KeyboardModifiers keys = {}) {
+        QMouseEvent e(type, at, v->mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, keys);
+        QApplication::sendEvent(v, &e);
+      };
+      auto click = [&](QPointF at, Qt::KeyboardModifiers keys = {}) {
+        mouse(QEvent::MouseButtonPress, at, keys);
+        mouse(QEvent::MouseButtonRelease, at, keys);
+      };
+      click(on_b);
+      CHECK(v->selected() == QStringList(folder + "/b.mb59") && p->selectedFiles() == v->selected());
+      click(on_a, Qt::ShiftModifier);
+      CHECK(v->selected().size() == 2 && p->selectedFiles().size() == 2);
+      click(on_a, Qt::ControlModifier);
+      CHECK(p->selectedFiles() == QStringList(folder + "/b.mb59"));
+      click(QPointF(3, 3));
+      CHECK(v->selected().isEmpty() && p->selectedFiles().isEmpty());
+      p->tree()->topLevelItem(0)->setSelected(true); // from the tree
+      CHECK(v->selected() == QStringList(folder + "/a.mb59"));
+      p->tree()->clearSelection();
+      mouse(QEvent::MouseButtonPress, on_b + QPointF(-3, -9), Qt::ShiftModifier); // a frame
+      mouse(QEvent::MouseMove, on_b + QPointF(5, 9), Qt::ShiftModifier);
+      mouse(QEvent::MouseButtonRelease, on_b + QPointF(5, 9), Qt::ShiftModifier);
+      CHECK(v->selected() == QStringList(folder + "/b.mb59"));
+      mouse(QEvent::MouseButtonPress, on_a); // moves the map
+      mouse(QEvent::MouseMove, on_a + QPointF(30, 20));
+      mouse(QEvent::MouseButtonRelease, on_a + QPointF(30, 20));
+      CHECK((v->toScreen(QPointF(10.05, 50)) - on_a - QPointF(30, 20)).manhattanLength() < 0.01 && v->selected().size() == 1);
+      p->switchFiles({folder + "/a.mb59"}, false);
+      CHECK(!v->lines()[0].on && v->lines()[1].on);
+      v->fit();
+      m->setBackground(folder + "/try.cmd"); // no grid
+      wait();
+      CHECK(!v->layer(0).error.isEmpty() && v->layer(0).image.isNull());
+      if (!QStandardPaths::findExecutable("gmt").isEmpty()) {
+        QProcess gmt;
+        gmt.setWorkingDirectory(folder);
+        gmt.start("gmt", {"grdmath", "-R9.8/10.3/49.9/50.2", "-I0.01", "-fg", "X", "100", "MUL", "Y", "ADD", "=", "grid.grd"});
+        CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+        w.hub()->checkFiles(); // the grid of the script comes by itself
+        m->setBackground(folder + "/grid.grd");
+        wait();
+        for (int i : {0, 1}) {
+          CHECK(v->layer(i).error.isEmpty() && !v->layer(i).image.isNull());
+          CHECK(qAbs(v->layer(i).valueAt(QPointF(10.05, 50.02)) - 1055.02) < 0.01 && std::isnan(v->layer(i).valueAt(QPointF(20, 50))));
+        }
+        /* written again: the map shows the new one */
+        gmt.start("gmt", {"grdmath", "grid.grd", "1", "ADD", "=", "new.grd"});
+        CHECK(gmt.waitForFinished(20000) && QFile::remove(folder + "/grid.grd") && QFile::rename(folder + "/new.grd", folder + "/grid.grd"));
+        w.hub()->checkFiles();
+        wait();
+        CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
+      }
+      v->fit();
+      m->setBackground({});
+    } // closes while it reads
 
     /* settings: shown when no step is selected, changed there, undone */
     {

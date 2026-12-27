@@ -69,6 +69,8 @@ public:
 
   void selectFiles(const QStringList &files); // marks them and brings the first one into view
   QStringList selectedFiles() const;          // also those in a selected folder or datalist
+  void readFor(QWidget *other) { other_ = other; } // also reads while this one is in view
+  void showMenuFor(const QPoint &global);          // for the selected files
   void setRunning(bool on);                   // looks again every few seconds
   bool isBusy() const { return busy_; }
   QTreeWidget *tree() const { return tree_; }
@@ -92,7 +94,6 @@ private:
   void filter();
   void chooseDatalist(int index);
   void listDatalists();
-  void showMenu(const QPoint &at);
   void askSave();
   QString inFolder(const QString &path) const; // relative if it is inside
 
@@ -101,6 +102,7 @@ private:
   QTreeWidget *tree_;
   QLabel *count_;
   QPushButton *on_, *off_button_, *save_;
+  QWidget *other_ = nullptr;
   QString folder_, datalist_;
   SurveyItem survey_;
   QSet<QString> off_;

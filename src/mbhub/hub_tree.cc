@@ -142,7 +142,7 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
     if (!filling_)
       emit filesSelected(selectedFiles());
   });
-  connect(tree_, &QWidget::customContextMenuRequested, this, &SurveyPanel::showMenu);
+  connect(tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) { showMenuFor(tree_->viewport()->mapToGlobal(at)); });
   auto all = [this](bool on) {
     QStringList files;
     for (QTreeWidgetItemIterator i(tree_); *i; ++i)
@@ -224,7 +224,7 @@ void SurveyPanel::setRunning(bool on) {
 }
 
 void SurveyPanel::refresh() {
-  if (!isVisible()) {
+  if (!isVisible() && !(other_ && other_->isVisible())) {
     old_ = true;
     return;
   }
@@ -459,7 +459,7 @@ void SurveyPanel::selectFiles(const QStringList &files) {
   filling_ = before;
 }
 
-void SurveyPanel::showMenu(const QPoint &at) {
+void SurveyPanel::showMenuFor(const QPoint &global) {
   const QStringList files = selectedFiles();
   if (files.isEmpty())
     return;
@@ -477,7 +477,7 @@ void SurveyPanel::showMenu(const QPoint &at) {
     if (all.isEmpty())
       emit switched();
   });
-  menu.exec(tree_->viewport()->mapToGlobal(at));
+  menu.exec(global);
 }
 
 QString SurveyPanel::processedList(const QString &path) {

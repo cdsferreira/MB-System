@@ -1,0 +1,191 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  hub_map.h   27/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* A map of the survey: navigation of the swath files over grids. */
+#ifndef HUB_MAP_H_
+#define HUB_MAP_H_
+
+#include <atomic>
+
+#include <QHash>
+#include <QImage>
+#include <QPolygonF>
+#include <QSet>
+#include <QThreadPool>
+#include <QTimer>
+#include <QWidget>
+
+#include "hub_files.h"
+
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QRubberBand;
+class QTemporaryDir;
+
+namespace hub {
+
+/* the positions in a navigation file (.fnv): x longitude, y latitude; at most about 600, over all of it */
+QPolygonF readNavigation(const QString &fnv);
+/* the .fnv file of a swath file: that of its processed file if there is one; empty: none */
+QString navigationOf(const QString &swath);
+
+/* a part of a grid, made for a view of this size */
+struct MapLayer {
+  QImage image;
+  QRectF area;           // left, top: smallest longitude and latitude
+  QVector<float> values; // rows from the north
+  int columns = 0, rows = 0;
+  double low = 0, high = 0; // of the colours
+  QString error;            // why there is none
+  bool contains(QPointF at) const { return area.contains(at) && columns > 0 && rows > 0; }
+  float valueAt(QPointF at) const;
+};
+enum class MapColors { Grey, Haxby };
+/* Cuts the area out of a grid in longitude and latitude with GMT and waits for that: not for the
+ * thread of the window. low >= high: the colours cover the values in the area (Grey) or in the
+ * whole grid (Haxby). An empty area: all of the grid. */
+MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel);
+
+/* draws the map; knows nothing of files */
+class MapView : public QWidget {
+  Q_OBJECT
+public:
+  struct Line {
+    QString path; // of the swath file
+    QPolygonF points;
+    bool on = true;
+  };
+  explicit MapView(QWidget *parent = nullptr);
+  void setLines(const QVector<Line> &lines);
+  const QVector<Line> &lines() const { return lines_; }
+  void setSwitchedOff(const QSet<QString> &off);
+  void setSelected(const QStringList &paths);
+  QStringList selected() const;
+  void setLayer(int which, const MapLayer &layer); // 0: background, 1: own grid
+  const MapLayer &layer(int which) const { return layers_[which]; }
+  void setOutline(const QRectF &area) { outline_ = area; } // to fit without lines
+  void fit(); // all lines
+  bool isEmpty() const { return bounds().isEmpty(); }
+  QRectF shownArea() const;
+  QPointF toScreen(QPointF lonlat) const;
+  QPointF toMap(QPointF pixel) const;
+  QString lineAt(QPointF pixel) const;
+  QSize sizeHint() const override { return {420, 360}; }
+
+signals:
+  void moved(); // another area is shown
+  void selectionChanged(const QStringList &paths);
+  void pointed(const QString &text); // what is under the mouse
+  void menuWanted(const QPoint &global);
+
+protected:
+  void paintEvent(QPaintEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
+  void mouseMoveEvent(QMouseEvent *event) override;
+  void mouseReleaseEvent(QMouseEvent *event) override;
+  void mouseDoubleClickEvent(QMouseEvent *event) override;
+  void wheelEvent(QWheelEvent *event) override;
+  void keyPressEvent(QKeyEvent *event) override;
+  void contextMenuEvent(QContextMenuEvent *event) override;
+  void leaveEvent(QEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
+
+private:
+  QRectF bounds() const;
+  void zoom(double factor, QPointF at);
+  void choose(const QStringList &paths, bool more);
+  double squeeze() const; // width of a degree of longitude by that of latitude
+
+  QVector<Line> lines_;
+  QSet<QString> selected_;
+  MapLayer layers_[2];
+  QRectF outline_;
+  QPointF center_;
+  double scale_ = 0; // pixels for a degree of latitude; 0: nothing to show
+  double middle_ = 0; // latitude for squeeze(): stays while the map is moved
+  bool fitted_ = true; // stays so when the size changes
+  bool pressed_ = false, dragged_ = false;
+  QPointF press_, last_;
+  QRubberBand *band_ = nullptr;
+};
+
+class MapPanel : public QWidget {
+  Q_OBJECT
+public:
+  explicit MapPanel(QWidget *parent = nullptr);
+  ~MapPanel() override;
+
+  void setSurvey(const SurveyItem &survey, const QSet<QString> &off); // navigation is read when it is new
+  void setSwitchedOff(const QSet<QString> &off) { view_->setSwitchedOff(off); }
+  void setGrids(const QStringList &grids); // that the script made
+  bool setBackground(const QString &grid); // empty: none
+  const QString &background() const { return background_; }
+  MapView *view() const { return view_; }
+  bool isBusy() const { return waiting_ > 0; }
+
+signals:
+  void backgroundChanged(const QString &grid);
+  void menuWanted(const QPoint &global);
+  void shown();
+
+protected:
+  void showEvent(QShowEvent *event) override;
+
+private:
+  struct Known {
+    QString stamp; // date of the file
+    QPolygonF points;
+  };
+  void readLines();
+  void askLayers();
+  void askLayer(int which);
+  void tell();
+  void chooseBackground();
+  QString gridShown() const;
+
+  MapView *view_;
+  QComboBox *grid_, *base_;
+  QPushButton *open_;
+  QLabel *status_, *position_;
+  QStringList files_;
+  QSet<QString> off_;
+  QHash<QString, Known> known_; // by swath file
+  QString background_, first_; // first_: datalist and folder that the view was fitted to
+  struct Range {
+    QString stamp;
+    double low = 0, high = 0;
+  } ranges_[2];
+  int waiting_ = 0, lines_number_ = 0, without_ = 0;
+  QString asked_[2]; // the layer that is shown or on its way
+  std::atomic<int> numbers_[2] = {{0}, {0}}; // of the last layer asked for
+  bool old_ = false; // to be read when it is shown
+  QTimer later_;
+  QTemporaryDir *temporary_;
+  std::atomic<bool> cancel_{false};
+  QThreadPool pool_;
+};
+
+} // namespace hub
+
+#endif

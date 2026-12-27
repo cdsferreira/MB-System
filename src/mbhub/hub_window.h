@@ -56,6 +56,7 @@ private:
   void updateTitle();
 
   HubWidget *hub_;
+  QDockWidget *map_;
   QDockWidget *files_; // the files of the survey, also on another screen
   QElapsedTimer looked_; // for changes of the files
 };

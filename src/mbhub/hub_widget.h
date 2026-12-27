@@ -49,6 +49,7 @@ class OptionsPanel;
 class OutputPanel;
 class ResultsPanel;
 class SurveyPanel;
+class MapPanel;
 
 class HubWidget : public QWidget {
   Q_OBJECT
@@ -126,6 +127,7 @@ public slots:
   void checkFiles();          // looks again what is out of date, after a change outside of the Hub
   void removeLocks();         // shows the lock files and asks
   ResultsPanel *results() const { return results_panel_; }
+  MapPanel *map() const { return map_; }        // as survey()
   SurveyPanel *survey() const { return survey_; } // hidden until a window shows it, for example in a dock
   const Catalog &catalog() const { return catalog_; }
 
@@ -164,6 +166,7 @@ private:
   bool changed_only_ = false; // the last run was runChangedSteps()
   ResultsPanel *results_panel_;
   SurveyPanel *survey_;
+  MapPanel *map_;
   QPushButton *run_changed_, *locks_;
   bool moved_ = false, open_ = false;
   QVector<NodeResult> results_;

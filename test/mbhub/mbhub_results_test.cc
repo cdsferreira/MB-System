@@ -419,6 +419,22 @@ static void thumbnails(const QString &d) {
   look();
   h.results()->sizeSlider()->setValue(300);
   CHECK(list->iconSize() == QSize(300, 300));
+  /* written again while its thumbnail is made: nothing else asks for a new one */
+  put(d + "/map.grd", "slow");
+  h.checkFiles();
+  CHECK(h.results()->isBusy());
+  put(d + "/map.grd", "grid again");
+  {
+    QEventLoop loop;
+    QTimer t;
+    QObject::connect(&t, &QTimer::timeout, [&] {
+      if (!h.results()->isBusy())
+        loop.quit();
+    });
+    t.start(20);
+    loop.exec();
+  }
+  CHECK(list->item(0)->toolTip().contains("-5000 to -1000"));
   /* a grid that GMT cannot read, and one that is gone */
   put(d + "/map.grd", "broken");
   look();

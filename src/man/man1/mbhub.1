@@ -287,6 +287,24 @@ survey. Give the grid another name than the datalist: \fBmbgrid -O\fP \fIname\fP
 \fIname\fP.mb-1. Runs of the script use
 the datalists that its commands name, whatever is switched off. What is off is kept
 in \fIscript\fP.mbhub.
+.SS Survey map
+The panel \fBSurvey Map\fP shows the navigation of the files in the panel Survey Files, from their
+navigation files (.fnv), or those of the processed files where they are there. Files without one
+are counted below the map; "mbdatalist -I datalist.mb-1 -O" makes them. A dot marks the start of
+a line. Files that are off are dashed. \fBView > Survey Map\fP shows and hides the panel, which
+can also be moved out of the window.
+.PP
+A click on a line selects its file, in the tree as well; with Shift or Ctrl (Command) more
+files, and with Shift a frame. A file selected in the tree is marked on the map. The right mouse
+button switches the selected files on or off. Drag moves the map, the wheel or the keys + and -
+zoom, 0 or \fBFit\fP shows all lines. Below the map are the position under the mouse and the
+value of the grid there.
+.PP
+\fBGrid\fP is a grid that the script made, in the colours Haxby; it is read again when a run
+has written it. \fBBelow\fP is a grid that lies under it in quiet grey, for example a GEBCO
+grid or one of an earlier survey. It is kept for all scripts. Both have to be in longitude and
+latitude, and need GMT. For a large area not every cell of a grid is shown.
+\fBOpen in 3D\fP opens the grid in \fBmbgrdviz-qt\fP.
 .SS Results out of date
 A step is marked as out of date, with an amber clock at its corner, if its result no longer fits: a file that it
 reads is newer than its last run (also a swath file in its datalist, and the
