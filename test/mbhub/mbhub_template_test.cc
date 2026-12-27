@@ -94,6 +94,7 @@ int main(int argc, char **argv) {
     CHECK(!t.title.isEmpty() && !t.about.isEmpty() && !t.fields.isEmpty());
     CHECK(text.startsWith("#!/bin/bash\n") && error.isEmpty());
     CHECK(!text.contains(QRegularExpression("@|\\[\\[|\\]\\]")));
+    CHECK(text.count("\nmbm_makedatalist ") == text.count(QRegularExpression("\nmbm_makedatalist .* -P "))); // no processed files in a list
     for (const hub::TemplateField &f : t.fields)
       CHECK(t.body.contains('@' + f.key) && !f.question.isEmpty());
     hub.newScript(text);
@@ -253,7 +254,19 @@ int main(int argc, char **argv) {
     CHECK(names(o) == "survey_overview backscatter_mosaic edit_and_regrid tides" && o[0].about == "2 .mb59 files");
     QString error;
     const QString text = hub::offeredScript(o[0], o[0].form.fill(o[0].values, &error));
-    CHECK(text.startsWith("#!/bin/bash\n# Lists the swath files\nmbm_makedatalist -S.mb59 -P -Odatalist.mb-1\nmbinfo --input=datalist.mb-1"));
+    CHECK(text.startsWith("#!/bin/bash\n# Lists the swath files\nmbm_makedatalist -S.mb59 -Odatalist.mb-1\nmbinfo --input=datalist.mb-1"));
+    /* the processed files of an earlier run are left out, but not files with such a name from the ship */
+    put("twice/a.mb59"), put("twice/ap.mb59");
+    o = offers("twice");
+    CHECK(hub::offeredScript(o[0], "#!/bin/bash\nls\n") == "#!/bin/bash\n# Lists the swath files\nmbm_makedatalist -S.mb59 -P -Odatalist.mb-1\nls\n");
+    for (const char *name : {"raw/a.all", "ship/01_ship.all"}) {
+      put(name);
+      o = offers(QString(name).section('/', 0, 0));
+      const QString script = hub::offeredScript(o[0], o[0].form.fill(o[0].values, &error));
+      CHECK(script.contains("mbm_makedatalist -S.mb59 -P -Odatalist.mb-1\n") == (name[0] == 'r'));
+      CHECK(script.contains("mbm_makedatalist -S.mb59 -Odatalist.mb-1\n") == (name[0] == 's') && script.contains("-P") == (name[0] == 'r'));
+    }
+    CHECK(fill("bathymetry_kmall", {}).contains("mbm_makedatalist -S.mb261 -P -O"));
     /* a datalist, and the one of its processed files; those of grids do not count */
     put("survey/one/a.mb59"), put("survey/datalist.mb-1", "one/a.mb59 59\n"), put("survey/map.grd"), put("survey/map.mb-1", "one/a.mb59 59\n");
     CHECK(!names(offers("survey")).contains("export"));
@@ -293,7 +306,7 @@ int main(int argc, char **argv) {
     });
     p->findChild<QPushButton *>("bathymetry_all")->click();
     CHECK(!w.isAtStart() && shown("survey") && shown("map") && w.hub()->folder() == QDir::cleanPath(QFileInfo(d + "/raw").absoluteFilePath()));
-    CHECK(w.hub()->isModified() && w.hub()->workflow().text().contains("mbm_makedatalist -S.all -Odatalist_raw.mb-1"));
+    CHECK(w.hub()->isModified() && w.hub()->workflow().text().contains("mbm_makedatalist -S.all -P -Odatalist_raw.mb-1"));
     CHECK(w.hub()->saveScript(d + "/raw/map.sh", &error) && w.open(d + "/raw/map.sh"));
     /* back, with the script in the list, and to the script again */
     w.showStart();
@@ -307,7 +320,7 @@ int main(int argc, char **argv) {
     w.showStart(d);
     CHECK(recent->count() == 0);
     look();
-    CHECK(p->offers().isEmpty() && p->findChildren<QPushButton *>("below").size() == int(p->folder().below.size()) && p->folder().below.size() == 7);
+    CHECK(p->offers().isEmpty() && p->findChildren<QPushButton *>("below").size() == int(p->folder().below.size()) && p->folder().below.size() == 9);
     /* what the new script would write over */
     put("survey/bathymetry_edited.grd");
     o = offers("survey");

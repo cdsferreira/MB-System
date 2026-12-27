@@ -41,6 +41,7 @@ struct FileKind {
   QString suffix; // as written, with the dot
   int count = 0;
   QString first; // name of the first one
+  bool p = false; // a name has a p before the ending, as those that mbprocess gives
 };
 
 struct DataFolder {
@@ -66,6 +67,7 @@ struct Offer {
   QHash<QString, QString> values;
   QString first_step; // goes before the template: makes the datalist, if there is none
   QString about;      // on which files
+  bool p = false;     // the names end in p: mbm_makedatalist -P would leave them out
 };
 QVector<Offer> findOffers(const DataFolder &folder, const QVector<Template> &templates);
 /* the script with the first step in it */

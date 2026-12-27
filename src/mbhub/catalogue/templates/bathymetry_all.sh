@@ -5,13 +5,14 @@
 #: ask: SPACING? | Cell size of the grid in meters (empty: chosen by mbgrid) | | number
 #: ask: MAP | Name of the map | bathymetry
 #!/bin/bash
-# Lists the raw files
-mbm_makedatalist -S@SUFFIX@ -Odatalist_raw.mb-1
+# Lists the raw files; -P leaves out processed files
+mbm_makedatalist -S@SUFFIX@ -P -Odatalist_raw.mb-1
 # Takes the sensor positions from the raw files
 mbmakeplatform --swath=datalist_raw.mb-1 --platform-type-surface-vessel --output=platform.plf
 # Makes the files that are processed from here on
 mbpreprocess --input=datalist_raw.mb-1 --platform-file=platform.plf
-mbm_makedatalist -S@SUFFIX:preprocessed@ -Odatalist.mb-1
+# Lists the files made above; -P leaves out the processed files of an earlier run
+mbm_makedatalist -S@SUFFIX:preprocessed@ -P -Odatalist.mb-1
 # Creates the ancillary files and the datalist of the processed files
 mbdatalist --input=datalist.mb-1 --make-ancilliary --datalistp
 # Flags slopes steeper than 45 degrees, and depths far from those around them

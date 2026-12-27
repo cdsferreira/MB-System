@@ -74,9 +74,10 @@ Names lookAtNames(const QString &folder) {
     for (FileKind &k : *kinds)
       if (k.suffix == suffix) {
         k.count++;
+        k.p = k.p || name.chopped(suffix.size()).endsWith('p');
         return;
       }
-    kinds->append({suffix, 1, name});
+    kinds->append({suffix, 1, name, name.chopped(suffix.size()).endsWith('p')});
   };
   for (const QString &name : names) {
     const QString suffix = suffixOf(name);
@@ -193,6 +194,7 @@ QVector<Offer> findOffers(const DataFolder &d, const QVector<Template> &template
           else if (f.key == "FILE")
             o.values[f.key] = k->first;
         o.about = o.values.contains("FILE") ? k->first : filesOf(k->count, k->suffix);
+        o.p = k->p;
         raw << o;
         break;
       }
@@ -200,7 +202,8 @@ QVector<Offer> findOffers(const DataFolder &d, const QVector<Template> &template
       const bool make = (list.isEmpty() || d.lists_raw) && what != "processed" && d.preprocessed.count > 0;
       if (make) {
         list = "datalist.mb-1";
-        o.first_step = "# Lists the swath files\nmbm_makedatalist -S" + d.preprocessed.suffix + (d.processed ? " -P" : "") + " -O" + list;
+        o.first_step = "# Lists the swath files\nmbm_makedatalist -S" + d.preprocessed.suffix + " -P -O" + list;
+        o.p = d.preprocessed.p;
         if (QFileInfo::exists(d.path + '/' + list)) // names the raw files, and is kept
           continue;
       }
@@ -224,10 +227,15 @@ QVector<Offer> findOffers(const DataFolder &d, const QVector<Template> &template
 }
 
 QString offeredScript(const Offer &o, const QString &filled) {
-  if (o.first_step.isEmpty() || filled.isEmpty())
-    return filled;
-  const int at = filled.startsWith("#!") ? int(filled.indexOf('\n')) + 1 : 0;
-  return filled.left(at) + o.first_step + '\n' + filled.mid(at);
+  QString text = filled;
+  if (!o.first_step.isEmpty() && !filled.isEmpty())
+    text.insert(filled.startsWith("#!") ? int(filled.indexOf('\n')) + 1 : 0, o.first_step + '\n');
+  if (o.p) {
+    static const QRegularExpression leaves_out("^(mbm_makedatalist .*) -P(?= |$)", QRegularExpression::MultilineOption);
+    text.replace(leaves_out, "\\1");
+    text.remove("; -P leaves out the processed files of an earlier run").remove("; -P leaves out processed files");
+  }
+  return text;
 }
 
 } // namespace hub

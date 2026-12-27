@@ -468,6 +468,11 @@ image.
 .TP
 .B subbottom_section
 Statistics, trace headers and a plotted section of a SEG-Y file.
+.PP
+The templates that start from raw files can run again in the same folder: \fBmbm_makedatalist -P\fP leaves out
+the processed files of the run before, whose names have a p before the ending. If the names of the
+raw files themselves end in p, the start page writes the script without \fB-P\fP; add no
+second run to such a folder without looking at the datalist.
 .SS Own templates
 Own templates are text files with the ending .sh in the folder
 \fI.mbhub/templates\fP in the home folder, or in the folder named by the
