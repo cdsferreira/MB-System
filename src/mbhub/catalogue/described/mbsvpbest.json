@@ -1,6 +1,7 @@
 {
  "command": "mbsvpbest",
  "title": "Compare sound speed",
+ "whole_survey": true,
  "common": [
   "input",
   "svpfolder",

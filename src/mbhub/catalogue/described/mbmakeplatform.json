@@ -1,6 +1,7 @@
 {
  "command": "mbmakeplatform",
  "title": "Create platform file",
+ "whole_survey": true,
  "common": ["swath", "output", "platform-type-surface-vessel", "verbose"],
  "inputs": [
   {

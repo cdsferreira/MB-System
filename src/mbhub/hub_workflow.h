@@ -48,6 +48,10 @@ struct Pin {
   bool certain = true;     // output: always written if the command succeeds
   bool linked = false;     // input: made by an earlier node; output: read by a later one
   bool main = true;        // shown in the node also without a link
+  QString from, stem;      // the option that names it and its value: map of map.grd
+  bool given = false;      // the option is in the script
+  bool bare = false;       // stem is the whole name
+  bool in_survey = false;  // output: beside the swath files, or swath files
   bool shown() const { return main || (linked && !listed); }
 };
 
@@ -113,6 +117,7 @@ public:
   static Workflow fromText(const QString &text, const Catalog &catalog);
 
   const Script &script() const { return script_; }
+  const Catalog *catalog() const { return catalog_; }
   const QVector<Node> &nodes() const { return nodes_; }
   const QVector<Wire> &wires() const { return wires_; }
   const QVector<Setting> &settings() const { return settings_; }
@@ -188,6 +193,9 @@ private:
   QVector<Setting> settings_;
   QVector<Zone> zones_;
 };
+
+/* with the values of the settings, as far as they are known; others keep their $ */
+QString replaceSettings(QString pattern, const QHash<QString, QString> &settings);
 
 /* the names that mbpreprocess gives its output: x.all -> x.mb59, x.mb59 -> xr.mb59 */
 QString preprocessedName(const QString &name);

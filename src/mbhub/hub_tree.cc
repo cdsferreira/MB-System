@@ -429,7 +429,7 @@ void SurveyPanel::updateCounts() {
     if (c.locked)
       t << QString("%1 locked").arg(c.locked);
   }
-  count_->setText(t.join(", ") + (c.on < c.files ? ".\nRuns still use all files of the script's datalists; Save Datalist writes a list of those that are on." : c.files ? "." : ""));
+  count_->setText(t.join(", ") + (c.on < c.files ? ".\nA run asks whether to use all files or these. Save Datalist writes a list of them." : c.files ? "." : ""));
   on_->setEnabled(c.on < c.files);
   off_button_->setEnabled(c.on > 0);
   save_->setEnabled(c.on > 0);
@@ -484,6 +484,7 @@ void SurveyPanel::showMenuFor(const QPoint &global) {
   const QString what = files.size() == 1 ? QString("File") : QString("%1 Files").arg(files.size());
   QMenu menu;
   menu.addAction("Zoom To", this, [this, files] { emit zoomWanted(files); });
+  menu.addAction("Edit in mbeditviz-qt", this, [this, files] { emit editWanted(files); });
   menu.addSeparator();
   menu.addAction("Switch " + what + " On", this, [this, files] { switchFiles(files, true); });
   menu.addAction("Switch " + what + " Off", this, [this, files] { switchFiles(files, false); });

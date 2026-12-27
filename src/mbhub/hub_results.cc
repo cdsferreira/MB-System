@@ -49,6 +49,7 @@
 #include <QVBoxLayout>
 
 #include "hub_canvas.h"
+#include "hub_selection.h"
 
 namespace hub {
 
@@ -276,6 +277,21 @@ QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
           r.paths << key + '.' + kind;
     if (!r.paths.isEmpty())
       results << r;
+    /* and those of runs on a part of the files */
+    QHash<QString, qsizetype> others;
+    for (const QString &kind : r.paths.size() == 1 && r.paths.first() == key ? QStringList() : plotKinds())
+      for (const QString &path : selectionResults(key + '.' + kind)) {
+        const QString stem = path.chopped(kind.size() + 1);
+        if (others.contains(stem))
+          results[others[stem]].paths << path;
+        else {
+          others[stem] = results.size();
+          results << ResultFile{{path}, r.node, true};
+        }
+      }
+    if (r.paths.isEmpty() || r.paths.first() == key)
+      for (const QString &path : isGrid(QFileInfo(key).suffix().toLower()) || isPicture(QFileInfo(key).suffix().toLower()) ? selectionResults(key) : QStringList())
+        results << ResultFile{{path}, r.node, true};
   }
   return results;
 }
@@ -394,10 +410,10 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
     if (!item)
       item = new QListWidgetItem(list_);
     const NodeState state = f.node < results.size() ? results[f.node].state : NodeState::None;
-    const bool follows = f.node < results.size() && results[f.node].follows;
-    const bool stale = state == NodeState::Outdated || state == NodeState::Failed;
+    const bool follows = !f.selection && f.node < results.size() && results[f.node].follows;
+    const bool stale = !f.selection && (state == NodeState::Outdated || state == NodeState::Failed);
     const QString shown = plotKinds().contains(QFileInfo(f.paths.first()).suffix().toLower()) ? QFileInfo(f.paths.first()).completeBaseName() : QFileInfo(f.paths.first()).fileName();
-    const QString label = shown + (stale ? "\nout of date" : QString("\nstep %1").arg(f.node + 1));
+    const QString label = shown + (stale ? "\nout of date" : QString(f.selection ? "\nstep %1, some files" : "\nstep %1").arg(f.node + 1));
     if (item->data(kKey).toString() == key && item->data(kNode).toInt() == f.node && item->data(kStale).toBool() == stale && item->data(kFollows).toBool() == follows && item->text() == label)
       continue;
     changed = true;

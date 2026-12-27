@@ -1,6 +1,7 @@
 {
  "command": "mbnavadjust",
  "title": "Adjust navigation",
+ "whole_survey": true,
  "common": [
   "input",
   "verbose"

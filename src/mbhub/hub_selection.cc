@@ -1,0 +1,425 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  hub_selection.cc  27/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* The steps of a script for a part of the survey: other datalists, other names of the results. */
+#include "hub_selection.h"
+
+#include <algorithm>
+
+#include <QDir>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
+#include <QRegularExpression>
+#include <QSaveFile>
+
+#include "hub_history.h"
+
+namespace hub {
+
+namespace {
+
+const QString kMark = QStringLiteral("_selection");
+
+/* a name in the script, and what stands for it */
+struct Token {
+  QString from, to;
+  bool stem = false; // also with an ending: map, map.grd, map_sd.grd
+  QRegularExpression in_word, in_shell;
+};
+
+Token token(const QString &from, const QString &to, bool stem) {
+  Token t{from, to, stem, {}, {}};
+  const QString name = QRegularExpression::escape(from);
+  const QString end = stem ? "(?=$|[.=?+,:]|_(?:sd|num|tiff)(?![A-Za-z0-9]))" : "(?=$|[=?+,:])";
+  /* behind an option: -Imap.grd, --input=map.grd, -MNIdatalist.mb-1 */
+  t.in_word = QRegularExpression("(^(?:--[\\w-]+=|-[A-Za-z]{1,3})?|[:=,])(?:\\./)*" + name + end);
+  t.in_shell = QRegularExpression("(?:^|[^\\w./-]|[^\\w./-]-[A-Za-z]{1,3}|(?<![\\w.])\\./)" + name + "(?![\\w-])");
+  return t;
+}
+
+class Tokens {
+public:
+  bool add(const QString &from, const QString &to, bool stem) {
+    if (from.isEmpty() || from == to || known_.contains(from))
+      return false;
+    known_ << from;
+    list_ << token(from, to, stem);
+    std::stable_sort(list_.begin(), list_.end(), [](const Token &a, const Token &b) { return a.from.size() > b.from.size(); });
+    return true;
+  }
+  QString apply(QString word) const {
+    for (const Token &t : list_)
+      if (word.contains(t.from))
+        word.replace(t.in_word, "\\1" + QString(t.to).replace("\\", "\\\\"));
+    return word;
+  }
+  bool in(const QString &shell) const {
+    return std::any_of(list_.begin(), list_.end(), [&shell](const Token &t) { return shell.contains(t.from) && shell.contains(t.in_shell); });
+  }
+  qsizetype size() const { return list_.size(); }
+
+private:
+  QVector<Token> list_;
+  QSet<QString> known_;
+};
+
+/* the survey, the files that are off, and their names before and after processing */
+struct Files {
+  QSet<QString> all, off;
+  void take(const SurveyItem &item, const QSet<QString> &switched) {
+    if (item.kind == SurveyItem::Kind::File)
+      for (const QString &name : {item.path, preprocessedName(item.path), processedFile(item.path)}) {
+        all << name;
+        if (switched.contains(item.path))
+          off << name;
+      }
+    for (const SurveyItem &i : item.items)
+      take(i, switched);
+  }
+  bool holds(const QString &path) const { return all.contains(path) || all.contains(preprocessedName(path)); }
+  bool isOff(const QString &path) const { return off.contains(path) || (!all.contains(path) && off.contains(preprocessedName(path))); }
+};
+
+void collect(const SurveyItem &item, QVector<const SurveyItem *> *files) {
+  if (item.kind == SurveyItem::Kind::File)
+    *files << &item;
+  for (const SurveyItem &i : item.items)
+    collect(i, files);
+}
+
+bool known(const QString &file) { return !file.isEmpty() && !file.contains(QRegularExpression("[$`{*?\\n]")) && !file.contains("files in "); }
+
+/* what the program writes, by the words of the command: gmt grdcut -Gout.grd, cp in out */
+bool plainOutputs(const Node &node, const QVector<Word> &words, const QHash<QString, QString> &settings, QStringList *files) {
+  static const QStringList quiet = {"rm", "echo", "ls", "cat", "head", "tail", "touch", "open", "xdg-open", "wc", "sort", "grep", "awk", "sed", "cut", "chmod", "test", "[", "printf"};
+  static const QStringList last = {"cp", "mv", "ln", "ps2pdf", "convert", "magick", "gdal_translate", "gdalwarp", "ps2eps", "pdftoppm"};
+  QStringList w;
+  for (const Word &x : words)
+    w << replaceSettings(x.pattern, settings);
+  if (node.command == "gmt") {
+    static const QRegularExpression to("^-G([^,/]*\\.[A-Za-z]\\w*)"), figure("^-F(.+)");
+    for (int i = 1; i < w.size(); i++) {
+      if (const QRegularExpressionMatch m = to.match(w[i]); m.hasMatch())
+        *files << m.captured(1);
+      if (w[i] == "=" && i + 1 < w.size())
+        *files << w[i + 1].section('=', 0, 0);
+      if (const QRegularExpressionMatch m = figure.match(w[i]); w.value(1).endsWith("psconvert") && m.hasMatch())
+        *files << m.captured(1);
+    }
+    if ((w.value(1) == "grdconvert" || w.value(1) == "grdreformat") && w.size() > 3 && !w[3].startsWith('-'))
+      *files << w[3].section('=', 0, 0);
+    if (w.value(1) == "begin" || w.value(1) == "figure")
+      *files << w.value(2);
+    return true;
+  }
+  if (last.contains(node.command)) {
+    QStringList names;
+    for (int i = 1; i < w.size(); i++)
+      if (!w[i].startsWith('-'))
+        names << w[i];
+    if (names.size() > 1)
+      *files << names.last();
+    return true;
+  }
+  return quiet.contains(node.command);
+}
+
+} // namespace
+
+QString selectionName(const QString &file) {
+  static const QRegularExpression ending("(?<=[^/])\\.[A-Za-z]\\w{0,7}$");
+  const QRegularExpressionMatch m = ending.match(file);
+  return m.hasMatch() ? file.left(m.capturedStart()) + kMark + m.captured(0) : file + kMark;
+}
+
+QStringList selectionResults(const QString &file) {
+  QStringList found;
+  const int start = int(file.lastIndexOf('/')) + 1;
+  for (int i = start + 1; i < file.size(); i++) // map.grd.ps, map_sd.grd: the ending may begin at each
+    if ((file[i] == '.' || file[i] == '_') && !file.mid(i).startsWith(kMark) && !file.left(i).endsWith(kMark))
+      if (const QString name = file.left(i) + kMark + file.mid(i); QFileInfo(name).isFile())
+        found << name;
+  return found;
+}
+
+QString selectionList(const QString &datalist) {
+  return "mbhub_runs/selection/" + QString(datalist).replace("../", "up/").replace(QRegularExpression("^[~/]+"), "").replace('/', '_');
+}
+
+Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder) {
+  Selection result;
+  const QVector<Node> &nodes = workflow.nodes();
+  const int count = int(nodes.size());
+  const QDir dir(folder);
+  auto fail = [&result](const QString &why) {
+    result.error = why;
+    return result;
+  };
+  static const QRegularExpression leaves("^(cd|pushd|popd)\\b");
+  for (int i = 0; i < count && !steps.isEmpty() && i <= *std::max_element(steps.begin(), steps.end()); i++)
+    if (!nodes[i].off && workflow.script().statements[nodes[i].statement].text.contains(leaves))
+      return fail(QString("Step %1 goes to another folder. Such a script can only run on all files.").arg(i + 1));
+
+  Files files;
+  files.take(survey, off);
+
+  /* the values of the settings at each step */
+  QVector<QHash<QString, QString>> settings(count);
+  {
+    QHash<QString, QString> now;
+    int node = 0;
+    for (const Statement &s : workflow.script().statements)
+      if (s.kind == StatementKind::Assignment) {
+        const QString &p = s.words.first().pattern;
+        now[p.section('=', 0, 0)] = replaceSettings(p.section('=', 1), now);
+      }
+      else if (node < count)
+        settings[node++] = now;
+  }
+  QVector<bool> whole(count, false), in_survey(count, false);
+  for (int i = 0; i < count; i++) {
+    whole[i] = nodes[i].kind == NodeKind::Described && nodes[i].description->described["whole_survey"].toBool();
+    for (const Pin &p : nodes[i].outputs)
+      in_survey[i] = in_survey[i] || p.in_survey;
+  }
+
+  /* the datalists */
+  Tokens lists;
+  QStringList names;
+  auto addName = [&names](const QString &name) {
+    const bool processed = name.endsWith("p.mb-1");
+    for (const QString &n : {name, processed ? name.chopped(6) + ".mb-1" : name.chopped(5) + "p.mb-1"})
+      if (!names.contains(n))
+        names << n;
+  };
+  addName(dir.relativeFilePath(survey.path));
+  for (const Node &n : nodes)
+    for (const Pin &p : n.inputs)
+      if (!n.off && !p.listed && p.file.endsWith(".mb-1") && p.type == "datalist" && known(p.file))
+        addName(p.file);
+  QHash<QString, int> on; // files, by the name of the list
+  QStringList others;
+  for (const QString &name : names) {
+    const QString base = name.endsWith("p.mb-1") ? name.chopped(6) + ".mb-1" : QString();
+    const QString path = dir.absoluteFilePath(name.startsWith("~/") ? QDir::homePath() + name.mid(1) : name);
+    const QString here = selectionList(name), own_folder = dir.absoluteFilePath("mbhub_runs/selection");
+    if (!base.isEmpty() && !QFileInfo::exists(path) && names.contains(base) && QFileInfo::exists(dir.absoluteFilePath(base))) {
+      /* not made yet: the processed files of the other list */
+      result.datalists << qMakePair(here, "$PROCESSED\n" + QFileInfo(selectionList(base)).fileName() + " -1\n");
+      lists.add(name, here, false);
+      on[name] = -1;
+      continue;
+    }
+    if (!QFileInfo::exists(path))
+      continue;
+    const SurveyItem list = readSurvey(path);
+    QVector<const SurveyItem *> found;
+    collect(list, &found);
+    if (std::none_of(found.begin(), found.end(), [&files](const SurveyItem *f) { return files.holds(f->path); })) {
+      others << name;
+      continue;
+    }
+    QSet<QString> gone;
+    int left = 0;
+    bool processed = true;
+    for (const SurveyItem *f : found) {
+      const bool is_on = !files.isOff(f->path);
+      left += is_on && f->state != FileState::Missing;
+      processed = processed && f->use == ListEntry::Use::Processed;
+      if (!is_on)
+        gone << f->path;
+    }
+    QString text = datalistText(list, gone, own_folder);
+    if (processed) // the same as mbdatalist writes it
+      text = "$PROCESSED\n" + text.replace(QRegularExpression("^P:", QRegularExpression::MultilineOption), "");
+    result.datalists << qMakePair(here, text);
+    on[name] = left;
+    lists.add(name, here, false);
+  }
+
+  /* one step with the other names; *changed: it uses a file of the selection */
+  QHash<int, QVector<QPair<QString, QString>>> extra; // options that the script leaves to their defaults
+  auto rewrite = [&](int i, const Tokens &tokens, bool *changed) {
+    const Statement &s = workflow.script().statements[nodes[i].statement];
+    *changed = false;
+    auto word = [&](const Word &w) {
+      const QString before = replaceSettings(w.pattern, settings[i]), after = tokens.apply(before);
+      if (after == before)
+        return w.raw;
+      *changed = true;
+      return quotedWord(after);
+    };
+    QString text;
+    for (int k = 0; k < s.words.size(); k++) {
+      text += s.words[k].before + (k == 0 ? s.words[k].raw : word(s.words[k]));
+      if (k > 0 || !nodes[i].description)
+        continue;
+      QVector<QPair<QString, QString>> add = extra.value(i);
+      for (const Pin &p : nodes[i].inputs)
+        if (p.type == "datalist" && !p.given && !p.from.isEmpty() && tokens.apply(p.file) != p.file)
+          add << qMakePair(p.from, tokens.apply(p.file));
+      for (const QPair<QString, QString> &a : add)
+        if (const Option *o = nodes[i].description->option(a.first)) {
+          text += commandText(QString(), {newArgument(*o, a.second, OptionStyle::Long)});
+          *changed = true;
+        }
+    }
+    QString tail = s.redirection;
+    for (const Word &w : {s.output, s.input})
+      if (!w.raw.isEmpty())
+        if (const QString other = word(w); other != w.raw)
+          tail.replace(tail.lastIndexOf(w.raw), w.raw.size(), other);
+    return text + tail;
+  };
+
+  Tokens tokens = lists;
+  QHash<int, QString> unsafe; // steps that cannot run on a selection, and why
+  QVector<bool> uses(count, false);
+  Script script;
+  Workflow now;
+  for (int round = 0; round < 12; round++) {
+    const qsizetype before = tokens.size();
+    script = workflow.script();
+    for (int i = 0; i < count; i++) {
+      const Node &n = nodes[i];
+      if (n.off || whole[i])
+        continue;
+      Statement &s = script.statements[n.statement];
+      if (n.kind == NodeKind::Shell) {
+        if (tokens.in(s.text))
+          unsafe[i] = "it is more than one command";
+        continue;
+      }
+      Tokens own = in_survey[i] ? lists : tokens;
+      if (in_survey[i]) // its own files only: what it notes for the swath files is of the whole survey
+        for (const Pin &p : n.outputs)
+          if (!p.in_survey && p.given)
+            own.add(p.stem, tokens.apply(p.stem), !p.bare);
+      bool changed = false;
+      s.text = rewrite(i, own, &changed);
+      uses[i] = changed;
+      if (!changed && !(n.command == "gmt" && s.words.value(1).value == "begin"))
+        continue;
+      if (n.kind == NodeKind::Plain) {
+        QStringList written;
+        const bool sure = plainOutputs(n, s.words, settings[i], &written);
+        if (!s.output.raw.isEmpty())
+          written << replaceSettings(s.output.pattern, settings[i]);
+        if (!sure)
+          unsafe[i] = "it is not known which files " + n.command + " writes";
+        else if (n.command == "rm" && lists.in(workflow.script().statements[n.statement].text))
+          unsafe[i] = "it removes a datalist";
+        for (const QString &f : written)
+          if (!known(f))
+            unsafe[i] = "the name of its result is not known before it runs";
+          else if (f != "/dev/null" && tokens.apply(f) == f)
+            tokens.add(f, selectionName(f), !f.contains('.'));
+        continue;
+      }
+      for (const Pin &p : n.outputs) {
+        if (p.in_survey || p.from.isEmpty() || p.type == "datalist" || p.file == "/dev/null")
+          continue;
+        if (!known(p.file) || !known(p.stem))
+          unsafe[i] = "the name of its result is not known before it runs";
+        else if (tokens.apply(p.file) != p.file || tokens.apply(p.stem) != p.stem)
+          continue;
+        else if (!p.given || std::any_of(n.inputs.begin(), n.inputs.end(), [&p](const Pin &in) { return in.from == p.from; })) {
+          /* named after a file of all files, or by default: with a name of its own */
+          const QString key = p.given ? n.description->described["outputs"].toArray().first()["file"].toString().section('{', 1).section(QRegularExpression("[|:}]"), 0, 0) : p.from;
+          const QPair<QString, QString> option(key, p.bare || p.given ? selectionName(p.stem) : p.stem + kMark);
+          if (!extra.contains(i) && n.description->option(key))
+            extra[i] << option;
+        }
+        else if (p.stem.size() < 3)
+          unsafe[i] = "the name of its result, " + p.stem + ", is too short to be told from other words";
+        else
+          tokens.add(p.stem, p.bare ? selectionName(p.stem) : p.stem + kMark, !p.bare);
+      }
+    }
+    now = Workflow::fromText(script.text(), *workflow.catalog());
+    if (now.nodes().size() != count)
+      return fail("The script cannot be changed for a part of the files.");
+    /* what follows from the new names: map_selection.cmd makes map_selection.ps */
+    for (int i = 0; i < count; i++)
+      if (now.nodes()[i].outputs.size() == nodes[i].outputs.size())
+        for (int k = 0; k < nodes[i].outputs.size(); k++) {
+          const QString &a = nodes[i].outputs[k].file, &b = now.nodes()[i].outputs[k].file;
+          if (!nodes[i].outputs[k].in_survey && a != b && known(a) && known(b) && tokens.apply(a) != b)
+            tokens.add(a, b, false);
+        }
+    if (tokens.size() == before && round > 0)
+      break;
+  }
+
+  for (int i : steps) {
+    if (i < 0 || i >= count || nodes[i].off)
+      continue;
+    const Node &n = nodes[i];
+    const QString step = QString("Step %1, %2").arg(i + 1).arg(n.kind == NodeKind::Shell ? n.title : n.command);
+    if (whole[i]) {
+      result.notes << step + ", uses all files: its result is for the whole survey.";
+      result.steps << i;
+      continue;
+    }
+    for (const Pin &p : n.inputs)
+      if (p.type == "datalist" && p.file.endsWith(".mb-1") && !p.listed) {
+        if (on.value(p.file, -1) == 0)
+          return fail(step + ": no file of " + p.file + " is on.");
+        if (others.contains(p.file))
+          result.notes << step + ", uses " + p.file + " as it is: none of its files is in Survey Files.";
+        else if (!on.contains(p.file) && tokens.apply(p.file) == p.file) // else mbgrid writes it with its grid
+          return fail(step + ": the datalist " + p.file + (known(p.file) ? " is not there yet." : " is not known before the script runs.") + " Run the script on all files first.");
+      }
+    if (!unsafe.contains(i) && uses[i])
+      for (int k = 0; k < n.outputs.size(); k++) {
+        const Pin &p = n.outputs[k];
+        if (!p.in_survey && p.file != "/dev/null" && (k >= now.nodes()[i].outputs.size() || now.nodes()[i].outputs[k].file == p.file))
+          unsafe[i] = "it would write over " + p.file;
+      }
+    if (unsafe.contains(i))
+      result.notes << step + ", is left out: " + unsafe[i] + ".";
+    else
+      result.steps << i;
+  }
+  if (result.steps.isEmpty())
+    return fail(result.notes.isEmpty() ? QString("There is nothing to run.") : result.notes.join(' '));
+  result.text = script.text();
+  return result;
+}
+
+bool writeDatalists(const Selection &selection, const QString &folder, QString *error) {
+  for (const QPair<QString, QString> &d : selection.datalists) {
+    const QString path = folder + '/' + d.first;
+    QDir().mkpath(QFileInfo(path).path());
+    QSaveFile f(path);
+    const QByteArray text = d.second.toUtf8();
+    if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit()) {
+      *error = path + ": " + f.errorString();
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace hub

@@ -1,6 +1,7 @@
 {
  "command": "mbgpstide",
  "title": "Tides from GPS",
+ "whole_survey": true,
  "common": [
   "input",
   "output",

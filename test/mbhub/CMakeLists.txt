@@ -44,13 +44,16 @@ add_test(NAME mbhub_ui_test COMMAND mbhub_ui_test ${CMAKE_CURRENT_SOURCE_DIR}/sc
 # scripts are not run on Windows
 set(RUN_TEST "")
 if(UNIX)
-  set(RUN_TEST mbhub_run_test mbhub_results_test)
+  set(RUN_TEST mbhub_run_test mbhub_results_test mbhub_selection_test)
   add_executable(mbhub_run_test mbhub_run_test.cc)
   target_link_libraries(mbhub_run_test PRIVATE mbhub-core)
   add_test(NAME mbhub_run_test COMMAND mbhub_run_test)
   add_executable(mbhub_results_test mbhub_results_test.cc)
   target_link_libraries(mbhub_results_test PRIVATE mbhub-ui)
   add_test(NAME mbhub_results_test COMMAND mbhub_results_test)
+  add_executable(mbhub_selection_test mbhub_selection_test.cc)
+  target_link_libraries(mbhub_selection_test PRIVATE mbhub-ui)
+  add_test(NAME mbhub_selection_test COMMAND mbhub_selection_test)
 endif()
 
 set(STRESS_TEST "")

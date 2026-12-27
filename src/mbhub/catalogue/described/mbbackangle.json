@@ -1,6 +1,7 @@
 {
  "command": "mbbackangle",
  "title": "Backscatter by angle",
+ "whole_survey": true,
  "common": [
   "input",
   "data-kind",

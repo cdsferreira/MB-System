@@ -138,6 +138,8 @@ public:
 
   void setSurvey(const SurveyItem &survey, const QSet<QString> &off); // navigation is read when it is new
   void setSwitchedOff(const QSet<QString> &off) { view_->setSwitchedOff(off); }
+  QString gridShown() const; // empty: none
+  void showGrid(const QString &grid); // one of them
   void setGrids(const QStringList &grids); // that the script made
   bool setBackground(const QString &grid); // empty: none
   void zoomTo(const QStringList &files);   // also if their navigation is still to be read
@@ -163,7 +165,6 @@ private:
   void askLayer(int which);
   void tell();
   void chooseBackground();
-  QString gridShown() const;
 
   MapView *view_;
   QComboBox *grid_, *base_;

@@ -288,9 +288,32 @@ switches the selected files, or leaves only these on. \fBSave Datalist\fP writes
 of the files that are on, for example \fIdatalist_selection.mb-1\fP, and beside it \fIdatalist_selectionp.mb-1\fP,
 which stands for their processed files. With the second one \fBmbgrid\fP grids a part of a large
 survey. Give the grid another name than the datalist: \fBmbgrid -O\fP \fIname\fP writes over
-\fIname\fP.mb-1. Runs of the script use
-the datalists that its commands name, whatever is switched off. What is off is kept
-in \fIscript\fP.mbhub.
+\fIname\fP.mb-1. What is off is kept in \fIscript\fP.mbhub.
+.SS Runs on a part of the files
+If files are off, the buttons that run steps or a zone ask whether to use all files or only
+those that are on. \fBRun What Changed\fP always uses all. For a run on a part of the files the
+Hub changes a copy of the steps; the script stays as it is:
+.IP "datalists" 15
+are replaced by lists of the files that are on, in \fImbhub_runs/selection\fP.
+.IP "results" 15
+such as grids, plots and tables get names of their own: \fImap_selection.grd\fP for
+\fImap.grd\fP, and the steps after it read that file. The results of all files are
+not touched. The tab Results and the map show both.
+.IP "swath files" 15
+are processed in their usual places. A step that sets corrections in the parameter
+files, like \fBmbset\fP, still names the tables and grids of all files.
+.IP "averages" 15
+over the survey need all files: \fBmbbackangle\fP, \fBmbbackpattern\fP, \fBmbareaclean\fP,
+\fBmbgpstide\fP, \fBmbsvpbest\fP, \fBmbrolltimelag\fP, \fBmbm_rollerror\fP, \fBmbmakeplatform\fP
+and \fBmbnavadjust\fP run on all files.
+.PP
+A step is left out if it cannot be known which files it writes, for example a loop that names a
+grid; the tab Output tells why. Such a run needs datalists that are there already, and a script
+that stays in its folder. The state of the steps remains that for all files.
+.PP
+\fBEdit in mbeditviz-qt\fP in the menu of the files and of the map opens the selected files in
+that program. When it is closed and files were edited, the Hub offers to process these files, and
+to make the grid that the map shows again.
 .SS Survey map
 The panel \fBSurvey Map\fP shows the navigation of the files in the panel Survey Files, from their
 navigation files (.fnv), or those of the processed files where they are there. Files without one

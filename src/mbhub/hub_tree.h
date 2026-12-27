@@ -82,6 +82,7 @@ signals:
   void switched(); // a file on or off, or another datalist
   void filesSelected(const QStringList &files);
   void surveyRead();
+  void editWanted(const QStringList &files); // in mbeditviz-qt
   void zoomWanted(const QStringList &files); // on a map
 
 protected:

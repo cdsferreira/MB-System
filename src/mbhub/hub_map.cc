@@ -891,6 +891,11 @@ void MapPanel::setGrids(const QStringList &grids) {
     askLayer(1);
 }
 
+void MapPanel::showGrid(const QString &grid) {
+  if (const int i = grid_->findData(grid); i > 0)
+    grid_->setCurrentIndex(i);
+}
+
 QString MapPanel::gridShown() const { return grid_->currentData().toString(); }
 
 bool MapPanel::setBackground(const QString &grid) {

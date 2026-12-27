@@ -1,6 +1,7 @@
 {
  "command": "mbnavadjustmerge",
  "title": "Change a project",
+ "whole_survey": true,
  "common": [
   "input",
   "output",

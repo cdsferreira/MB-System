@@ -1,0 +1,328 @@
+/*--------------------------------------------------------------------
+ *    The MB-system:  mbhub_selection_test.cc  26/12/2026
+ *
+ *    Copyright (c) 2026 by
+ *    Christian dos Santos Ferreira
+ *      MARUM
+ *      University of Bremen
+ *      Bremen Germany
+ *    David W. Caress (caress@mbari.org)
+ *      Monterey Bay Aquarium Research Institute
+ *      Moss Landing, California, USA
+ *    Dale N. Chayes
+ *      Center for Coastal and Ocean Mapping
+ *      University of New Hampshire
+ *      Durham, New Hampshire, USA
+ *
+ *    MB-System was created by Caress and Chayes in 1992 at the
+ *      Lamont-Doherty Earth Observatory
+ *      Columbia University
+ *      Palisades, NY 10964
+ *
+ *    See README.md file for copying and redistribution conditions.
+ *--------------------------------------------------------------------*/
+/* Runs on the files of a survey that are switched on: the changed script, the names of the results,
+ * and what is left out; then real runs with small stand-ins for the MB-System programs. */
+#include <cstdio>
+#include <cstdlib>
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QTimer>
+
+#include "hub_map.h"
+#include "hub_results.h"
+#include "hub_selection.h"
+#include "hub_tree.h"
+#include "hub_widget.h"
+#include "hub_window.h"
+
+using namespace hub;
+
+static int failures = 0;
+#define CHECK(x)                                                                                                                 \
+  do {                                                                                                                           \
+    if (!(x)) {                                                                                                                  \
+      printf("line %d failed: %s\n", __LINE__, #x);                                                                              \
+      failures++;                                                                                                                \
+    }                                                                                                                            \
+  } while (0)
+#define SAME(a, b)                                                                                                               \
+  do {                                                                                                                           \
+    const QString x_ = (a), y_ = (b);                                                                                            \
+    if (x_ != y_) {                                                                                                              \
+      printf("line %d: \"%s\"\n  instead of \"%s\"\n", __LINE__, qPrintable(x_), qPrintable(y_));                                \
+      failures++;                                                                                                                \
+    }                                                                                                                            \
+  } while (0)
+
+
+static void put(const QString &path, const QByteArray &text, bool program = false) {
+  QDir().mkpath(QFileInfo(path).path());
+  QFile f(path);
+  CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+  f.close();
+  if (program)
+    f.setPermissions(f.permissions() | QFile::ExeOwner);
+}
+static QString get(const QString &path) {
+  QFile f(path);
+  return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString("(not there)");
+}
+
+static void makeSurvey(const QString &d) {
+  for (const char *f : {"one/a.mb59", "one/b.mb59", "two/c d.mb59", "other/z.mb59"})
+    put(d + '/' + f, "x");
+  put(d + "/one/datalist.mb-1", "a.mb59 59\nb.mb59 59\n");
+  put(d + "/datalist.mb-1", "one/datalist.mb-1 -1\ntwo/c d.mb59 59\n");
+  put(d + "/raw.mb-1", "one/a.all 58\none/b.all 58\n");
+  put(d + "/one/a.all", "x");
+  put(d + "/one/b.all", "x");
+  put(d + "/other.mb-1", "other/z.mb59 59\n");
+}
+
+static void scripts(const QString &d) {
+  Catalog cat;
+  CHECK(cat.load());
+  makeSurvey(d);
+  const SurveyItem survey = readSurvey(d + "/datalist.mb-1");
+  const QSet<QString> off = {d + "/one/b.mb59"};
+  Selection last;
+  /* the text of the steps that run, one per line; settings are left out */
+  auto changed = [&](const QString &text) {
+    const Workflow w = Workflow::fromText(text, cat);
+    last = selectFiles(w, stepRange(0, int(w.nodes().size()) - 1), survey, off, d);
+    if (!last.ok())
+      return "error: " + last.error;
+    const Workflow now = Workflow::fromText(last.text, cat);
+    QStringList l;
+    for (int i : last.steps)
+      l << now.script().statements[now.nodes()[i].statement].text;
+    return l.join('\n');
+  };
+  const QString in = "mbhub_runs/selection/datalist.mb-1", processed = "mbhub_runs/selection/datalistp.mb-1";
+
+  SAME(changed("mbprocess"), "mbprocess --input=" + in);
+  CHECK(last.datalists.size() >= 1 && last.datalists[0].first == in && last.datalists[0].second.contains("../../one/a.mb59 59") &&
+        last.datalists[0].second.contains("../../two/c d.mb59 59") && !last.datalists[0].second.contains("b.mb59"));
+  SAME(changed("mbprocess -I datalist.mb-1 -C4 # all\n"), "mbprocess -I " + in + " -C4");
+  SAME(changed("mbprocess -I one/datalist.mb-1"), "mbprocess -I mbhub_runs/selection/one_datalist.mb-1");
+  SAME(changed("mbinfo -I one/a.mb59"), "mbinfo -I one/a.mb59"); // a file
+  SAME(changed("mbinfo -I raw.mb-1"), "mbinfo -I mbhub_runs/selection/raw.mb-1"); // the raw files of the same survey
+  bool raw = false;
+  for (const auto &l : last.datalists)
+    raw = raw || (l.first.endsWith("raw.mb-1") && l.second.contains("a.all") && !l.second.contains("b.all"));
+  CHECK(raw);
+  SAME(changed("mbgrid -I other.mb-1 -O ref"), "mbgrid -I other.mb-1 -O ref"); // another survey
+  CHECK(last.notes.join(' ').contains("other.mb-1 as it is"));
+
+  /* the processed files: by the name, also if the list is not made yet */
+  SAME(changed("mbdatalist -Z\nmbgrid -I datalistp.mb-1 -O map -A2"), "mbdatalist --input=" + in + " -Z\nmbgrid -I " + processed + " -O map_selection -A2");
+  CHECK(last.datalists.last().second.startsWith("$PROCESSED\n") || last.datalists[1].second.startsWith("$PROCESSED\n"));
+  SAME(changed("mbgrid -I datalist.mb-1"), "mbgrid --output=grid_selection -I " + in); // the default name
+
+  /* names follow through plots, settings, pipes to files, folders and GMT */
+  SAME(changed("N=map\nmbgrid -Idatalistp.mb-1 -O$N -M\nmbm_grdplot -I$N.grd -Oplot -MNIdatalistp.mb-1 -L\"$N of map\"\nbash plot.cmd\ngmt psconvert plot.ps -Tj\nps2pdf plot.ps\n"
+               "gmt grdmath map_sd.grd 2 MUL = twice.grd\ngmt grdinfo twice.grd > info.txt\ncp info.txt last.txt\nmbinfo -I map.mb-1"),
+       "mbgrid -I" + processed + " -Omap_selection -M\nmbm_grdplot -Imap_selection.grd -Oplot_selection -MNI" + processed +
+           " -L\"$N of map\"\nbash plot_selection.cmd\ngmt psconvert plot_selection.ps -Tj\nps2pdf plot_selection.ps\n"
+           "gmt grdmath map_selection_sd.grd 2 MUL = twice_selection.grd\ngmt grdinfo twice_selection.grd > info_selection.txt\ncp info_selection.txt last_selection.txt\nmbinfo -I map_selection.mb-1");
+  SAME(changed("mbgrid -Idatalistp.mb-1 -Oout/map\nmbm_grdplot -I out/map.grd\nbash out/map.grd.cmd"),
+       "mbgrid -I" + processed + " -Oout/map_selection\nmbm_grdplot -I out/map_selection.grd\nbash out/map_selection.grd.cmd");
+  SAME(changed("mblist -I datalist.mb-1 > track.txt"), "mblist -I " + in + " > track_selection.txt");
+  /* a base that is drawn first belongs to the same plot */
+  SAME(changed("mbgrid -Idatalistp.mb-1 -Omap\ngmt basemap -R0/1/0/1 -JM6i -B1 > fig.ps\ngmt grdimage map.grd >> fig.ps"),
+       "mbgrid -I" + processed + " -Omap_selection\ngmt basemap -R0/1/0/1 -JM6i -B1 > fig_selection.ps\ngmt grdimage map_selection.grd >> fig_selection.ps");
+  /* other names that only look alike */
+  SAME(changed("mbgrid -Idatalistp.mb-1 -Omap\nmbm_grdplot -I mymap.grd -O mapped\nmbm_grdplot -I a/map.grd -O third"),
+       "mbgrid -I" + processed + " -Omap_selection\nmbm_grdplot -I mymap.grd -O mapped\nmbm_grdplot -I a/map.grd -O third");
+
+  /* averages use all files, and so do the corrections that are set */
+  SAME(changed("mbgrid -Idatalistp.mb-1 -Otopo\nmbbackangle -I datalist.mb-1 -T topo.grd\nmbset -PAMPCORRFILE:datalist.mb-1_tot.aga\nmbset -PAMPSSCORRTOPOFILE:topo.grd"),
+       "mbgrid -I" + processed + " -Otopo_selection\nmbbackangle -I datalist.mb-1 -T topo.grd\nmbset --input=" + in + " -PAMPCORRFILE:datalist.mb-1_tot.aga\nmbset --input=" + in +
+           " -PAMPSSCORRTOPOFILE:topo.grd");
+  CHECK(last.notes.size() == 1 && last.notes[0].contains("uses all files"));
+
+  /* left out: what cannot be told */
+  for (const char *step : {"for f in map.grd; do cp $f x.grd; done", "python draw.py map.grd", "rm datalist.mb-1", "gmt grdcut map.grd -G$(date).grd"}) {
+    SAME(changed(QString("mbgrid -Idatalistp.mb-1 -Omap\n") + step), "mbgrid -I" + processed + " -Omap_selection");
+    CHECK(last.notes.size() == 1 && last.notes[0].contains("left out"));
+  }
+  SAME(changed("echo hello\nfor i in 1 2; do echo $i; done"), "echo hello\nfor i in 1 2; do echo $i; done");
+
+  CHECK(changed("cd sub\nmbprocess").startsWith("error: Step 1 goes to another folder"));
+  CHECK(changed("mbprocess -I later.mb-1").contains("later.mb-1 is not there yet"));
+  CHECK(changed("mbprocess -I $(ls *.mb-1)").startsWith("error") || changed("mbprocess -I $(ls *.mb-1)").contains("$(ls"));
+  const Workflow w = Workflow::fromText("mbprocess -I one/datalist.mb-1", cat);
+  CHECK(selectFiles(w, {0}, survey, {d + "/one/a.mb59", d + "/one/b.mb59"}, d).error.contains("no file of one/datalist.mb-1 is on"));
+
+  SAME(selectionName("a/map.grd"), "a/map_selection.grd");
+  SAME(selectionName("grid_0.5m"), "grid_0.5m_selection");
+  SAME(selectionName("map"), "map_selection");
+  put(d + "/r/map_selection.grd.ps", "x");
+  CHECK(selectionResults(d + "/r/map.grd.ps") == QStringList(d + "/r/map_selection.grd.ps") && selectionResults(d + "/r/other.ps").isEmpty());
+}
+
+/* the stand-ins write which files they were given */
+static void runs(const QString &d) {
+  makeSurvey(d);
+  const QString bin = d + "/bin/";
+  const QByteArray read = "#!/bin/bash\nin=datalist.mb-1; out=grid\nfor a in \"$@\"; do case \"$a\" in */edit.mb-1) in=$a;; --input=*) in=${a#*=};; -I*) in=${a#-I};; -O*) out=${a#-O};; esac; done\n"
+                          "files() { while read -r l; do case \"$l\" in '$'*) ;; *-1) (cd \"$(dirname \"$1\")\"; files \"${l% -1}\");; *) l=${l%% 59*}; echo -n \"$(basename \"$l\") \";; esac; done < \"$1\"; }\n";
+  put(bin + "mbprocess", read + "files \"$in\" >> processed.txt; echo >> processed.txt\n", true);
+  put(bin + "mbgrid", read + "files \"$in\" > $out.grd\n", true);
+  put(bin + "mbbackangle", read + "files \"$in\" > angles.txt; echo t > $in\"_tot.aga\"; echo t > $in\"_tot.sga\"\n", true);
+  put(bin + "mbdatalist", read + "for f in $(files \"${2:-$in}\"); do case $f in d.*) ;; *) echo $f;; esac; done\n", true); // reads all
+  put(bin + "mbeditviz-qt", read + "files \"$in\" > opened.txt; [ -e noedit ] || echo e > one/a.mb59.esf\n", true);
+  put(bin + "gmt", "#!/bin/sh\nexit 1\n", true);
+  qputenv("PATH", bin.toUtf8() + ":" + qgetenv("PATH"));
+  put(d + "/datalistp.mb-1", "$PROCESSED\ndatalist.mb-1 -1\n");
+  put(d + "/s.sh", "#!/bin/bash\n#zone# All\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap\nmbbackangle -Idatalist.mb-1\n");
+
+  HubWindow w;
+  w.show();
+  HubWidget *h = w.hub();
+  h->setKeepsRecords(true);
+  auto wait = [&] {
+    QElapsedTimer all, quiet;
+    all.start();
+    quiet.start();
+    while (quiet.elapsed() < 350 && all.elapsed() < 20000) {
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+      if (h->isRunning() || h->survey()->isBusy() || h->map()->isBusy())
+        quiet.restart();
+    }
+  };
+  /* answers the next menu or question with the entry that starts so */
+  auto answer = [&](const QString &start) {
+    auto *t = new QTimer(&w);
+    QObject::connect(t, &QTimer::timeout, t, [t, start] {
+      if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+        for (QAction *a : menu->actions())
+          if (a->text().startsWith(start)) {
+            menu->setActiveAction(a);
+            t->deleteLater();
+            QKeyEvent e(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(menu, &e);
+            return;
+          }
+      }
+      else if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        for (QAbstractButton *b : box->buttons())
+          if (b->text() == start) {
+            t->deleteLater();
+            b->click();
+            return;
+          }
+    });
+    t->start(20);
+  };
+  w.open(d + "/s.sh");
+  wait();
+  const QString text = h->workflow().text();
+  h->runZone(0, false); // all are on: no question
+  wait();
+  SAME(get(d + "/map.grd"), "a.mb59 b.mb59 c d.mb59 ");
+  SAME(get(d + "/processed.txt"), "a.mb59 b.mb59 c d.mb59 \n");
+  CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done);
+
+  h->survey()->switchFiles({d + "/one/b.mb59"}, false);
+  answer("Only the 2 Files");
+  h->runZone(0, false);
+  wait();
+  SAME(get(d + "/map.grd"), "a.mb59 b.mb59 c d.mb59 "); // as it was
+  SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
+  SAME(get(d + "/processed.txt"), "a.mb59 b.mb59 c d.mb59 \na.mb59 c d.mb59 \n");
+  SAME(get(d + "/angles.txt"), "a.mb59 b.mb59 c d.mb59 ");
+  CHECK(h->workflow().text() == text);
+  CHECK(h->notice().startsWith("Finished for 2 of 3 files."));
+  CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done); // for all files
+  SAME(h->map()->gridShown(), d + "/map_selection.grd");
+  int selections = 0;
+  for (const ResultFile &f : resultsOf(h->workflow(), d))
+    selections += f.selection && f.paths == QStringList(d + "/map_selection.grd");
+  CHECK(selections == 1);
+
+  answer("All 3 Files");
+  h->runSelected(); // none is selected
+  h->runAll();
+  wait();
+  SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
+  CHECK(get(d + "/processed.txt").endsWith("a.mb59 b.mb59 c d.mb59 \n") && !h->notice().contains("2 of 3"));
+
+  /* edit two, one gets edits: that one is processed, and the grid that the map shows is made */
+  QFile::remove(d + "/map.grd");
+  QFile::remove(d + "/map_selection.grd");
+  put(d + "/map_selection.grd", "old");
+  h->checkFiles();
+  h->map()->showGrid(d + "/map_selection.grd");
+  answer("Process and Grid");
+  h->editFiles({d + "/one/a.mb59", d + "/two/c d.mb59"});
+  wait();
+  wait();
+  SAME(get(d + "/opened.txt"), "a.mb59 c d.mb59 ");
+  CHECK(get(d + "/processed.txt").endsWith("c d.mb59 \na.mb59 \n"));
+  SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
+  CHECK(!QFile::exists(d + "/map.grd") && h->workflow().text() == text && h->workflow().nodes().size() == 3);
+  CHECK(h->notice().contains("Finished for the edited file"));
+
+  /* closed without edits: no question */
+  put(d + "/noedit", "");
+  QFile::remove(d + "/opened.txt");
+  h->editFiles({d + "/one/b.mb59"});
+  wait();
+  SAME(get(d + "/opened.txt"), "b.mb59 ");
+  CHECK(!QApplication::activeModalWidget());
+
+  /* closing the Hub leaves the editor open */
+  put(bin + "mbeditviz-qt", "#!/bin/sh\nsleep 1\necho done > closed.txt\n", true);
+  {
+    HubWindow second;
+    second.show();
+    second.open(d + "/s.sh");
+    QElapsedTimer read;
+    read.start();
+    while (read.elapsed() < 300 || second.hub()->survey()->isBusy())
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+    second.hub()->editFiles({d + "/one/b.mb59"});
+    SAME(second.hub()->notice(), "");
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 300)
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+  }
+  QElapsedTimer t;
+  t.start();
+  while (!QFile::exists(d + "/closed.txt") && t.elapsed() < 5000)
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+  CHECK(QFile::exists(d + "/closed.txt"));
+}
+
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  QTimer watchdog;
+  QObject::connect(&watchdog, &QTimer::timeout, [] {
+    printf("no end after 60 s\n");
+    fflush(stdout);
+    _Exit(2);
+  });
+  watchdog.start(60000);
+  QTemporaryDir dir;
+  const QString d = QFileInfo(dir.path()).canonicalFilePath();
+  scripts(d + "/scripts");
+  QTimer::singleShot(0, [&] {
+    runs(d + "/runs");
+    app.quit();
+  });
+  app.exec();
+  printf("%d failures\n", failures);
+  return failures != 0;
+}

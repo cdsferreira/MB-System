@@ -38,6 +38,7 @@
 class QCheckBox;
 class QLabel;
 class QPlainTextEdit;
+class QProcess;
 class QPushButton;
 class QTabWidget;
 class QUndoStack;
@@ -72,7 +73,14 @@ public:
   void editSetting(int setting, const QString &value);
   bool run(int first, int last) { return run(stepRange(first, last)); }
   bool run(const QVector<int> &steps); // in the order of the script; shows a message in the output if it cannot start
+  /* Only on the files that are switched on in Survey Files. The results get names of their own. */
+  bool runOnSelection(const QVector<int> &steps);
+  int filesOn(int *files) const; // and how many there are
   bool isRunning() const { return runner_->isRunning(); }
+  /* Opens these swath files in mbeditviz-qt. When it is closed, processes what was changed, if wanted. */
+  void editFiles(const QStringList &files);
+  /* grid: also makes the grid that the map shows again */
+  bool processFiles(const QStringList &files, bool grid);
   const NodeResult &result(int node) const { return results_[node]; }
 
   Canvas *canvas() const { return canvas_; }
@@ -113,6 +121,7 @@ public slots:
   void runChangedSteps(); // what is out of date, was changed or has not run
   void runSelected(); // one or several
   void runZone(int zone, bool onward); // onward: and all steps after it
+  void askRun(const QVector<int> &steps); // if files are off: on all files or on the others
   void askStartZone(); // at the first selected step, or of all if several are selected
   void endZoneHere();  // at the last selected step
   void foldZones(bool on); // all
@@ -133,12 +142,18 @@ public slots:
 
 signals:
   void mapWanted(); // to be shown
+  void editorClosed(const QStringList &changed); // files with new edits
   void changed(); // another script, saved, edited, or a node moved
   void runChanged();
 
 private:
   friend class EditCommand;
   void showNode(int node);
+  bool start(const QVector<int> &steps); // of running()
+  const Workflow &running() const { return other_ ? *other_ : *workflow_; }
+  int placeOf(int step) const { return places_.isEmpty() ? step : places_.value(step, -1); }
+  int gridStep(bool *selection) const; // that makes the grid on the map; -1: none
+  void askProcess(const QStringList &files);
   void showFiles(); // the thumbnails, if they are in view
   void markLines(); // of the selected and the running step in the script
   void setRunningNode(int node); // -1: none
@@ -160,6 +175,10 @@ private:
   std::unique_ptr<Workflow> workflow_;
   QString path_, folder_;
   int running_node_ = -1;
+  std::unique_ptr<Workflow> other_; // what runs, if it is not the script itself
+  QVector<int> places_;             // for each of its steps the one of the script, or -1; empty: the same
+  QString about_;                   // which files it runs on
+  QProcess *editor_ = nullptr;
   History history_;
   RunRecord record_;
   bool keeps_ = false, holds_plots_ = false;

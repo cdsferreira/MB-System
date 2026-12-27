@@ -1,6 +1,7 @@
 {
  "command": "mbrolltimelag",
  "title": "Roll time lag",
+ "whole_survey": true,
  "common": [
   "input",
   "output",

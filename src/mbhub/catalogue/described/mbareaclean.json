@@ -1,6 +1,7 @@
 {
  "command": "mbareaclean",
  "title": "Clean by area",
+ "whole_survey": true,
  "common": [
   "input",
   "median-filter",

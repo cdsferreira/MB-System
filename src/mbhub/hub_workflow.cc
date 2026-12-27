@@ -34,15 +34,6 @@
 
 namespace hub {
 
-namespace {
-
-/* what an earlier node has written */
-struct Resource {
-  int node = -1, pin = -1;
-  QString content; // datalist: the files in it
-  QString yields;  // script: the file it makes
-};
-
 QString replaceSettings(QString pattern, const QHash<QString, QString> &settings) {
   static const QRegularExpression re(QString(kExpansion) + "(?:([A-Za-z_]\\w*)|\\{([A-Za-z_]\\w*)\\})");
   QRegularExpressionMatch m;
@@ -58,6 +49,15 @@ QString replaceSettings(QString pattern, const QHash<QString, QString> &settings
   }
   return pattern.replace(kExpansion, '$');
 }
+
+namespace {
+
+/* what an earlier node has written */
+struct Resource {
+  int node = -1, pin = -1;
+  QString content; // datalist: the files in it
+  QString yields;  // script: the file it makes
+};
 
 /* the values of a command, for the file names in its description */
 struct Values {
@@ -121,6 +121,26 @@ struct Values {
       from = m.capturedStart() + v.size();
     }
     return text.isEmpty() ? text : QDir::cleanPath(text);
+  }
+  /* the first option of the text that has a value, else the first one with its default */
+  void findOrigin(const QString &text, Pin *pin) const {
+    static const QRegularExpression re("\\{([^{}]+)\\}");
+    const QRegularExpressionMatch m = re.match(text);
+    if (!m.hasMatch())
+      return;
+    const QString inner = m.captured(1);
+    const int colon = inner.indexOf(':', inner.lastIndexOf(']') + 1);
+    const QStringList keys = inner.left(colon < 0 ? inner.size() : colon).split('|');
+    pin->bare = m.captured(0) == text;
+    pin->from = keys.first();
+    pin->stem = colon < 0 ? QString() : inner.mid(colon + 1);
+    for (const QString &key : keys)
+      if (const QString v = value(key); !v.isEmpty()) {
+        pin->from = key;
+        pin->stem = v;
+        pin->given = true;
+        return;
+      }
   }
 };
 
@@ -304,6 +324,7 @@ void Workflow::link() {
       }
       else
         pin.file = values.fill(v["file"].toString(), &pin.is_default);
+      values.findOrigin(v["file"].toString(), &pin);
       if (v["part"].isString()) { // the name is a part of the value
         const QRegularExpressionMatch m = QRegularExpression(v["part"].toString()).match(pin.file);
         pin.file = m.hasMatch() ? m.captured(1) : pin.file;
@@ -367,6 +388,7 @@ void Workflow::link() {
                                                       : QString();
       if (v["file"].isString()) {
         pin.file = outputName(v, values, &pin.is_default);
+        values.findOrigin(v["file"].toString(), &pin);
         bool unused = false;
         pin.written = outputName(v, as_written, &unused);
         if (v["rule"].toString() == "datalistp")
@@ -379,6 +401,7 @@ void Workflow::link() {
         pin.file = besideName(QString(content).remove(QRegularExpression(v["strip"].toString("(?!)"))), v["beside"].toString());
       else
         pin.file = result;
+      pin.in_survey = !v["file"].isString() && rule != "yields";
       if (pin.file.isEmpty() || pin.file == "/dev/null" || pin.file == "-")
         continue;
       pin.certain = pin.main && v["certain"].toBool(!v["beside"].isString() && !n.description->window);

@@ -1,6 +1,7 @@
 {
  "command": "mbm_rollerror",
  "title": "Roll error",
+ "whole_survey": true,
  "common": [
   "I",
   "F",

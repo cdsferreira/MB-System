@@ -1,6 +1,7 @@
 {
  "command": "mbbackpattern",
  "title": "Beam pattern",
+ "whole_survey": true,
  "common": [
   "input",
   "output",
