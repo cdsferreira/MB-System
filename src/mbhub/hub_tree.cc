@@ -429,7 +429,7 @@ void SurveyPanel::updateCounts() {
   const SurveyCount c = countFiles(survey_, off_);
   QStringList t;
   if (datalist_.isEmpty())
-    t << "No datalist in the working folder yet. A script that makes one, or \"Other datalist\" above, fills this list.";
+    t << "No datalist in the working folder yet. A script that makes one, or \"Other datalist\" above, fills this list";
   else if (busy_ && c.files == 0)
     t << "Looking at the files...";
   else {

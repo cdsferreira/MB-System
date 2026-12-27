@@ -129,9 +129,18 @@ static void scripts(const QString &d) {
   CHECK(last.notes.join(' ').contains("other.mb-1 as it is"));
 
   /* the processed files: by the name, also if the list is not made yet */
-  SAME(changed("mbdatalist -Z\nmbgrid -I datalistp.mb-1 -O map -A2"), "mbdatalist --input=" + in + " -Z\nmbgrid -I " + processed + " -O map_selection -A2");
+  SAME(changed("mbdatalist -Z\nmbgrid -I datalistp.mb-1 -O map -A2"), "mbgrid -I " + processed + " -O map_selection -A2");
   CHECK(last.datalists.last().second.startsWith("$PROCESSED\n") || last.datalists[1].second.startsWith("$PROCESSED\n"));
   SAME(changed("mbgrid -I datalist.mb-1"), "mbgrid --output=grid_selection -I " + in); // the default name
+
+  /* the steps that make the lists would put all files in again */
+  changed("mbdatalist -Z\nmbprocess");
+  CHECK(last.notes.join(' ').contains("Step 1, mbdatalist, is left out: the Hub makes the list itself"));
+  SAME(changed("mbm_makedatalist -S.all -P -Oraw.mb-1\nmbpreprocess --input=raw.mb-1\nmbm_makedatalist -S.mb59 -P\nmbdatalist --input=datalist.mb-1 --make-ancilliary --datalistp\n"
+               "mbdatalist -VNZ\nmbdatalist -Iraw.mb-1 > datalist.mb-1\nls *.mb59 > datalist.mb-1\ncp raw.mb-1 datalist.mb-1\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap"),
+       "mbpreprocess --input=mbhub_runs/selection/raw.mb-1\nmbdatalist --input=" + in + " --make-ancilliary\nmbdatalist --input=" + in + " -VN\nmbprocess --input=" + in +
+           "\nmbgrid -I" + processed + " -Omap_selection");
+  CHECK(last.notes.size() == 5 && last.notes[1].contains("Step 3, mbm_makedatalist, is left out"));
 
   /* names follow through plots, settings, pipes to files, folders and GMT */
   SAME(changed("N=map\nmbgrid -Idatalistp.mb-1 -O$N -M\nmbm_grdplot -I$N.grd -Oplot -MNIdatalistp.mb-1 -L\"$N of map\"\nbash plot.cmd\ngmt psconvert plot.ps -Tj\nps2pdf plot.ps\n"

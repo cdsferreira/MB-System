@@ -296,6 +296,29 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
     lists.add(name, here, false);
   }
 
+  /* steps that write one of these lists: they would fill it with all files again */
+  QVector<bool> lists_files(count, false), lists_processed(count, false);
+  for (int i = 0; i < count; i++) {
+    const Node &n = nodes[i];
+    const Statement &s = workflow.script().statements[n.statement];
+    auto replaced = [&on](const QString &file) { return on.contains(QDir::cleanPath(file)); };
+    if (n.off || n.kind == NodeKind::Shell)
+      continue;
+    if (!s.output.raw.isEmpty() && replaced(replaceSettings(s.output.pattern, settings[i])))
+      lists_files[i] = true;
+    else if (n.kind == NodeKind::Plain) {
+      QStringList written;
+      plainOutputs(n, s.words, settings[i], &written);
+      lists_files[i] = std::any_of(written.begin(), written.end(), replaced);
+    }
+    else if (std::any_of(n.outputs.begin(), n.outputs.end(), [&](const Pin &p) { return p.type == "datalist" && replaced(p.file); })) {
+      if (n.command == "mbdatalist") // it may do more than this
+        lists_processed[i] = true;
+      else
+        lists_files[i] = std::all_of(n.outputs.begin(), n.outputs.end(), [](const Pin &p) { return p.type == "datalist"; });
+    }
+  }
+
   QHash<int, QVector<QPair<QString, QString>>> extra; // options that the script leaves to their defaults
   auto rewrite = [&](int i, const Tokens &tokens, bool *changed) {
     return rewriteStep(nodes[i], workflow.script().statements[nodes[i].statement], settings[i], tokens, extra.value(i), changed);
@@ -380,11 +403,31 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
       break;
   }
 
+  for (int i = 0; i < count; i++)
+    if (lists_processed[i]) {
+      QVector<Argument> left;
+      bool more = false;
+      for (const Argument &a : now.nodes()[i].arguments)
+        if (a.key != "datalistp") {
+          left << a;
+          more = more || (a.key != "input" && a.key != "verbose");
+        }
+      const Edit e = now.withArguments(i, left);
+      if (more && e.ok())
+        now = Workflow::fromText(e.text, *workflow.catalog());
+      else
+        lists_files[i] = true;
+    }
+
   for (int i : steps) {
     if (i < 0 || i >= count || nodes[i].off)
       continue;
     const Node &n = nodes[i];
     const QString step = QString("Step %1, %2").arg(i + 1).arg(n.kind == NodeKind::Shell ? n.title : n.command);
+    if (lists_files[i]) {
+      result.notes << step + ", is left out: the Hub makes the list itself, with the files that are on.";
+      continue;
+    }
     if (whole[i]) {
       result.notes << step + ", uses all files: its result is for the whole survey.";
       result.steps << i;
@@ -399,7 +442,7 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
         else if (!on.contains(p.file) && tokens.apply(p.file) == p.file) // else mbgrid writes it with its grid
           return fail(step + ": the datalist " + p.file + (known(p.file) ? " is not there yet." : " is not known before the script runs.") + " Run the script on all files first.");
       }
-    if (!unsafe.contains(i) && uses[i])
+    if (!unsafe.contains(i) && uses[i] && !lists_processed[i]) // that one writes no list any more
       for (int k = 0; k < n.outputs.size(); k++) {
         const Pin &p = n.outputs[k];
         if (!p.in_survey && p.file != "/dev/null" && (k >= now.nodes()[i].outputs.size() || now.nodes()[i].outputs[k].file == p.file))
@@ -412,7 +455,7 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
   }
   if (result.steps.isEmpty())
     return fail(result.notes.isEmpty() ? QString("There is nothing to run.") : result.notes.join(' '));
-  result.text = script.text();
+  result.text = now.script().text();
   return result;
 }
 

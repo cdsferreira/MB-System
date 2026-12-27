@@ -497,6 +497,16 @@ int main(int argc, char **argv) {
         w.hub()->checkFiles();
         wait();
         CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
+        /* another one, as after a run on a part of the files */
+        gmt.start("gmt", {"grdmath", "grid.grd", "5", "ADD", "=", "grid_selection.grd"});
+        CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+        w.hub()->checkFiles();
+        wait();
+        for (double more : {5.0, 0.0}) {
+          m->showGrid(folder + (more > 0 ? "/grid_selection.grd" : "/grid.grd"));
+          wait();
+          CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02 - more) < 0.01);
+        }
         watchdog.start();
         /* what changed: the earlier version is a cell smaller at each side and 1 less in the east */
         const QString kept = hub::earlierGrid(folder + "/grid.grd", folder);

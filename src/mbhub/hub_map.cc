@@ -1194,7 +1194,10 @@ void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> 
 void MapPanel::showGrid(const QString &grid) {
   if (const int i = grid_->findData(grid); i > 0)
     grid_->setCurrentIndex(i);
+  open_->setEnabled(!gridShown().isEmpty());
   updateChanges();
+  if (isVisible())
+    askLayer(1);
 }
 
 QString MapPanel::gridShown() const { return grid_->currentData().toString(); }

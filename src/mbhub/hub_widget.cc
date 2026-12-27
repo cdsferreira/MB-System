@@ -1574,7 +1574,13 @@ void HubWidget::runChangedSteps() {
   checkFiles();
   const QVector<int> steps = History::toRun(*workflow_, results_);
   if (steps.isEmpty()) {
-    showNotice("All results are up to date. The arrow beside Run runs the steps all the same.", false);
+    int files = 0;
+    const int on = filesOn(&files);
+    if (on < files)
+      showNotice(QString("All results are up to date, made from all %1 files. To use only the %2 on, choose this in the list beside Run.")
+                     .arg(files).arg(on == 1 ? QString("one that is") : QString("%1 that are").arg(on)), false);
+    else
+      showNotice("All results are up to date. The arrow beside Run runs the steps all the same.", false);
     return;
   }
   QStringList why;

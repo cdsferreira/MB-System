@@ -337,7 +337,8 @@ those that are on. It is at all files when a script is opened. With only those t
 \fBRun\fP runs all steps, since what is out of date is known for all files only. For a run on a part of the files the
 Hub changes a copy of the steps; the script stays as it is:
 .IP "datalists" 15
-are replaced by lists of the files that are on, in \fImbhub_runs/selection\fP.
+are replaced by lists of the files that are on, in \fImbhub_runs/selection\fP. Steps that only
+make these datalists are left out.
 .IP "results" 15
 such as grids, plots and tables get names of their own: \fImap_selection.grd\fP for
 \fImap.grd\fP, and the steps after it read that file. The results of all files are
