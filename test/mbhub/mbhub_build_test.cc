@@ -95,6 +95,7 @@ int main(int argc, char **argv) {
   QTemporaryDir dir;
   QTimer::singleShot(0, [&] {
     HubWindow window;
+    window.hub()->setSimple(false);
     window.resize(1500, 900);
     window.show();
     HubWidget *hub = window.hub();

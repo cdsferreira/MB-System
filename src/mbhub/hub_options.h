@@ -49,6 +49,7 @@ public:
   OptionStyle style() const;
   void setStyle(OptionStyle style);
   void showError(const QString &text);
+  void setSimple(bool on); // long names, and only the common options until "Show all"
 
 signals:
   void settingEdited(int setting, const QString &value);
@@ -68,7 +69,9 @@ private:
 
   const Workflow *workflow_ = nullptr;
   int node_ = -1;
-  bool editable_ = true, filling_ = false;
+  bool editable_ = true, filling_ = false, simple_ = false;
+  OptionStyle own_style_ = OptionStyle::Both; // as chosen by the person
+  QWidget *style_row_, *adding_;
   QLabel *title_, *details_, *error_, *search_label_;
   QComboBox *style_;
   QTreeWidget *used_, *available_, *settings_;

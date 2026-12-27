@@ -75,7 +75,8 @@ struct SurveyItem {
 };
 
 /* The datalist with all that it names. Looks at every file: not for the thread of the window. */
-SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel = nullptr);
+/* states false: only whether the files are there, which is much faster on a slow disk */
+SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel = nullptr, bool states = true);
 
 struct SurveyCount {
   int files = 0, on = 0, locked = 0, states[7] = {}; // states: of FileState

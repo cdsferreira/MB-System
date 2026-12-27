@@ -120,7 +120,9 @@ OptionsPanel::OptionsPanel(QWidget *parent) : QWidget(parent) {
   help_ = new QTextBrowser;
   help_->setAccessibleName("Explanation");
 
-  auto *head = new QHBoxLayout;
+  style_row_ = new QWidget;
+  auto *head = new QHBoxLayout(style_row_);
+  head->setContentsMargins(0, 0, 0, 0);
   head->addWidget(new QLabel("Option names:"));
   head->addWidget(style_, 1);
   auto *upper = new QWidget;
@@ -128,12 +130,13 @@ OptionsPanel::OptionsPanel(QWidget *parent) : QWidget(parent) {
   u->setContentsMargins(0, 0, 0, 0);
   u->addWidget(title_);
   u->addWidget(details_);
-  u->addLayout(head);
+  u->addWidget(style_row_);
   u->addWidget(settings_, 1);
   u->addWidget(used_, 1);
   u->addWidget(remove_);
   u->addWidget(error_);
-  auto *lower = new QWidget;
+  u->addStretch(0); // under the text if there is no list
+  auto *lower = adding_ = new QWidget;
   auto *l = new QVBoxLayout(lower);
   l->setContentsMargins(0, 0, 0, 0);
   auto *search = new QHBoxLayout;
@@ -207,7 +210,26 @@ OptionsPanel::OptionsPanel(QWidget *parent) : QWidget(parent) {
 }
 
 OptionStyle OptionsPanel::style() const { return OptionStyle(style_->currentIndex()); }
-void OptionsPanel::setStyle(OptionStyle style) { style_->setCurrentIndex(int(style)); }
+void OptionsPanel::setStyle(OptionStyle style) {
+  own_style_ = style;
+  if (!simple_)
+    style_->setCurrentIndex(int(style));
+}
+
+void OptionsPanel::setSimple(bool on) {
+  if (on == simple_)
+    return;
+  if (on)
+    own_style_ = style();
+  simple_ = on;
+  style_row_->setVisible(!on);
+  {
+    const QSignalBlocker quiet(style_), too(all_); // not a choice of the person
+    style_->setCurrentIndex(int(on ? OptionStyle::Long : own_style_));
+    all_->setChecked(false);
+  }
+  showNode(workflow_, node_, 1);
+}
 
 const Node *OptionsPanel::node() const {
   return workflow_ && node_ >= 0 && node_ < workflow_->nodes().size() ? &workflow_->nodes()[node_] : nullptr;
@@ -240,8 +262,10 @@ void OptionsPanel::showNode(const Workflow *workflow, int index, int selected) {
       reasons << wrong[i];
   showError(reasons.join("\n"));
   if (other && index >= 0) {
-    const QSignalBlocker quiet(search_);
+    const QSignalBlocker quiet(search_), too(all_);
     search_->clear();
+    if (simple_)
+      all_->setChecked(false);
   }
   if (!n) {
     title_->setText(!workflow_ || workflow_->nodes().isEmpty() ? "No script" : selected > 1 ? QString("%1 steps selected").arg(selected) : QString("%1 steps").arg(workflow_->nodes().size()));
@@ -260,7 +284,7 @@ void OptionsPanel::showNode(const Workflow *workflow, int index, int selected) {
     }
     filling_ = false;
     details_->setText(QString(settings_->topLevelItemCount() ? "Settings of the script. Double-click a value to change it.<br>" : "") +
-                      "Click a step to see its options and files.");
+                      (simple_ && workflow_ && !workflow_->zones().isEmpty() ? "The triangle of a zone shows its steps. " : "") + "Click a step to see its options and files.");
   }
   else {
     title_->setText(QString("%1. %2").arg(node_ + 1).arg(n->title));
@@ -288,7 +312,10 @@ void OptionsPanel::showNode(const Workflow *workflow, int index, int selected) {
     details_->setText(t);
   }
   settings_->setVisible(!n && settings_->topLevelItemCount() > 0);
-  used_->setVisible(!settings_->isVisibleTo(this));
+  const bool nothing = simple_ && !n; // no empty form
+  used_->setVisible(!settings_->isVisibleTo(this) && !nothing);
+  adding_->setVisible(!nothing);
+  help_->setVisible(!nothing);
   remove_->setVisible(used_->isVisibleTo(this));
   fillUsed();
   fillAvailable();

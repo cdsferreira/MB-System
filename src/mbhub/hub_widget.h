@@ -27,7 +27,9 @@
 
 #include <memory>
 
+#include <QPixmap>
 #include <QPointF>
+#include <QThreadPool>
 #include <QVector>
 #include <QWidget>
 
@@ -42,6 +44,7 @@ class QPlainTextEdit;
 class QProcess;
 class QPushButton;
 class QTabWidget;
+class QToolButton;
 class QUndoStack;
 
 namespace hub {
@@ -77,6 +80,12 @@ public:
   /* Only on the files that are switched on in Survey Files. The results get names of their own. */
   bool runOnSelection(const QVector<int> &steps);
   int filesOn(int *files) const; // and how many there are
+  /* the switch beside the button Run: all files, or only those that are on */
+  void setOnlyOn(bool on);
+  bool onlyOn() const { return only_on_; }
+  /* The normal mode hides what a first map does not need; it changes no result. */
+  void setSimple(bool on);
+  bool isSimple() const { return simple_; }
   bool isRunning() const { return runner_->isRunning(); }
   /* Opens these swath files in mbeditviz-qt. When it is closed, processes what was changed, if wanted. */
   void editFiles(const QStringList &files);
@@ -117,12 +126,13 @@ public slots:
   void editSelected(); // asks for the text of the step
   void undo(); // not during a run: its steps would be others
   void redo();
+  void runNow(); // the button Run: what is needed, or all on the files that are on
   void runAll();
   void runFromSelected();
   void runChangedSteps(); // what is out of date, was changed or has not run
   void runSelected(); // one or several
   void runZone(int zone, bool onward); // onward: and all steps after it
-  void askRun(const QVector<int> &steps); // if files are off: on all files or on the others
+  void runSteps(const QVector<int> &steps); // on the files chosen beside the button Run
   void askStartZone(); // at the first selected step, or of all if several are selected
   void endZoneHere();  // at the last selected step
   void foldZones(bool on); // all
@@ -144,6 +154,7 @@ public slots:
 signals:
   void mapWanted(); // to be shown
   void editorClosed(const QStringList &changed); // files with new edits
+  void modeChanged();
   void changed(); // another script, saved, edited, or a node moved
   void runChanged();
 
@@ -169,6 +180,10 @@ private:
   void showWorkflow(std::unique_ptr<Workflow> next, const QString &path, const QString &folder);
   void setResult(int node, const NodeResult &result);
   void updateRunButtons();
+  void updateFilesSwitch();
+  void showTab(QWidget *tab); // also one behind Details
+  void setDetails(bool on);
+  void findLocksLater();
   int oneStep(); // the selected one; -1, with a message if there are several
 
   Catalog catalog_;
@@ -190,7 +205,13 @@ private:
   ResultsPanel *results_panel_;
   SurveyPanel *survey_;
   MapPanel *map_;
-  QPushButton *run_changed_, *locks_;
+  QToolButton *run_, *files_use_, *details_, *normal_, *advanced_;
+  QAction *use_all_, *use_on_;
+  QPixmap clock_; // steps are out of date
+  bool simple_ = false, only_on_ = false;
+  QPushButton *locks_;
+  QThreadPool lock_pool_;
+  bool finding_locks_ = false, find_again_ = false;
   bool moved_ = false, open_ = false;
   QVector<NodeResult> results_;
   QVector<int> run_steps_; // of the last run
@@ -201,7 +222,8 @@ private:
   OutputPanel *output_;
   QPlainTextEdit *text_;
   QTabWidget *tabs_;
-  QPushButton *run_all_, *run_from_, *run_one_, *stop_, *change_folder_;
+  QAction *run_all_, *run_from_, *run_one_;
+  QPushButton *stop_, *change_folder_;
   QCheckBox *stop_at_error_;
   QLabel *folder_label_, *notice_;
   QPushButton *add_step_;

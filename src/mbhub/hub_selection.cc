@@ -271,7 +271,7 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
     }
     if (!QFileInfo::exists(path))
       continue;
-    const SurveyItem list = readSurvey(path);
+    const SurveyItem list = readSurvey(path, nullptr, false);
     QVector<const SurveyItem *> found;
     collect(list, &found);
     if (std::none_of(found.begin(), found.end(), [&files](const SurveyItem *f) { return files.holds(f->path); })) {
@@ -533,7 +533,7 @@ bool writeReadable(const ReadableStep &step, const QString &folder) {
   for (const QPair<QString, QString> &d : step.datalists) {
     const QString to = folder + '/' + d.second, beside = QFileInfo(to).path();
     QDir().mkpath(beside);
-    const QByteArray text = withLinks(datalistText(readSurvey(QDir(folder).absoluteFilePath(d.first)), {}, beside), beside).toUtf8();
+    const QByteArray text = withLinks(datalistText(readSurvey(QDir(folder).absoluteFilePath(d.first), nullptr, false), {}, beside), beside).toUtf8();
     QSaveFile f(to);
     if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit())
       return false;

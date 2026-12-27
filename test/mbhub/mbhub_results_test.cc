@@ -35,7 +35,9 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QElapsedTimer>
 #include <QPushButton>
+#include <QToolButton>
 #include <QSlider>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -102,9 +104,9 @@ static QString states(HubWidget &h) {
     }
   return s;
 }
-static QPushButton *button(HubWidget &h, const QString &start) {
-  for (QPushButton *b : h.findChildren<QPushButton *>())
-    if (b->text().startsWith(start))
+static QToolButton *runButton(HubWidget &h) {
+  for (QToolButton *b : h.findChildren<QToolButton *>())
+    if (b->accessibleName() == "Run")
       return b;
   return nullptr;
 }
@@ -134,12 +136,12 @@ static void outOfDate(const QString &d) {
   h.setKeepsRecords(true);
   CHECK(h.openScript(d + "/s.sh", &error));
   SAME(states(h), "......");
-  CHECK(button(h, "Run What Changed")->text() == "Run What Changed (6)");
+  CHECK(runButton(h)->text() == "Run"); // all six
   CHECK(h.run(0, 5));
   end(h);
   SAME(states(h), "++++++");
-  h.runChangedSteps();
-  CHECK(!h.isRunning() && h.notice() == "All results are up to date." && !button(h, "Run What Changed")->isEnabled());
+  runButton(h)->click();
+  CHECK(!h.isRunning() && h.notice().startsWith("All results are up to date.") && runButton(h)->text() == "Run");
 
   /* another Hub, later */
   {
@@ -172,7 +174,7 @@ static void outOfDate(const QString &d) {
   const QPoint beside(30 + 40 - 6, 30 + 40 + 30); // left of the first step
   CHECK(dark.size() == lit.size() && dark.pixelColor(beside) != lit.pixelColor(beside) && lit.pixelColor(beside).blue() > lit.pixelColor(beside).red() + 40);
   CHECK(h.result(4).message == "out of date: step 4 was changed or has not run");
-  CHECK(!h.result(3).follows && h.result(4).follows && button(h, "Run What")->toolTip().contains("It started here:\nStep 4,"));
+  CHECK(!h.result(3).follows && h.result(4).follows && runButton(h)->text() == "Run 2 Changed" && runButton(h)->toolTip().contains("It started here:\nStep 4,"));
   { // also after the script was saved and opened again
     CHECK(h.saveScript(d + "/s2.sh", &error));
     HubWidget later;
@@ -346,7 +348,15 @@ static void locks(const QString &d) {
   HubWidget h;
   h.show();
   CHECK(h.openScript(d + "/s.sh", &error));
-  QPushButton *b = button(h, "Remove 2 Locks");
+  QPushButton *b = nullptr; // they are looked for in a thread
+  QElapsedTimer patience;
+  patience.start();
+  while (!b && patience.elapsed() < 5000) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+    for (QPushButton *x : h.findChildren<QPushButton *>())
+      if (x->text().startsWith("Remove 2 Locks"))
+        b = x;
+  }
   CHECK(b && b->isVisible());
   auto answer = [](const QString &text) {
     QTimer::singleShot(200, [text] {

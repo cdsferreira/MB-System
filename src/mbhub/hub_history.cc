@@ -474,7 +474,13 @@ static QString versionOf(const QString &program, const QStringList &arguments, c
   return known[path];
 }
 
-bool RunRecord::begin(const Workflow &workflow, const QVector<int> &steps, const QString &folder, const QString &script, QString *error) {
+QString RunRecord::number(int node) const {
+  const int place = places_.value(node, node);
+  return place < 0 ? QString("added") : QString::number(place + 1);
+}
+
+bool RunRecord::begin(const Workflow &workflow, const QVector<int> &steps, const QString &folder, const QString &script, QString *error, const QVector<int> &places) {
+  places_ = places;
   summary_.clear();
   line_.clear();
   file_.reset();
@@ -497,8 +503,8 @@ bool RunRecord::begin(const Workflow &workflow, const QVector<int> &steps, const
   static const QRegularExpression mb("[Vv]ersion (\\d\\S*)"), gmt("(\\d+\\.\\d+\\S*)");
   QStringList list;
   for (int i : steps)
-    list << QString::number(i + 1);
-  const bool all = steps.size() == workflow.nodes().size();
+    list << number(i);
+  const bool all = places.isEmpty() && steps.size() == workflow.nodes().size();
   write(QString("MB-System Central Hub: record of a run\n\nStarted:   %1\nScript:    %2\nFolder:    %3\nPrograms:  %4\n           %5\nComputer:  %6, %7\nSteps:     %8\n")
             .arg(now.toString("yyyy-MM-dd HH:mm:ss t"), script.isEmpty() ? QString("not saved") : script, folder,
                  versionOf("mbinfo", {"-H"}, mb, "MB-System"), versionOf("gmt", {"--version"}, gmt, "GMT"), QSysInfo::machineHostName(),
@@ -517,7 +523,7 @@ void RunRecord::write(const QString &text) {
 
 void RunRecord::startStep(const Workflow &workflow, int node) {
   const Node &n = workflow.nodes()[node];
-  write(QString("\n----- Step %1, %2, %3\n%4\n\n").arg(node + 1).arg(n.title, QTime::currentTime().toString("HH:mm:ss"), workflow.script().statements[n.statement].text));
+  write(QString("\n----- Step %1, %2, %3\n%4\n\n").arg(number(node)).arg(n.title, QTime::currentTime().toString("HH:mm:ss"), workflow.script().statements[n.statement].text));
   written_ = 0;
   cut_ = false;
   if (file_)
@@ -563,9 +569,9 @@ void RunRecord::endStep(const Workflow &workflow, int node, const NodeResult &r)
   if (!line_.isEmpty())
     output("\n");
   const QString end = QString("%1, %2%3").arg(stateName(r.state), longTime(r.milliseconds), r.message.isEmpty() ? QString() : ": " + r.message);
-  write(QString("----- Step %1 %2\n").arg(node + 1).arg(end));
+  write(QString("----- Step %1 %2\n").arg(number(node)).arg(end));
   const Node &n = workflow.nodes()[node];
-  summary_ << QString("%1  %2  %3").arg(node + 1, 4).arg((n.kind == NodeKind::Shell ? QString("bash") : n.command).leftJustified(20), end);
+  summary_ << QString("%1  %2  %3").arg(number(node), 5).arg((n.kind == NodeKind::Shell ? QString("bash") : n.command).leftJustified(20), end);
 }
 
 void RunRecord::end(const Workflow &workflow, const QString &how) {

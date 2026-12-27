@@ -126,6 +126,18 @@ Prints a description of the options, then exits.
 .SH INTERACTIVE CONTROLS
 The workflow is in the middle, the selected step at the right, and the script
 and the output of the run are at the bottom.
+.SS Normal and advanced mode
+The two buttons at the top right, or \fBView > Advanced Mode\fP, choose how much the window shows.
+The normal mode, with which a new user starts, has the files, the map, the workflow and the
+results. Zones are drawn as small boxes, options with their long names, and of the options to add
+only the common ones until \fBShow all\fP is ticked; the search finds all. \fBDetails\fP shows the
+script and the output, which also come into view after an error. The menus leave out what is
+seldom needed. The advanced mode shows everything.
+.PP
+The mode only hides: scripts, runs and results are the same in both. What is in use stays in
+view, such as an uncommon option that is set. The mode is kept for the next time; who has used
+the Hub before there were modes starts in the advanced one.
+.SS Menus
 .TP
 .B File
 \fBNew Script\fP starts an empty script, \fBNew from Template\fP one of the
@@ -150,14 +162,15 @@ running them. They are drawn in grey, and in the script their lines start with
 functions, and settings, cannot be switched off.
 .TP
 .B Run
-\fBRun All\fP runs the script, \fBRun From Here\fP from the selected step to the
+\fBRun\fP runs what is needed: the steps that were changed, have not run, failed or are out of
+date (see \fBResults out of date\fP below), the first time all. If no records are kept it runs all
+steps. \fBRun All Steps\fP runs the script, \fBRun From Here\fP from the selected step to the
 end, \fBRun Selected Steps\fP only those that are selected, in the order of the script.
 To select several steps, hold Shift (or Command, on other systems Control) and
 click them, hold Shift and draw a frame around them, or mark their lines in the
 script. \fBStop\fP ends the programs of the run,
 also plots that it opened directly. After a run that was not stopped they stay open.
-\fBRun What Changed\fP runs only the steps whose results are out of date (see
-\fBResults out of date\fP below). The run ends at the first step that fails, unless \fBStop at the first error\fP is
+The arrow beside the button \fBRun\fP has the same choices. The run ends at the first step that fails, unless \fBStop at the first error\fP is
 off. A command that only tidies up, such as \fBrm\fP, does not end it.
 .PP
 Some programs return success although they gave up. A step is therefore an
@@ -290,8 +303,9 @@ which stands for their processed files. With the second one \fBmbgrid\fP grids a
 survey. Give the grid another name than the datalist: \fBmbgrid -O\fP \fIname\fP writes over
 \fIname\fP.mb-1. What is off is kept in \fIscript\fP.mbhub.
 .SS Runs on a part of the files
-If files are off, the buttons that run steps or a zone ask whether to use all files or only
-those that are on. \fBRun What Changed\fP always uses all. For a run on a part of the files the
+If files are off, a switch beside the button \fBRun\fP tells whether runs use all files or only
+those that are on. It is at all files when a script is opened. With only those that are on,
+\fBRun\fP runs all steps, since what is out of date is known for all files only. For a run on a part of the files the
 Hub changes a copy of the steps; the script stays as it is:
 .IP "datalists" 15
 are replaced by lists of the files that are on, in \fImbhub_runs/selection\fP.

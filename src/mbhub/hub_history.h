@@ -88,7 +88,7 @@ private:
 class RunRecord {
 public:
   /* false, with a message: the folder cannot be written */
-  bool begin(const Workflow &workflow, const QVector<int> &steps, const QString &folder, const QString &script, QString *error);
+  bool begin(const Workflow &workflow, const QVector<int> &steps, const QString &folder, const QString &script, QString *error, const QVector<int> &places = {}); // for each step its number in the script, or -1
   void startStep(const Workflow &workflow, int node);
   void output(const QString &text);
   void note(const QString &text);
@@ -99,6 +99,8 @@ public:
 
 private:
   void write(const QString &text);
+  QString number(int node) const;
+  QVector<int> places_;
   std::unique_ptr<QFile> file_;
   QString path_, line_;
   QStringList summary_;

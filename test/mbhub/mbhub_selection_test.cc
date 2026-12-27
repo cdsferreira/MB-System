@@ -235,7 +235,8 @@ static void runs(const QString &d) {
   CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done);
 
   h->survey()->switchFiles({d + "/one/b.mb59"}, false);
-  answer("Only the 2 Files");
+  CHECK(!h->onlyOn()); // all files until it is switched
+  h->setOnlyOn(true);
   h->runZone(0, false);
   wait();
   SAME(get(d + "/map.grd"), "a.mb59 b.mb59 c d.mb59 "); // as it was
@@ -251,7 +252,7 @@ static void runs(const QString &d) {
     selections += f.selection && f.paths == QStringList(d + "/map_selection.grd");
   CHECK(selections == 1);
 
-  answer("All 3 Files");
+  h->setOnlyOn(false);
   h->runSelected(); // none is selected
   h->runAll();
   wait();
@@ -273,6 +274,7 @@ static void runs(const QString &d) {
   SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
   CHECK(!QFile::exists(d + "/map.grd") && h->workflow().text() == text && h->workflow().nodes().size() == 3);
   CHECK(h->notice().contains("Finished for the edited file"));
+  CHECK(get(h->lastRecord()).contains("----- Step added, Process swath data") && get(h->lastRecord()).contains("----- Step 2, Grid"));
 
   /* closed without edits: no question */
   put(d + "/noedit", "");

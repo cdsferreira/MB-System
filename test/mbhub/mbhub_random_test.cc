@@ -193,6 +193,8 @@ int main(int argc, char **argv) {
       else
         c->setTransform(QTransform::fromScale(0.2 + r.bounded(2.0), 0.2 + r.bounded(2.0)));
       hub.options()->setStyle(OptionStyle(r.bounded(3)));
+      if (r.bounded(4) == 0)
+        hub.setSimple(r.bounded(2));
       break;
     }
     }

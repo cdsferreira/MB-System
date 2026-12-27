@@ -48,7 +48,10 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QLineEdit>
+#include <QTabWidget>
+#include <QCheckBox>
 #include <QPushButton>
+#include <QToolButton>
 #include <QUndoStack>
 
 #include "hub_canvas.h"
@@ -204,9 +207,81 @@ int main(int argc, char **argv) {
       CHECK(text->extraSelections().isEmpty() && out->extraSelections().isEmpty());
     }
 
+    /* the normal mode: for who has not used the Hub before; it only hides */
+    {
+      QTemporaryDir dir;
+      const QByteArray before = qgetenv("MBHUB_SETTINGS");
+      auto settingsFile = [&](const char *name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+        qputenv("MBHUB_SETTINGS", QFile::encodeName(f.fileName()));
+      };
+      auto write = [&](const char *name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(text) == text.size());
+      };
+      settingsFile("used.ini", "[General]\npanels=x\noptionNames=1\n");
+      {
+        hub::HubWindow w;
+        CHECK(!w.hub()->isSimple() && w.hub()->options()->style() == hub::OptionStyle::Short);
+      }
+      settingsFile("new.ini", "");
+      write("zones.sh", "#!/bin/bash\n#zone# One\necho a\necho b\n#zone# Two\nmbgrid -I x.mb-1 -O y --bogus\n");
+      hub::HubWindow w;
+      w.show();
+      hub::HubWidget *h = w.hub();
+      CHECK(h->isSimple() && w.open(dir.filePath("zones.sh")) && !h->isModified());
+      auto shown = [&w](const QString &text) {
+        for (QAction *a : w.findChildren<QAction *>())
+          if (a->text().remove('&') == text && a->isVisible())
+            return true;
+        return false;
+      };
+      auto *tabs = h->findChild<QTabWidget *>();
+      auto tab = [tabs](const char *name) {
+        for (int i = 0; i < tabs->count(); i++)
+          if (tabs->tabText(i) == name)
+            return tabs->isTabVisible(i);
+        return false;
+      };
+      CHECK(!h->canvas()->isShown(0) && !h->canvas()->isShown(2)); // the zones are folded
+      CHECK(!shown("Duplicate Step") && !shown("Save as Template...") && shown("Run") && shown("Advanced Mode") && shown("Undo"));
+      CHECK(!tab("Script") && !tab("Output") && tab("Results"));
+      CHECK(h->options()->style() == hub::OptionStyle::Long);
+      const QString text = h->workflow().text();
+      h->runNow(); // an error opens what the programs print; the message names no button that is hidden
+      CHECK(!h->isRunning() && h->notice().startsWith("Not started.") && !h->notice().contains("untick"));
+      h->run({0});
+      QEventLoop loop;
+      QObject::connect(h->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+      loop.exec();
+      CHECK(h->result(0).state == hub::NodeState::Done && !tab("Output"));
+      write("bad.sh", "true\nfalse\n");
+      CHECK(w.open(dir.filePath("bad.sh")));
+      h->runNow();
+      loop.exec();
+      CHECK(h->result(1).state == hub::NodeState::Failed && tab("Output") && tabs->tabText(tabs->currentIndex()) == "Output");
+      /* a switch in use stays in view */
+      h->findChild<QCheckBox *>()->setChecked(false);
+      h->canvas()->selectNode(0);
+      CHECK(h->findChild<QCheckBox *>()->isVisible());
+      CHECK(w.open(dir.filePath("zones.sh")));
+      h->setSimple(false);
+      CHECK(tab("Script") && shown("Duplicate Step") && h->options()->style() != hub::OptionStyle::Long && h->workflow().text() == text && !h->isModified());
+      h->setSimple(true);
+      CHECK(!h->isModified());
+      h->setSimple(false);
+      {
+        hub::HubWindow later; // kept
+        CHECK(!later.hub()->isSimple());
+      }
+      before.isNull() ? qunsetenv("MBHUB_SETTINGS") : qputenv("MBHUB_SETTINGS", before);
+    }
+
     /* on top or not, the window stays open */
     {
       hub::HubWindow w;
+      w.hub()->setSimple(false);
       w.show();
       for (QAction *a : w.findChildren<QAction *>())
         if (a->text() == "Keep Window on &Top")
@@ -228,6 +303,7 @@ int main(int argc, char **argv) {
       };
       put("try.cmd", "#!/bin/bash\nmbinfo -I datalist.mb-1\n");
       hub::HubWindow w;
+      w.hub()->setSimple(false);
       w.show();
       hub::SurveyPanel *p = w.hub()->survey();
       auto wait = [&] { // for the thread that reads
@@ -335,6 +411,7 @@ int main(int argc, char **argv) {
       put("datalist.mb-1", "a.mb59 59\nb.mb59 59\nc.mb59 59\n");
       put("try.cmd", "#!/bin/bash\nmbgrid -I datalist.mb-1 -O grid\n");
       hub::HubWindow w;
+      w.hub()->setSimple(false);
       w.show();
       hub::MapPanel *m = w.hub()->map();
       hub::MapView *v = m->view();
@@ -480,6 +557,18 @@ int main(int argc, char **argv) {
           return b;
       return static_cast<QPushButton *>(nullptr);
     };
+    auto action = [hub](const char *text) {
+      for (QAction *x : hub->findChildren<QAction *>())
+        if (x->text() == text)
+          return x;
+      return static_cast<QAction *>(nullptr);
+    };
+    auto runButton = [hub] {
+      for (QToolButton *b : hub->findChildren<QToolButton *>())
+        if (b->accessibleName() == "Run")
+          return b;
+      return static_cast<QToolButton *>(nullptr);
+    };
     auto field = [hub](const char *start) {
       for (QLineEdit *l : hub->findChildren<QLineEdit *>())
         if (l->placeholderText().startsWith(start) || l->accessibleName() == start)
@@ -565,8 +654,8 @@ int main(int argc, char **argv) {
     QEventLoop loop;
     QObject::connect(hub->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
     hub->canvas()->selectNode(1);
-    button("Run All")->click();
-    CHECK(hub->isRunning() && !button("Run All")->isEnabled() && button("Stop")->isEnabled());
+    hub->runAll();
+    CHECK(hub->isRunning() && !runButton()->isEnabled() && button("Stop")->isEnabled());
     CHECK(hub->result(3).state == hub::NodeState::Waiting && !hub->openScript(script, &error));
     used->setCurrentItem(used->topLevelItem(0));
     CHECK(!button("Remove Option")->isEnabled());
@@ -578,7 +667,7 @@ int main(int argc, char **argv) {
     CHECK(hub->workflow().text().contains("\nls\n") && hub->result(1).state == hub::NodeState::Outdated);
     CHECK(hub->result(0).state == hub::NodeState::Done);
     hub->canvas()->selectNode(1);
-    button("Run This Step")->click();
+    hub->runSelected();
     loop.exec();
     CHECK(hub->result(1).state == hub::NodeState::Done);
     if (argc > 4)
@@ -610,10 +699,10 @@ int main(int argc, char **argv) {
       CHECK(c->selectedNodes() == QVector<int>({1, 3}) && c->selectedNode() == -1);
       click(0, Qt::ControlModifier);
       click(3, Qt::ShiftModifier);
-      CHECK(c->selectedNodes() == QVector<int>({0, 1}) && !button("Run From Here")->isEnabled());
+      CHECK(c->selectedNodes() == QVector<int>({0, 1}) && !action("Run From Here")->isEnabled());
       CHECK(!hub->moveSelected(1) && hub->notice().contains("single step"));
       click(3, Qt::ShiftModifier);
-      button("Run 3 Steps")->click();
+      action("Run 3 Steps")->trigger();
       loop.exec();
       CHECK(hub->result(0).state == hub::NodeState::Done && hub->result(1).state == hub::NodeState::Done);
       CHECK(hub->result(2).state == hub::NodeState::None && hub->result(3).state == hub::NodeState::Done);
@@ -647,11 +736,11 @@ int main(int argc, char **argv) {
     CHECK(used->topLevelItem(1)->foreground(1).color() == QColor("#c62828") && used->topLevelItem(1)->toolTip(1).contains("abc"));
     CHECK(used->topLevelItem(0)->toolTip(1).isEmpty());
     hub->canvas()->selectNode(0);
-    button("Run All")->click();
+    hub->runAll();
     CHECK(!hub->isRunning() && hub->result(0).state == hub::NodeState::None && hub->result(1).state == hub::NodeState::Failed);
     CHECK(hub->notice().contains("Step 2, mbgrid") && hub->canvas()->selectedNode() == 1);
     hub->canvas()->selectNode(0);
-    button("Run This Step")->click(); // the step before it is in order
+    hub->runSelected(); // the step before it is in order
     loop.exec();
     CHECK(hub->result(0).state == hub::NodeState::Done && hub->notice().isEmpty());
 
@@ -662,7 +751,7 @@ int main(int argc, char **argv) {
       f.write("true\nmbm_grdplot -Inofile.grd\n");
     }
     CHECK(hub->openScript(steps, &error));
-    button("Run All")->click();
+    hub->runAll();
     CHECK(!hub->isRunning() && hub->result(1).state == hub::NodeState::Failed && hub->notice().contains("nofile.grd is not there"));
 
     /* zones: bands around the steps, folded to a box and back */

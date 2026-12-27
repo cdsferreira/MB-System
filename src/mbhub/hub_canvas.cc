@@ -500,7 +500,7 @@ public:
       p->setOpacity(1);
     }
 
-    /* the name is larger in a small drawing; then the state is told by the frame and the clock */
+    /* the name is larger in a small drawing; then the state takes the place of the numbers of the steps */
     const QRectF words(band_.left() + 68, band_.top() + 6, band_.width() - 68 - 146, kZoneHead - 12);
     const qreal size = 15 / qMax(scale, qreal(0.01));
     p->setPen(theme::kText);
@@ -510,7 +510,9 @@ public:
       const QRectF box(band_.left() + 24, band_.top() + kZoneHead + 8, band_.width() - 48, kZoneBox - 16);
       p->setPen(theme::kFaint);
       const int steps = zone().last - zone().first + 1;
-      drawWords(p, box, steps == 1 ? QString("1 step") : QString("%1 steps, %2 to %3").arg(steps).arg(zone().first + 1).arg(zone().last + 1), 22, qMin(size, qreal(48)));
+      if (small && border_ != theme::kFrame)
+        p->setPen(border_);
+      drawWords(p, box, small ? text_ : steps == 1 ? QString("1 step") : QString("%1 steps, %2 to %3").arg(steps).arg(zone().first + 1).arg(zone().last + 1), 22, qMin(size, qreal(48)));
     }
     if (!small) {
       p->setPen(border_ == theme::kFrame ? theme::kFaint : border_);

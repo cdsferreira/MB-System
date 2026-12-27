@@ -140,10 +140,10 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   zones->addAction("Re&move Zone (Keeps Its Steps)", hub_, [this] { hub_->removeZone(hub_->selectedZone()); });
 
   QMenu *run = menuBar()->addMenu("&Run");
-  QAction *all = run->addAction("Run &All", QKeySequence("Ctrl+R"), hub_, &HubWidget::runAll);
+  QAction *now = run->addAction("&Run", QKeySequence("Ctrl+R"), hub_, &HubWidget::runNow);
+  QAction *all = run->addAction("Run &All Steps", QKeySequence("Ctrl+Shift+T"), hub_, &HubWidget::runAll);
   QAction *from = run->addAction("Run &From Here", QKeySequence("Ctrl+Shift+R"), hub_, &HubWidget::runFromSelected);
   QAction *one = run->addAction("Run Selec&ted Steps", QKeySequence("Ctrl+T"), hub_, &HubWidget::runSelected);
-  QAction *changed = run->addAction("Run What &Changed", QKeySequence("Ctrl+Shift+T"), hub_, &HubWidget::runChangedSteps);
   QAction *zone = run->addAction("Run &Zone", QKeySequence("Ctrl+B"), hub_, [this] { hub_->runZone(hub_->selectedZone(), false); });
   QAction *onward = run->addAction("Run Zone and What Follo&ws", hub_, [this] { hub_->runZone(hub_->selectedZone(), true); });
   run->addSeparator();
@@ -176,13 +176,13 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
 
   QMenu *view = menuBar()->addMenu("&View");
   view->addAction("&Fit to Window", QKeySequence("Ctrl+0"), this, [this] { hub_->canvas()->fitAll(); });
-  view->addAction("&Arrange Nodes", QKeySequence("Ctrl+L"), this, [this] {
+  QAction *arrange = view->addAction("&Arrange Nodes", QKeySequence("Ctrl+L"), this, [this] {
     hub_->canvas()->arrange();
     hub_->canvas()->fitAll();
   });
   view->addSeparator();
-  view->addAction("Fol&d All Zones", hub_, [this] { hub_->foldZones(true); });
-  view->addAction("&Unfold All Zones", hub_, [this] { hub_->foldZones(false); });
+  QAction *fold = view->addAction("Fol&d All Zones", hub_, [this] { hub_->foldZones(true); });
+  QAction *unfold = view->addAction("&Unfold All Zones", hub_, [this] { hub_->foldZones(false); });
   view->addSeparator();
   QAction *survey_files = files_->toggleViewAction();
   survey_files->setText("&Survey Files");
@@ -220,12 +220,40 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   connect(order, &QAction::toggled, hub_->canvas(), &Canvas::setOrderWiresVisible);
   connect(files, &QAction::toggled, hub_->canvas(), &Canvas::setFileWiresVisible);
 
-  auto update = [this, save_action, save_as, as_template, survey, image, all, from, one, changed, zone, onward, zones, keep, unlock, stop, undo, redo, add, twice, as_text, earlier, later, off, remove] {
+  view->addSeparator();
+  QAction *advanced = view->addAction("Ad&vanced Mode");
+  advanced->setToolTip("Off: only what a first map needs. Scripts and results are the same in both.");
+  advanced->setCheckable(true);
+  connect(advanced, &QAction::toggled, hub_, [this](bool on) { hub_->setSimple(!on); });
+  /* what the normal mode leaves out; a switch that is not as at first stays in view */
+  auto showMode = [=] {
+    const bool simple = hub_->isSimple();
+    advanced->setChecked(!simple);
+    for (QAction *a : {as_template, survey, image, twice, as_text, earlier, later, zones->menuAction(), zone, onward, last, arrange, fold, unfold})
+      a->setVisible(!simple);
+    for (const auto &[a, usual] : {std::pair(keep, true), std::pair(plots, false), std::pair(follow, true), std::pair(top, false), std::pair(order, true), std::pair(files, true)})
+      a->setVisible(!simple || a->isChecked() != usual);
+  };
+  connect(hub_, &HubWidget::modeChanged, this, [this, showMode] {
+    showMode();
+    settings()->setValue("advanced", !hub_->isSimple());
+    if (hub_->isSimple()) {
+      files_->show();
+      map_->show();
+    }
+  });
+  /* a person who has used the Hub before the modes keeps the window as it was */
+  if (!settings()->contains("advanced"))
+    settings()->setValue("advanced", settings()->contains("panels"));
+  hub_->setSimple(!settings()->value("advanced").toBool());
+  showMode();
+
+  auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, twice, as_text, earlier, later, off, remove] {
     const bool open = hub_->isOpen(), running = hub_->isRunning();
     for (QAction *a : {save_action, save_as, as_template, image})
       a->setEnabled(open);
     zones->setEnabled(open && !running);
-    for (QAction *a : {all, from, one, changed, zone, onward})
+    for (QAction *a : {now, all, from, one, zone, onward})
       a->setEnabled(open && !running && Runner::supported());
     for (QAction *a : {add, twice, as_text, earlier, later, off, remove})
       a->setEnabled(open && !running);

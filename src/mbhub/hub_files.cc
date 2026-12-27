@@ -174,6 +174,7 @@ void judge(SurveyItem *item, Folders *folders) {
 struct Reader {
   const std::atomic<bool> *cancel;
   Folders folders;
+  bool states = true;
   int files = 0;
   QStringList open; // the lists that are being read
 
@@ -212,7 +213,10 @@ struct Reader {
         continue;
       }
       files++;
-      judge(&item, &folders);
+      if (states)
+        judge(&item, &folders);
+      else
+        item.state = e.there ? FileState::Processed : FileState::Missing;
       const QString own = item.path.left(item.path.lastIndexOf('/'));
       if (own == folder) {
         list->items << item;
@@ -319,7 +323,7 @@ QString stateName(FileState state) {
   return {};
 }
 
-SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel) {
+SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel, bool states) {
   SurveyItem survey;
   survey.kind = SurveyItem::Kind::List;
   survey.path = QDir::cleanPath(QFileInfo(datalist).absoluteFilePath());
@@ -329,7 +333,7 @@ SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel) 
     survey.state = FileState::Processed;
   else
     survey.why = "The datalist is not there.";
-  Reader reader{cancel, {}, 0};
+  Reader reader{cancel, {}, states};
   reader.read(&survey, 0);
   return survey;
 }

@@ -188,7 +188,7 @@ static void runs(uint seed, int seconds) {
       return s;
     };
     const bool was = hub->isRunning();
-    switch (r.bounded(33)) {
+    switch (r.bounded(34)) {
     case 0: case 1:
       if (!was) {
         write(path, script());
@@ -251,7 +251,8 @@ static void runs(uint seed, int seconds) {
     }
     case 28: hub->switchSelected(); break;
     case 29: hub->runChangedSteps(); break;
-    case 30: hub->checkFiles(); break;
+    case 30: r.bounded(3) ? hub->checkFiles() : hub->setSimple(r.bounded(2)); break;
+    case 33: hub->runNow(); break;
     case 31: hub->setKeepsRecords(r.bounded(4) != 0); break;
     case 32:
       for (QTabWidget *t : hub->findChildren<QTabWidget *>())
