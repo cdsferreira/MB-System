@@ -1085,7 +1085,7 @@ int mbsys_ldeoih_extract_nav(int verbose, void *mbio_ptr, void *store_ptr, int *
     *speed = store->speed;
 
     /* set draft */
-    *draft = store->sensordepth + store->heave;
+    *draft = store->sensordepth - store->heave;
 
     /* get roll pitch and heave */
     *roll = store->roll;
@@ -1211,7 +1211,7 @@ int mbsys_ldeoih_insert_nav(int verbose, void *mbio_ptr, void *store_ptr, int ti
     store->speed = speed;
 
     /* get draft */
-    store->sensordepth = draft - heave;
+    store->sensordepth = draft + heave;
 
     /* get roll pitch and heave */
     store->roll = roll;

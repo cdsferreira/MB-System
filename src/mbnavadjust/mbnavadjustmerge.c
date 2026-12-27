@@ -4438,25 +4438,19 @@ int main(int argc, char **argv) {
 
     case MOD_MODE_REMAKE_MB166_FILES:
 
-      // loop over all files copying *.fnv files from the source files and
-      // renaming them *.mb166 files
+      // loop over all files listing the navigation and sonar depth of the source
+      // files into *.mb166 files - the *.fnv files are not copied because those
+      // made by mbprocess have the draft in place of the sonar depth
       for (int ifile = 0; ifile < project_output.num_files; ifile++) {
         file = &(project_output.files[ifile]);
-        mb_pathplus srcfile, dstfile;
-        sprintf(srcfile, "%s.fnv", file->path);
-        sprintf(dstfile, "%s/nvs_%4.4d.mb166", project_output.datadir, ifile);
         struct stat file_status;
-        if (stat(srcfile, &file_status) == 0 && (file_status.st_mode & S_IFMT) != S_IFDIR
-                      && file_status.st_size > 0) {
-          mb_copyfile(verbose, srcfile, dstfile, &error);
-        }
-         else if (stat(file->path, &file_status) == 0 && (file_status.st_mode & S_IFMT) != S_IFDIR
+        if (stat(file->path, &file_status) == 0 && (file_status.st_mode & S_IFMT) != S_IFDIR
                       && file_status.st_size > 0) {
           mb_command command;
           char qfile[2 * MB_PATH_MAXLINE + 2];
           char qout[2 * MB_PATH_MAXLINE + 2];
-          snprintf(command, sizeof(command), "mblist -I %s -OtMXYHScRPr=X=Y+X+Y > %s/nvs_%4.4d.mb166",
-                   shell_word(file->path, qfile, sizeof(qfile)), shell_word(project_output.datadir, qout, sizeof(qout)), ifile);
+          snprintf(command, sizeof(command), "mblist -F %d -I %s -OtMXYHScRPr=X=Y+X+Y > %s/nvs_%4.4d.mb166",
+                   file->format, shell_word(file->path, qfile, sizeof(qfile)), shell_word(project_output.datadir, qout, sizeof(qout)), ifile);
           fprintf(stderr, "Executing in shell: %s\n", command);
           /* int shellstatus = */ mbnavadjust_system(verbose, command);
         }
