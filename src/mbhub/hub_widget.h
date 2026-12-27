@@ -48,6 +48,7 @@ class Canvas;
 class OptionsPanel;
 class OutputPanel;
 class ResultsPanel;
+class SurveyPanel;
 
 class HubWidget : public QWidget {
   Q_OBJECT
@@ -88,6 +89,8 @@ public:
   bool replaceSelected(const QString &text);
   /* Zones: parts of the script that are run as a whole */
   bool startZone(int node, const QString &name);
+  bool endZone(int node); // with this step
+  bool makeZone(int first, int last, const QString &name);
   bool renameZone(int zone, const QString &name);
   bool removeZone(int zone); // its steps stay
   bool suggestZones();       // for a script without zones
@@ -109,7 +112,8 @@ public slots:
   void runChangedSteps(); // what is out of date, was changed or has not run
   void runSelected(); // one or several
   void runZone(int zone, bool onward); // onward: and all steps after it
-  void askStartZone(); // at the first selected step
+  void askStartZone(); // at the first selected step, or of all if several are selected
+  void endZoneHere();  // at the last selected step
   void foldZones(bool on); // all
   void stop();
   /* Writes a record of each run into the working folder, and remembers there which steps ran, so
@@ -122,6 +126,7 @@ public slots:
   void checkFiles();          // looks again what is out of date, after a change outside of the Hub
   void removeLocks();         // shows the lock files and asks
   ResultsPanel *results() const { return results_panel_; }
+  SurveyPanel *survey() const { return survey_; } // hidden until a window shows it, for example in a dock
   const Catalog &catalog() const { return catalog_; }
 
 signals:
@@ -158,6 +163,7 @@ private:
   QDateTime step_start_;
   bool changed_only_ = false; // the last run was runChangedSteps()
   ResultsPanel *results_panel_;
+  SurveyPanel *survey_;
   QPushButton *run_changed_, *locks_;
   bool moved_ = false, open_ = false;
   QVector<NodeResult> results_;

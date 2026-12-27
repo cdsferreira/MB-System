@@ -156,6 +156,12 @@ public:
   qreal height() const { return height_; }
   QRectF boundingRect() const override { return QRectF(-kClock - 2, -kClock - 2, kWidth + kClock + kPin + 4, height_ + kClock + kPin + 6); }
 
+  QPainterPath shape() const override { // what the mouse takes: not the room for the clock
+    QPainterPath p;
+    p.addRect(QRectF(0, 0, kWidth, height_).adjusted(-kPin, -kPin, kPin, kPin));
+    return p;
+  }
+
   /* in a folded zone the lines go to its box */
   void setFold(const QRectF &box) { fold_ = box; }
   bool isFolded() const { return !fold_.isNull(); }
@@ -705,10 +711,12 @@ void Canvas::arrange() {
       else if (!w.isOrder() && w.to == i && workflow_->zoneOf(w.from) == workflow_->zoneOf(i))
         column[i] = qMax(column[i], column[w.from] + 1);
   qreal left = 0;
-  for (int z = -1; z < zones.size(); z++) { // -1: the steps before the first zone
-    const int first = z < 0 ? 0 : zones[z].first, last = z >= 0 ? zones[z].last : zones.isEmpty() ? int(nodes_.size()) - 1 : zones.first().first - 1;
-    if (last < first)
-      continue;
+  for (int first = 0, last = 0; first < nodes_.size(); first = last + 1) {
+    const int z = workflow_->zoneOf(first); // -1: steps outside of the zones
+    for (last = first; last + 1 < nodes_.size() && workflow_->zoneOf(last + 1) == z;)
+      last++;
+    if (z >= 0)
+      left += kZonePad; // the band begins left of its nodes
     QHash<int, qreal> next_y;
     qreal width = 0;
     for (int i = first; i <= last; i++) {
@@ -718,9 +726,7 @@ void Canvas::arrange() {
       workflow_->setPosition(i, at);
       nodes_[i]->setPos(at);
     }
-    left += (z < 0 ? width : zones[z].folded ? kZoneWidth : qMax(width + 2 * kZonePad, kZoneWidth)) + kZoneGap;
-    if (z < 0)
-      left += kZonePad; // the next band begins left of its nodes
+    left += (z < 0 ? width : zones[z].folded ? kZoneWidth : qMax(width + 2 * kZonePad, kZoneWidth)) + kZoneGap - (z < 0 ? 0 : kZonePad);
   }
   placing_ = false;
   foldZones();
@@ -782,8 +788,8 @@ bool Canvas::zonesOverlap() const {
     for (int b = a + 1; b < zones_.size(); b++)
       if (zones_[b] && zones_[b]->band().intersects(band))
         return true;
-    for (int i = 0; i < nodes_.size() && i < workflow_->zones().first().first; i++)
-      if (band.intersects(QRectF(nodes_[i]->pos(), QSizeF(kWidth, nodes_[i]->height()))))
+    for (int i = 0; i < nodes_.size(); i++)
+      if (workflow_->zoneOf(i) < 0 && band.intersects(QRectF(nodes_[i]->pos(), QSizeF(kWidth, nodes_[i]->height()))))
         return true;
   }
   return false;

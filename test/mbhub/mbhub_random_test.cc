@@ -174,7 +174,9 @@ int main(int argc, char **argv) {
     }
     case 16: case 17: { // zones
       const int zones = int(hub.workflow().zones().size()), steps = int(hub.workflow().nodes().size());
-      switch (r.bounded(6)) {
+      switch (r.bounded(8)) {
+      case 6: hub.endZone(r.bounded(steps)); break;
+      case 7: hub.makeZone(r.bounded(steps), r.bounded(steps), "Made"); break;
       case 0: case 1: hub.startZone(r.bounded(steps), QString("Zone %1").arg(r.bounded(9))); break;
       case 2: hub.removeZone(r.bounded(zones + 1)); break;
       case 3: hub.renameZone(r.bounded(zones + 1), words[r.bounded(10)]); break;

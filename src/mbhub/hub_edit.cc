@@ -57,7 +57,7 @@ int ownComment(const QString &leading) {
   while (at > 0) {
     const int line = at < 2 ? 0 : int(leading.lastIndexOf('\n', at - 2)) + 1;
     const QString t = leading.mid(line, at - line).trimmed();
-    if (t.isEmpty() || t.startsWith("#!") || ruler.match(t).hasMatch() || !zoneName(t).isEmpty())
+    if (t.isEmpty() || t.startsWith("#!") || ruler.match(t).hasMatch() || !zoneName(t).isEmpty() || t == kZoneEnd)
       break;
     if (t == "#")
       above = text;
@@ -384,7 +384,7 @@ Edit Workflow::moveStep(int node, int to) const {
    * of a zone keeps its place before the step that followed it. */
   auto startsZone = [](const QString &head) {
     const QStringList lines = head.split('\n');
-    return std::any_of(lines.begin(), lines.end(), [](const QString &l) { return !zoneName(l).isEmpty(); });
+    return std::any_of(lines.begin(), lines.end(), [](const QString &l) { return !zoneName(l).isEmpty() || l.trimmed() == kZoneEnd; });
   };
   QString tail = script_.tail;
   auto shift = [&](int from, int by) {

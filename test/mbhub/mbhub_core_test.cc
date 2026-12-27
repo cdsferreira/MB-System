@@ -24,12 +24,14 @@
 /* The script reader and the options, without a window. */
 #include <cstdio>
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
 #include "hub_catalog.h"
+#include "hub_files.h"
 #include "hub_runner.h"
 #include "hub_script.h"
 #include "hub_workflow.h"
@@ -97,6 +99,24 @@ static void zones(const Catalog &cat) {
   CHECK(read("#zone# A\nmbclean\n#zone# B\n# note\n").startZone(0, "C").ok() == false);
   CHECK(read("mbclean\n#zone# B\n# note\n").startZone(0, "B").text == "#zone# B\nmbclean\n# note\n"); // the line without steps goes
 
+  /* zones that end before the next one */
+  const QString five = "mbinfo a\nmbinfo b\nmbinfo c\nmbinfo d\nmbinfo e\n";
+  const Workflow v = read(read(five).startZone(1, "A").text);
+  const Workflow u = read(v.endZone(2).text);
+  CHECK(u.text() == "mbinfo a\n#zone# A\nmbinfo b\nmbinfo c\n#zone end#\nmbinfo d\nmbinfo e\n" && zonesOf(u) == "A:2-3" && u.zoneOf(3) == -1);
+  CHECK(!u.endZone(2).ok() && !u.endZone(0).ok());
+  CHECK(zonesOf(read(u.endZone(1).text)) == "A:2-2" && zonesOf(read(u.endZone(3).text)) == "A:2-4"); // shorter and longer
+  CHECK(u.endZone(3).text.count("#zone end#") == 1 && u.removeZone(0).text == five);
+  const Workflow t = read(u.startZone(3, "B").text); // right behind the end
+  CHECK(zonesOf(t) == "A:2-3 B:4-5");
+  const Workflow s = read(u.startZone(2, "C").text); // divides it
+  CHECK(zonesOf(s) == "A:2-2 C:3-3" && s.removeZone(1).text == u.text() && zonesOf(read(s.removeZone(0).text)) == "C:3-3");
+  CHECK(zonesOf(read(u.insertStep(2, "mblist").text)) == "A:2-4" && zonesOf(read(u.moveStep(3, 2).text)) == "A:2-4" && zonesOf(read(u.moveStep(2, 3).text)) == "A:2-2");
+  CHECK(zonesOf(read(read(u.removeStep(1).text).removeStep(1).text)) == "A:2-1");
+  CHECK(zonesOf(read("#zone end#\nmbinfo a\n#zone# A\nmbinfo b; mbinfo c\n")) == "A:2-3");
+  CHECK(read("#zone# A\nmbinfo b; mbinfo c").endZone(0).text == "#zone# A\nmbinfo b;\n#zone end#\n mbinfo c");
+  CHECK(zonesOf(read(read("#zone# A\nmbinfo b\nA=1\n#==\nmbinfo c\n#===\n# T\n#===\n#zone end#\n# x\nmbinfo d").startZone(2, "B").text)) == "A:1-2 B:3-3");
+
   /* the proposal */
   auto proposed = [&](const QString &t) { return zonesOf(read(read(t).suggestZones().text)); };
   CHECK(proposed("mbdatalist -Z\nmbpreprocess\nmbclean\nmbgrid -Ot\nmbbackangle\nmbprocess\nmbgrid -Oa\nmbm_grdplot -Ia.grd\n") ==
@@ -116,6 +136,65 @@ static void zones(const Catalog &cat) {
   f.setFolded(1, true);
   Workflow g = read(text);
   CHECK(g.applyLayout(f.layoutJson()) && !g.zones()[0].folded && g.zones()[1].folded);
+}
+
+/* a survey with two legs, files in several states */
+static void survey() {
+  QTemporaryDir dir;
+  const QDateTime then = QDateTime::currentDateTime().addDays(-1);
+  auto put = [&](const QString &name, const QByteArray &text, int minutes) {
+    QDir(dir.path()).mkpath(QFileInfo(name).path());
+    QFile f(dir.filePath(name));
+    CHECK(f.open(QIODevice::ReadWrite | QIODevice::Truncate) && f.write(text) == text.size() && f.flush());
+    CHECK(f.setFileTime(then.addSecs(60 * minutes), QFileDevice::FileModificationTime));
+  };
+  const QByteArray par = "## MB-System processing parameter file\nOUTFILE ap.mb59\nEDITSAVEMODE 1\nEDITSAVEFILE a.mb59.esf\nsensordepthMODE 0\nsensordepthFILE late.txt\n";
+  put("list.mb-1", "# all\nleg1/datalist.mb-1 -1\nleg 2/datalist.mb-1 -1 0.25\nleg3/datalist.mb-1 -1\n", 0);
+  put("leg1/datalist.mb-1", "a.mb59 59 0.5\nb.mb59\nc.all 58\nd.all 58\nsub/e.mb59 59\nsub/f.mb59\n", 0);
+  put("leg 2/datalist.mb-1", "$PROCESSED\ng h.mb59\nR:i.mb59 59 2\ngone.mb59 59\n\n  not here.mb59 59\nlist.mb-1\n", 0);
+  put("leg 2/list.mb-1", "../list.mb-1\n", 0); // endless
+  put("leg1/late.txt", "x", 90);
+  for (const char *f : {"leg1/a.mb59", "leg1/b.mb59", "leg1/c.all", "leg1/d.all", "leg1/d.mb59", "leg1/sub/e.mb59", "leg1/sub/f.mb59", "leg 2/g h.mb59", "leg 2/i.mb59"})
+    put(f, "x", 0);
+  put("leg1/a.mb59.par", par, 10);
+  put("leg1/a.mb59.esf", "x", 20);
+  put("leg1/ap.mb59", "x", 30);
+  put("leg1/a.mb59.inf", "  Number of Flagged Beams:    14337      9.94%\n  Number of Flagged Beams: 1 50.00%\nStart of Data:\nTime:  12 19 2011 15:46:27.537000  JD353 (2011-12-19T15:46:27.537000)\n", 5);
+  put("leg1/sub/e.mb59.esf", "x", 5);
+  put("leg1/sub/e.mb59.lck", "x", 5);
+  put("leg1/sub/f.mb59.par", QByteArray(par).replace("a.mb59", "f.mb59").replace("ap.", "fp."), 5);
+
+  std::atomic<bool> cancel{true};
+  CHECK(readSurvey(dir.filePath("list.mb-1"), &cancel).items.isEmpty());
+  const SurveyItem s = readSurvey(dir.filePath("list.mb-1"));
+  CHECK(s.items.size() == 3 && s.items[0].name == "leg1/datalist.mb-1" && s.items[1].name == "leg 2/datalist.mb-1" && s.items[2].state == FileState::Missing);
+  const SurveyItem &one = s.items[0], &two = s.items[1];
+  CHECK(one.items.size() == 5 && one.items[4].kind == SurveyItem::Kind::Folder && one.items[4].name == "sub" && one.items[4].items.size() == 2);
+  CHECK(one.items[0].state == FileState::Processed && one.items[0].weight == 0.5 && one.items[0].flagged == 9.94);
+  CHECK(one.items[0].start == QDateTime::fromString("2011-12-19T15:46:27Z", Qt::ISODate));
+  CHECK(one.items[1].state == FileState::Unprocessed && one.items[1].format == 59 && one.items[1].flagged < 0);
+  CHECK(one.items[2].state == FileState::Raw && one.items[3].state == FileState::Preprocessed && one.items[3].why.contains("d.mb59"));
+  CHECK(one.items[4].items[0].state == FileState::Edited && one.items[4].items[0].locked && one.items[4].items[1].state == FileState::Edited);
+  CHECK(two.items.size() == 5 && two.items[0].name == "g h.mb59" && two.items[0].weight == 0.25 && two.items[0].use == ListEntry::Use::Processed);
+  CHECK(two.items[1].weight == 2 && two.items[1].use == ListEntry::Use::Raw);
+  CHECK(two.items[2].state == FileState::Missing && two.items[3].name == "not here.mb59" && two.items[3].format == 59 && two.items[4].kind == SurveyItem::Kind::List);
+  auto state = [&] { return readSurvey(dir.filePath("leg1/datalist.mb-1")).items[0]; };
+  put("leg1/a.mb59.esf", "x", 40);
+  CHECK(state().state == FileState::Outdated && state().why == "The edits are newer than ap.mb59.");
+  put("leg1/a.mb59.par", QByteArray(par).replace("depthMODE 0", "depthMODE 1").replace("EMODE 1", "EMODE 0"), 10);
+  CHECK(state().why == "The sensor depth is newer than ap.mb59."); // edits are not used then
+
+  /* what is on, as a datalist elsewhere */
+  const SurveyItem leg = readSurvey(dir.filePath("leg1/datalist.mb-1")), other = readSurvey(dir.filePath("leg 2/datalist.mb-1"));
+  const QSet<QString> off = {dir.filePath("leg1/b.mb59"), dir.filePath("leg1/sub/f.mb59")};
+  const SurveyCount n = countFiles(leg, off);
+  CHECK(n.files == 6 && n.on == 4 && n.locked == 1 && n.states[int(FileState::Edited)] == 2);
+  CHECK(datalistText(leg, off, dir.path()) == "leg1/a.mb59 59 0.500000\nleg1/c.all 58\nleg1/d.all 58\nleg1/sub/e.mb59 59\n");
+  CHECK(datalistText(other, off, dir.filePath("leg1")).startsWith("P:../leg 2/g h.mb59 59\nR:../leg 2/i.mb59 59 2.000000\n"));
+  put("datalist.mb-1", "x", 0);
+  put("grid.mb-1", "x", 0);
+  put("grid.grd", "x", 0);
+  CHECK(findDatalists(dir.path()) == QStringList({"datalist.mb-1", "list.mb-1", "grid.mb-1"}));
 }
 
 static void shells() {
@@ -428,6 +507,7 @@ int main() {
   CHECK(!b.applyLayout("{}"));
 
   zones(cat);
+  survey();
 
   printf("%d failures\n", failures);
   return failures != 0;

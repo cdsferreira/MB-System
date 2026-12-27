@@ -48,6 +48,8 @@ inline const QString kOffMark = QStringLiteral("#off# ");
 
 /* a line of its own that begins a zone, followed by its name: a comment for bash */
 inline const QString kZoneMark = QStringLiteral("#zone# ");
+/* ends a zone before the next one begins */
+inline const QString kZoneEnd = QStringLiteral("#zone end#");
 /* the name if the line begins a zone, else empty */
 QString zoneName(const QString &line);
 

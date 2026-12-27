@@ -223,12 +223,13 @@ must exist already.
 A script can be divided into zones, such as preprocessing, editing and processing,
 and gridding and plotting. A zone is a part of the script that is run as a whole, often
 several times, for instance to edit, process and grid again. Its steps follow each other in
-the script; a zone ends where the next one begins, or at the end of the script. Steps before
-the first zone belong to none.
+the script. Steps may also be outside of all zones.
 .PP
 \fBSuggest Zones\fP in the menu \fBEdit > Zones\fP proposes up to three zones from the kinds
 of work of the steps and the headings of the script; look at where they begin.
-\fBStart Zone Here\fP begins a zone at the selected step. \fBRename Zone\fP and
+\fBStart Zone Here\fP begins a zone at the selected step. It goes to the next zone or the end
+of the script, unless \fBEnd Zone Here\fP ends it with the selected step before that. If several
+steps are selected, \fBStart Zone Here\fP makes a zone of just these. \fBRename Zone\fP and
 \fBRemove Zone\fP change the zone of the selected step; removing it keeps the steps.
 .PP
 A zone is drawn as a band around its steps. The head of the band shows its name and its state:
@@ -245,8 +246,47 @@ In the script a zone is a comment line with its name, which \fBbash\fP passes ov
 	#zone# Editing and processing
 .fi
 .PP
+The line "#zone end#" ends a zone where no other one begins.
 These lines can also be written with a text editor. A step that is moved past such a line
 joins the zone where it goes.
+.SS Survey files
+The panel \fBSurvey Files\fP shows the files of a datalist as a tree: the datalists that it
+names, folders, and swath files. It begins with \fIdatalist.mb-1\fP of the working folder or
+another datalist there; the list above the tree has the others. Drag the title of the panel to
+another side of the window, or out of it, for example to a second screen.
+\fBView > Survey Files\fP shows and hides it.
+.PP
+Each file has a state:
+.IP "missing" 15
+named in the datalist, but not there or empty. MB-System programs leave such files out
+without an error.
+.IP "raw" 15
+as it came from the sonar, without a preprocessed file beside it.
+.IP "preprocessed" 15
+a raw file with a preprocessed one beside it.
+.IP "not processed" 15
+neither edited nor processed.
+.IP "to process" 15
+it has edits or parameters, but no processed file.
+.IP "out of date" 15
+processed, but the edits, the parameters or another file that they name are newer. \fBmbprocess\fP
+decides in the same way.
+.IP "processed" 15
+the processed file is up to date.
+.PP
+"Locked" is added if a lock file is beside it. The pointer on a file shows the reason of its state.
+The flagged beams and the start come from the statistics files (.inf). The panel looks at
+the files again during and after a run, and with the button beside the datalist. It only reads them.
+.PP
+The box before a file switches it on or off; that of a folder or datalist switches all files
+in it, that of a selected file all selected ones. The menu of the right mouse button
+switches the selected files, or leaves only these on. \fBSave Datalist\fP writes a new datalist
+of the files that are on, for example \fIdatalist_selection.mb-1\fP, and beside it \fIdatalist_selectionp.mb-1\fP,
+which stands for their processed files. With the second one \fBmbgrid\fP grids a part of a large
+survey. Give the grid another name than the datalist: \fBmbgrid -O\fP \fIname\fP writes over
+\fIname\fP.mb-1. Runs of the script use
+the datalists that its commands name, whatever is switched off. What is off is kept
+in \fIscript\fP.mbhub.
 .SS Results out of date
 A step is marked as out of date, with an amber clock at its corner, if its result no longer fits: a file that it
 reads is newer than its last run (also a swath file in its datalist, and the

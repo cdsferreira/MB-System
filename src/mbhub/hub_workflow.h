@@ -96,11 +96,13 @@ enum class Work { Prepare, Process, Edit, Grid, Show, Other };
 Work workOf(const QString &command); // Other: not in the list
 Work workOf(const Node &node);
 
-/* Steps that belong together, from a line "#zone# name" to the next one or the end. */
+/* Steps that belong together, from a line "#zone# name" to a line "#zone end#", the next zone or
+ * the end of the script. */
 struct Zone {
   QString name;
   int first = 0, last = -1; // nodes; last < first: no steps
   int at = 0, length = 0;   // its line in the text
+  int end_at = -1, end_length = 0; // the line that ends it; -1: none
   bool folded = false;      // drawn as one box; kept with the positions
   bool isEmpty() const { return last < first; }
 };
@@ -115,7 +117,7 @@ public:
   const QVector<Wire> &wires() const { return wires_; }
   const QVector<Setting> &settings() const { return settings_; }
 
-  /* in the order of the script; steps before the first one belong to none */
+  /* in the order of the script; steps outside of all zones are possible */
   const QVector<Zone> &zones() const { return zones_; }
   int zoneOf(int node) const; // -1: none
   void setFolded(int zone, bool on) { zones_[zone].folded = on; }
@@ -147,8 +149,10 @@ public:
   Edit switchSteps(const QVector<int> &nodes, bool on) const;
   Edit moveStep(int node, int to) const;                 // to: its new place in the running order
   Edit replaceStep(int node, const QString &text) const; // by any text with at least one command
-  /* Zones: only their lines change. A new zone goes from this step to the next zone or the end. */
+  /* Zones: only their lines change. A new zone goes from this step to the end of the zone that it
+   * divides, else to the next zone or the end of the script. */
   Edit startZone(int node, const QString &name) const;
+  Edit endZone(int node) const; // the zone of this step, or the one before it, ends with it
   Edit renameZone(int zone, const QString &name) const;
   Edit removeZone(int zone) const; // the steps stay and join the zone before
   /* up to three zones that fit the kinds of work best, for a script without any */
@@ -172,6 +176,7 @@ public:
 private:
   void link();
   void findZones();
+  QString withoutZone(int zone) const; // the text without its lines
   Workflow withSameSteps(const QString &text) const;
   Edit withText(const QString &text) const; // other comments, the same steps
   Edit connectAt(int from, int from_pin, int to, int rule, OptionStyle style) const;

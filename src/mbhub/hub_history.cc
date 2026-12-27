@@ -22,6 +22,7 @@
  *    See README.md file for copying and redistribution conditions.
  *--------------------------------------------------------------------*/
 
+#include "hub_files.h"
 #include "hub_history.h"
 
 #include <algorithm>
@@ -69,26 +70,16 @@ void listSwath(const QString &file, bool processed, int depth, QStringList *foun
   QFile f(file);
   if (depth > 20 || !f.open(QIODevice::ReadOnly))
     return;
-  int mode = 0; // 1: $PROCESSED, 2: $NOPROCESSED or $RAW
-  while (!f.atEnd() && found->size() < 100000) {
-    const QString line = QString::fromUtf8(f.readLine(10000)).trimmed();
-    if (line.isEmpty() || line.startsWith('#'))
-      continue;
-    if (line.startsWith('$')) {
-      mode = line.startsWith("$PROCESSED") ? 1 : line.startsWith("$NOPROCESSED") || line.startsWith("$RAW") ? 2 : mode;
-      continue;
-    }
-    static const QRegularExpression entry("^(?:\"([^\"]+)\"|'([^']+)'|(\\S+))(?:\\s+(-?\\d+))?");
-    const QRegularExpressionMatch m = entry.match(line);
-    if (!m.hasMatch())
-      continue;
-    const QString path = QDir::cleanPath(QDir(QFileInfo(file).path()).filePath(m.captured(1) + m.captured(2) + m.captured(3)));
-    const bool p = mode == 1 || (mode == 0 && processed);
-    if (m.captured(4) == "-1" || path.endsWith(".mb-1"))
-      listSwath(path, p, depth + 1, found);
+  f.close();
+  for (const ListEntry &e : readDatalist(file)) {
+    if (found->size() >= 100000)
+      return;
+    const bool p = e.use == ListEntry::Use::Processed || (e.use == ListEntry::Use::Unset && processed);
+    if (e.is_list)
+      listSwath(e.path, p, depth + 1, found);
     else {
-      const QString done = p ? processedFile(path) : QString();
-      *found << (!done.isEmpty() && QFileInfo::exists(done) ? done : path);
+      const QString done = p ? processedFile(e.path) : QString();
+      *found << (!done.isEmpty() && QFileInfo::exists(done) ? done : e.path);
     }
   }
 }

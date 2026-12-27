@@ -154,6 +154,7 @@ int main(int argc, char **argv) {
     for (const double zoom : {0.0, 1.0, 2.5}) {
       for (int node : {0, 3, 6})
         for (const QPointF far : {QPointF(900, 0), QPointF(-900, 0), QPointF(0, 700), QPointF(0, -700), QPointF(600, 500)}) {
+          c->arrange(); // no node on the one to pull
           if (zoom > 0)
             c->setTransform(QTransform::fromScale(zoom, zoom));
           else
@@ -178,6 +179,15 @@ int main(int argc, char **argv) {
         }
     }
     CHECK(text() == built && hub->isModified());
+    {
+      c->arrange(); // the room above a node, where its clock is, is not the node
+      c->selectNode(1);
+      const QPointF above = hub->workflow().nodes()[1].position + QPointF(20, -15);
+      mouse(c, QEvent::MouseButtonPress, above);
+      mouse(c, QEvent::MouseButtonRelease, above);
+      CHECK(c->selectedNode() == -1);
+    }
+    const QPointF kept = hub->workflow().nodes()[1].position;
     CHECK(hub->saveScript(path, &error));
 
     /* a wire with the mouse, both ways, onto a node and onto a pin */
@@ -233,7 +243,7 @@ int main(int argc, char **argv) {
     while (hub->undoStack()->canUndo() && text() != built)
       hub->undo();
     CHECK(text() == built && !hub->isModified()); // as saved
-    CHECK((hub->workflow().nodes()[1].position - there).manhattanLength() < 3);
+    CHECK((hub->workflow().nodes()[1].position - kept).manhattanLength() < 3);
     CHECK(hub->openScript(path, &error) && text() == built);
     while (!hub->workflow().nodes().isEmpty()) { // down to nothing
       c->selectNode(0);

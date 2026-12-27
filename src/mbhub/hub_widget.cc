@@ -59,6 +59,7 @@
 #include "hub_options.h"
 #include "hub_output.h"
 #include "hub_results.h"
+#include "hub_tree.h"
 
 namespace hub {
 
@@ -125,6 +126,14 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   tabs_->addTab(output_, "Output");
   results_panel_ = new ResultsPanel;
   tabs_->addTab(results_panel_, "Results");
+  survey_ = new SurveyPanel(this);
+  survey_->hide();
+  connect(survey_, &SurveyPanel::switched, this, [this] {
+    if (open_) {
+      moved_ = true;
+      emit changed();
+    }
+  });
   auto *corner = new QWidget;
   auto *corner_layout = new QHBoxLayout(corner);
   corner_layout->setContentsMargins(0, 0, 12, 0);
@@ -285,6 +294,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
         output_->appendNote("Not remembered that this step ran. " + error, kCheck);
     }
     showFiles();
+    survey_->refresh();
     for (int d : workflow_->dependents(i)) // they used the files of before
       if (r.state != NodeState::Stopped && (results_[d].state == NodeState::Done || results_[d].state == NodeState::Warning)) {
         NodeResult old = results_[d];
@@ -349,6 +359,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
 HubWidget::~HubWidget() {
   undo_->blockSignals(true); // it reports its end, also to the window
   runner_->disconnect(this);
+  survey_->disconnect(this);
   if (record_.isOpen())
     record_.end(*workflow_, "The Hub was closed during the run.");
   delete runner_; // stops a run while the rest still exists
@@ -361,6 +372,7 @@ void HubWidget::setFolder(const QString &folder) {
   folder_ = QDir::cleanPath(folder);
   folder_label_->setText(QDir::toNativeSeparators(folder_));
   folder_label_->setToolTip(folder_);
+  survey_->setFolder(folder_);
   if (keeps_ && folder_ != QDir::homePath())
     history_.open(folder_);
   else
@@ -395,15 +407,18 @@ bool HubWidget::openScript(const QString &path, QString *error) {
   }
   auto next = std::make_unique<Workflow>(Workflow::fromText(text, catalog_));
   QString folder = QFileInfo(path).absolutePath();
+  QJsonObject survey;
   QFile layout(layoutPath(path));
   if (layout.open(QIODevice::ReadOnly)) {
     const QByteArray json = layout.readAll();
     next->applyLayout(json);
+    survey = QJsonDocument::fromJson(json).object()["survey"].toObject();
     const QString saved = QJsonDocument::fromJson(json).object()["folder"].toString();
     if (!saved.isEmpty() && QFileInfo(saved).isDir())
       folder = saved;
   }
   showWorkflow(std::move(next), path, folder);
+  survey_->restore(survey);
   if (!otherShell(text).isEmpty())
     showNotice(shellProblem(text));
   return true;
@@ -413,6 +428,7 @@ void HubWidget::newScript(const QString &text) {
   if (isRunning())
     return;
   showWorkflow(std::make_unique<Workflow>(Workflow::fromText(text, catalog_)), QString(), folder_);
+  survey_->restore({}); // all files on
   moved_ = !workflow_->nodes().isEmpty();
   if (moved_)
     emit changed();
@@ -442,6 +458,8 @@ bool HubWidget::saveScript(const QString &path, QString *error) {
   QJsonObject layout = QJsonDocument::fromJson(workflow_->layoutJson()).object();
   if (folder_ != QFileInfo(path).absolutePath() && !(path_.isEmpty() && folder_ == QDir::homePath()))
     layout["folder"] = folder_;
+  if (const QJsonObject survey = survey_->state(); !survey.isEmpty())
+    layout["survey"] = survey;
   const QFileInfo before(path_);
   const bool executable = !QFileInfo::exists(path) &&
                           (path_.isEmpty() ? workflow_->text().startsWith("#!") : before.exists() && before.isExecutable());
@@ -748,6 +766,22 @@ bool HubWidget::startZone(int node, const QString &name) {
   return node >= 0 && node < workflow_->nodes().size() && apply(workflow_->startZone(node, name), "Starting a Zone", node);
 }
 
+bool HubWidget::endZone(int node) {
+  return node >= 0 && node < workflow_->nodes().size() && apply(workflow_->endZone(node), "Ending a Zone", node);
+}
+
+bool HubWidget::makeZone(int first, int last, const QString &name) {
+  if (first < 0 || last < first || last >= workflow_->nodes().size())
+    return false;
+  Edit e = workflow_->startZone(first, name);
+  if (e.ok()) {
+    const Workflow now = Workflow::fromText(e.text, catalog_);
+    if (const int zone = now.zoneOf(first); now.zones()[zone].last != last)
+      e = now.zones()[zone].last < last ? Edit{{}, {}, QString("Step %1 is in another zone already.").arg(now.zones()[zone].last + 2)} : joinEdits(e, now.endZone(last));
+  }
+  return apply(e, "Making a Zone", first);
+}
+
 bool HubWidget::renameZone(int zone, const QString &name) {
   return zone >= 0 && zone < workflow_->zones().size() && apply(workflow_->renameZone(zone, name), "Renaming a Zone", -1);
 }
@@ -770,12 +804,28 @@ void HubWidget::askStartZone() {
     showNotice(isRunning() ? "The steps cannot be changed during a run." : "Select the step where the zone begins.");
     return;
   }
+  const bool several = steps.size() > 1;
+  if (steps.last() - steps.first() + 1 != steps.size()) {
+    showNotice("A zone has steps that follow each other. Select them without a gap.");
+    return;
+  }
   bool ok = false;
-  const QString name = QInputDialog::getItem(this, "Start Zone",
-                                             QString("Name of the zone that begins with step %1.\nIt goes to the next zone or the end of the script.").arg(steps.first() + 1),
+  const QString name = QInputDialog::getItem(this, several ? "Zone of These Steps" : "Start Zone",
+                                             several ? QString("Name of the zone with the steps %1 to %2:").arg(steps.first() + 1).arg(steps.last() + 1)
+                                                     : QString("Name of the zone that begins with step %1.\nIt goes to the next zone or the end of the script; End Zone Here ends it before.").arg(steps.first() + 1),
                                              {"Preprocessing", "Editing and processing", "Gridding and plotting"}, 0, true, &ok);
-  if (ok)
+  if (ok && several)
+    makeZone(steps.first(), steps.last(), name);
+  else if (ok)
     startZone(steps.first(), name);
+}
+
+void HubWidget::endZoneHere() {
+  const QVector<int> steps = canvas_->selectedNodes();
+  if (steps.isEmpty())
+    showNotice("Select the step with which the zone ends.");
+  else
+    endZone(steps.last());
 }
 
 void HubWidget::askRenameZone(int zone) {
@@ -830,6 +880,7 @@ void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
   if (node >= 0 && several > 1) {
     menu.addAction(QString("Run %1 Steps").arg(several), this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
     menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
+    menu.addAction("Zone of These Steps...", this, &HubWidget::askStartZone)->setEnabled(can);
     menu.addAction(QString("Delete %1 Steps").arg(several), this, &HubWidget::deleteSelected)->setEnabled(can);
   }
   else if (node >= 0) {
@@ -845,6 +896,7 @@ void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
     menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
     menu.addSeparator();
     menu.addAction("Start Zone Here...", this, &HubWidget::askStartZone)->setEnabled(can);
+    menu.addAction("End Zone Here", this, &HubWidget::endZoneHere)->setEnabled(can);
     menu.addSeparator();
     menu.addAction("Delete Step", this, &HubWidget::deleteSelected)->setEnabled(can);
   }
@@ -1008,6 +1060,7 @@ void HubWidget::checkFiles() {
   locks_->setVisible(locks > 0);
   updateRunButtons();
   showFiles();
+  survey_->refresh();
 }
 
 void HubWidget::showFiles() {
@@ -1084,6 +1137,7 @@ void HubWidget::updateRunButtons() {
   options_->setEditable(!running);
   canvas_->setZonesRun(can);
   output_->setInputEnabled(running);
+  survey_->setRunning(running);
 }
 
 void HubWidget::showNode(int node) {

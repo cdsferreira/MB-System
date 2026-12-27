@@ -28,6 +28,7 @@
 
 #include <QCloseEvent>
 #include <QDesktopServices>
+#include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
@@ -46,6 +47,7 @@
 #include "hub_survey.h"
 #include "hub_theme.h"
 #include "hub_template_dialog.h"
+#include "hub_tree.h"
 #include "hub_widget.h"
 
 namespace hub {
@@ -60,6 +62,13 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   setCentralWidget(hub_);
   setAcceptDrops(true);
   resize(1440, 900);
+  files_ = new QDockWidget("Survey Files", this);
+  files_->setObjectName("survey"); // for saveState()
+  files_->setWidget(hub_->survey());
+  files_->setAttribute(Qt::WA_MacAlwaysShowToolWindow); // on another screen it stays when other programs are used
+  hub_->survey()->show();
+  addDockWidget(Qt::LeftDockWidgetArea, files_);
+  resizeDocks({files_}, {380}, Qt::Horizontal);
 
   QMenu *file = menuBar()->addMenu("&File");
   file->addAction("&New Script", QKeySequence::New, this, [this] {
@@ -109,6 +118,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   QMenu *zones = edit->addMenu("&Zones");
   zones->addAction("&Suggest Zones", hub_, &HubWidget::suggestZones);
   zones->addAction("Start &Zone Here...", hub_, &HubWidget::askStartZone);
+  zones->addAction("&End Zone Here", hub_, &HubWidget::endZoneHere);
   zones->addAction("&Rename Zone...", hub_, [this] { hub_->askRenameZone(hub_->selectedZone()); });
   zones->addAction("Re&move Zone (Keeps Its Steps)", hub_, [this] { hub_->removeZone(hub_->selectedZone()); });
 
@@ -157,6 +167,10 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   view->addAction("Fol&d All Zones", hub_, [this] { hub_->foldZones(true); });
   view->addAction("&Unfold All Zones", hub_, [this] { hub_->foldZones(false); });
   view->addSeparator();
+  QAction *survey_files = files_->toggleViewAction();
+  survey_files->setText("&Survey Files");
+  survey_files->setShortcut(QKeySequence("Ctrl+Shift+F"));
+  view->addAction(survey_files);
   QAction *follow = view->addAction("F&ollow Running Step");
   follow->setCheckable(true);
   follow->setChecked(settings()->value("followRun", true).toBool());
@@ -214,6 +228,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   auto *legend = new QLabel(theme::legend());
   legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
   statusBar()->addWidget(legend);
+  restoreState(settings()->value("panels").toByteArray());
 }
 
 void HubWindow::updateTitle() {
@@ -283,8 +298,10 @@ void HubWindow::changeEvent(QEvent *event) {
 }
 
 void HubWindow::closeEvent(QCloseEvent *event) {
-  if (mayLeave())
+  if (mayLeave()) {
+    settings()->setValue("panels", saveState());
     event->accept();
+  }
   else
     event->ignore();
 }

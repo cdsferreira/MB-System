@@ -33,6 +33,8 @@
 #include <QAction>
 #include <QImage>
 #include <QEventLoop>
+#include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QGraphicsItem>
@@ -49,6 +51,7 @@
 #include "hub_options.h"
 #include "hub_output.h"
 #include "hub_theme.h"
+#include "hub_tree.h"
 #include "hub_widget.h"
 #include "hub_window.h"
 
@@ -207,6 +210,84 @@ int main(int argc, char **argv) {
             a->toggle();
             CHECK(w.isVisible() && w.windowFlags().testFlag(Qt::WindowStaysOnTopHint) == on);
           }
+    }
+
+    /* the files of the survey */
+    {
+      QTemporaryDir dir;
+      const QString folder = QFileInfo(dir.path()).canonicalFilePath();
+      auto put = [&](const QString &name, const QByteArray &text) {
+        QDir(folder).mkpath(QFileInfo(name).path());
+        QFile f(folder + '/' + name);
+        CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+      };
+      put("try.cmd", "#!/bin/bash\nmbinfo -I datalist.mb-1\n");
+      hub::HubWindow w;
+      w.show();
+      hub::SurveyPanel *p = w.hub()->survey();
+      auto wait = [&] { // for the thread that reads
+        QElapsedTimer t;
+        t.start();
+        do
+          QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+        while (p->isBusy() && t.elapsed() < 10000);
+        CHECK(!p->isBusy());
+      };
+      QString error;
+      w.open(folder + "/try.cmd");
+      w.hub()->setFolder(folder);
+      wait();
+      CHECK(p->isVisible() && p->datalist().isEmpty() && p->tree()->topLevelItemCount() == 0);
+      for (const char *f : {"one/a.mb59", "one/b.mb59", "one/sub/c.mb59", "d.mb59"})
+        put(f, "x");
+      put("one/datalist.mb-1", "a.mb59 59\nb.mb59 59\nsub/c.mb59 59\n");
+      put("datalist.mb-1", "one/datalist.mb-1 -1\nd.mb59 59\ngone.mb59 59\n");
+      p->refresh(); // finds the new datalist
+      wait();
+      QTreeWidget *t = p->tree();
+      CHECK(t->topLevelItemCount() == 3 && t->topLevelItem(0)->childCount() == 3 && p->filesOn().size() == 5);
+      CHECK(t->topLevelItem(2)->text(1).contains("missing") && t->topLevelItem(0)->text(1).contains("0 of 3"));
+      QTreeWidgetItem *one = t->topLevelItem(0);
+      one->child(1)->setCheckState(0, Qt::Unchecked); // as a click does
+      CHECK(one->checkState(0) == Qt::PartiallyChecked && p->filesOn().size() == 4 && w.hub()->isModified());
+      one->setCheckState(0, Qt::Unchecked);
+      CHECK(one->child(2)->child(0)->checkState(0) == Qt::Unchecked && p->filesOn().size() == 2);
+      one->child(0)->setCheckState(0, Qt::Checked);
+      CHECK(one->checkState(0) == Qt::PartiallyChecked && p->filesOn().contains(folder + "/one/a.mb59"));
+      t->topLevelItem(1)->setSelected(true);
+      one->child(0)->setSelected(true);
+      CHECK(p->selectedFiles().size() == 2);
+      one->child(0)->setCheckState(0, Qt::Unchecked); // both selected ones
+      CHECK(p->off().contains(folder + "/d.mb59") && p->off().size() == 4);
+      p->switchFiles({folder + "/one/a.mb59", folder + "/d.mb59"}, true);
+      CHECK(p->saveDatalist(folder + "/one/some.mb-1", &error));
+      QFile some(folder + "/one/some.mb-1");
+      CHECK(some.open(QIODevice::ReadOnly) && some.readAll() == "a.mb59 59\n../d.mb59 59\n");
+      QFile second(folder + "/one/somep.mb-1");
+      CHECK(second.open(QIODevice::ReadOnly) && second.readAll() == "$PROCESSED\nsome.mb-1 -1\n");
+      CHECK(p->saveDatalist(folder + "/one/some.mb-1", &error)); // the same again
+      put("one/xp.mb-1", "of the user\n");
+      CHECK(!p->saveDatalist(folder + "/one/x.mb-1", &error) && error.contains("xp.mb-1"));
+      /* new states do not change the tree */
+      put("one/a.mb59.esf", "x");
+      p->refresh();
+      wait();
+      CHECK(t->topLevelItem(0) == one && one->child(0)->text(1).contains("to process") && p->selectedFiles().size() == 2);
+      CHECK(w.hub()->saveScript(folder + "/try.cmd", &error));
+      w.hub()->newScript();
+      wait();
+      CHECK(p->off().isEmpty() && p->filesOn().size() == 5);
+      w.open(folder + "/try.cmd");
+      wait();
+      CHECK(p->off().size() == 2 && p->filesOn().size() == 3 && !w.hub()->isModified());
+      CHECK(p->setDatalist("one/datalist.mb-1") && !p->setDatalist("none.mb-1"));
+      wait();
+      CHECK(t->topLevelItemCount() == 3 && p->filesOn().size() == 1 && p->state()["datalist"] == "one/datalist.mb-1");
+      p->setDatalist("datalist.mb-1"); // another one while it reads
+      p->setDatalist("one/datalist.mb-1");
+      wait();
+      CHECK(t->topLevelItemCount() == 3);
+      p->refresh(); // and closes while it reads
     }
 
     /* settings: shown when no step is selected, changed there, undone */
@@ -462,6 +543,17 @@ int main(int argc, char **argv) {
       CHECK(h.startZone(1, "Middle") && h.startZone(3, "End") && !h.startZone(3, "End"));
       CHECK(h.workflow().zones().size() == 2 && !c->zonesOverlap()); // placed anew, side by side
       CHECK(at(0).x() < at(1).x() && at(2).x() < at(3).x());
+      CHECK(h.endZone(3) && h.workflow().zones()[1].last == 3 && !c->zonesOverlap());
+      c->arrange();
+      CHECK(!c->zonesOverlap() && at(3).x() < at(4).x());
+      h.foldZones(true); // the step behind the zones stays in view
+      CHECK(!c->zonesOverlap() && c->isShown(4) && !c->isShown(3));
+      h.foldZones(false);
+      CHECK(!h.makeZone(2, 4, "Two") && h.makeZone(4, 4, "Last") && h.workflow().zones().size() == 3);
+      h.undo();
+      h.undo();
+      CHECK(h.workflow().zones().size() == 2 && h.workflow().zones()[1].last == 4);
+      c->arrange();
       c->selectNodes({1, 2});
       CHECK(c->selectedZone() == 0);
       c->selectNodes({2, 3});

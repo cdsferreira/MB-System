@@ -21,7 +21,6 @@
  *
  *    See README.md file for copying and redistribution conditions.
  *--------------------------------------------------------------------*/
-/* Changes of the steps of a workflow, made in the text of its script. */
 /* Kinds of work, and the zones of a workflow: parts of the script that are run again as a whole. */
 #include "hub_workflow.h"
 
@@ -64,14 +63,23 @@ Work workOf(const Node &node) {
 void Workflow::findZones() {
   zones_.clear();
   int at = 0, node = 0; // place in the text, nodes before it
+  bool open = false;
   auto look = [&](const QString &comments, bool line_start) {
     for (int begin = line_start ? 0 : int(comments.indexOf('\n')) + 1; line_start || begin > 0; line_start = false) {
       const int stop = int(comments.indexOf('\n', begin)), end = stop < 0 ? int(comments.size()) : stop + 1;
       const QString name = zoneName(comments.mid(begin, end - begin));
       if (!name.isEmpty()) {
-        if (!zones_.isEmpty())
+        if (open)
           zones_.last().last = node - 1;
         zones_ << Zone{name, node, -1, at + begin, end - begin};
+        open = true;
+      }
+      else if (open && QStringView(comments).mid(begin, end - begin).trimmed() == kZoneEnd) {
+        Zone &z = zones_.last();
+        z.last = node - 1;
+        z.end_at = at + begin;
+        z.end_length = end - begin;
+        open = false;
       }
       begin = stop < 0 ? 0 : end;
     }
@@ -84,7 +92,7 @@ void Workflow::findZones() {
     node += s.kind != StatementKind::Assignment;
   }
   look(script_.tail, line_start);
-  if (!zones_.isEmpty())
+  if (open)
     zones_.last().last = node - 1;
 }
 
@@ -121,6 +129,16 @@ Workflow Workflow::withSameSteps(const QString &text) const {
   return w;
 }
 
+QString Workflow::withoutZone(int zone) const {
+  const Zone &z = zones_[zone];
+  QString text = this->text();
+  /* its end stays as the end of the zone before that its steps join */
+  const bool joins = !z.isEmpty() && zone > 0 && zones_[zone - 1].end_at < 0 && !zones_[zone - 1].isEmpty();
+  if (z.end_at >= 0 && !joins)
+    text.remove(z.end_at, z.end_length);
+  return text.remove(z.at, z.length);
+}
+
 static QString nameProblem(const Workflow &w, const QString &name, int zone) {
   if (name.isEmpty())
     return "The zone needs a name.";
@@ -150,7 +168,7 @@ Edit Workflow::startZone(int node, const QString &given) const {
   /* the lines of zones that have no steps any more go away */
   for (int i = int(zones_.size()) - 1; i >= 0; i--)
     if (zones_[i].isEmpty())
-      return withSameSteps(text.remove(zones_[i].at, zones_[i].length)).startZone(node, name);
+      return withSameSteps(withoutZone(i)).startZone(node, name);
   /* On a line of its own: above the last heading since the step before, and so above the settings
    * below the heading, else above the comments right above the step. */
   const int before = node > 0 ? nodes_[node - 1].statement + 1 : 0;
@@ -161,6 +179,8 @@ Edit Workflow::startZone(int node, const QString &given) const {
     if (i >= before)
       for (auto m = headingRule().globalMatch(s.leading); m.hasNext();)
         heading = from + int(m.next().capturedStart());
+    if (const qsizetype end = s.leading.lastIndexOf(kZoneEnd); i >= before && end >= 0 && heading < from + end)
+      heading = -1; // the zone before ends below it
     line += int(s.leading.size() + (i < nodes_[node].statement ? s.written().size() + s.trailing.size() : 0));
   }
   if (heading >= 0)
@@ -170,12 +190,40 @@ Edit Workflow::startZone(int node, const QString &given) const {
   while (heading < 0 && line > from && text[line - 1] == '\n') {
     const int above = line < 2 ? 0 : int(text.lastIndexOf('\n', line - 2)) + 1;
     const QString t = text.mid(above, line - above).trimmed();
-    if (above < from || !t.startsWith('#') || t.startsWith("#!"))
+    if (above < from || !t.startsWith('#') || t.startsWith("#!") || t == kZoneEnd)
       break;
     line = above;
   }
   const bool alone = line == 0 || text[line - 1] == '\n'; // else behind another command and a ;
   text.insert(line, (alone ? "" : "\n") + kZoneMark + name + '\n');
+  return withText(text);
+}
+
+Edit Workflow::endZone(int node) const {
+  Edit e;
+  int zone = -1;
+  for (int i = 0; i < zones_.size(); i++)
+    if (!zones_[i].isEmpty() && zones_[i].first <= node)
+      zone = i;
+  if (zone < 0)
+    e.error = QString("There is no zone that could end with step %1. Start one first.").arg(node + 1);
+  else if (zones_[zone].last == node)
+    e.error = QString("The zone %1 ends with step %2 already.").arg(zones_[zone].name).arg(node + 1);
+  if (!e.ok())
+    return e;
+  int at = 0;
+  for (int i = 0; i <= nodes_[node].statement; i++) {
+    const Statement &s = script_.statements[i];
+    at += int(s.leading.size() + s.written().size() + s.trailing.size());
+  }
+  QString text = this->text();
+  const Zone &z = zones_[zone];
+  if (z.end_at >= 0) {
+    text.remove(z.end_at, z.end_length);
+    if (z.end_at < at)
+      at -= z.end_length;
+  }
+  text.insert(at, (at == 0 || text[at - 1] == '\n' ? "" : "\n") + kZoneEnd + '\n');
   return withText(text);
 }
 
@@ -192,8 +240,7 @@ Edit Workflow::renameZone(int zone, const QString &given) const {
 }
 
 Edit Workflow::removeZone(int zone) const {
-  QString text = this->text();
-  return withText(text.remove(zones_[zone].at, zones_[zone].length));
+  return withText(withoutZone(zone));
 }
 
 /* The two borders for which the most steps are in the zone of their kind of work. Work that comes
