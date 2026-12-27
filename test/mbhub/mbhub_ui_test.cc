@@ -250,16 +250,18 @@ int main(int argc, char **argv) {
       p->refresh(); // finds the new datalist
       wait();
       QTreeWidget *t = p->tree();
-      CHECK(t->topLevelItemCount() == 3 && t->topLevelItem(0)->childCount() == 3 && p->filesOn().size() == 5);
-      CHECK(t->topLevelItem(2)->text(1).contains("missing") && t->topLevelItem(0)->text(1).contains("0 of 3"));
-      QTreeWidgetItem *one = t->topLevelItem(0);
+      CHECK(t->topLevelItemCount() == 1 && t->topLevelItem(0)->text(0) == "datalist.mb-1");
+      auto row = [t](int k) { return t->topLevelItem(0)->child(k); };
+      CHECK(t->topLevelItem(0)->childCount() == 3 && row(0)->childCount() == 3 && p->filesOn().size() == 5);
+      CHECK(row(2)->text(1).contains("missing") && row(0)->text(1).contains("0 of 3"));
+      QTreeWidgetItem *one = row(0);
       one->child(1)->setCheckState(0, Qt::Unchecked); // as a click does
       CHECK(one->checkState(0) == Qt::PartiallyChecked && p->filesOn().size() == 4 && w.hub()->isModified());
       one->setCheckState(0, Qt::Unchecked);
       CHECK(one->child(2)->child(0)->checkState(0) == Qt::Unchecked && p->filesOn().size() == 2);
       one->child(0)->setCheckState(0, Qt::Checked);
       CHECK(one->checkState(0) == Qt::PartiallyChecked && p->filesOn().contains(folder + "/one/a.mb59"));
-      t->topLevelItem(1)->setSelected(true);
+      row(1)->setSelected(true);
       one->child(0)->setSelected(true);
       CHECK(p->selectedFiles().size() == 2);
       one->child(0)->setCheckState(0, Qt::Unchecked); // both selected ones
@@ -273,11 +275,16 @@ int main(int argc, char **argv) {
       CHECK(p->saveDatalist(folder + "/one/some.mb-1", &error)); // the same again
       put("one/xp.mb-1", "of the user\n");
       CHECK(!p->saveDatalist(folder + "/one/x.mb-1", &error) && error.contains("xp.mb-1"));
+      t->topLevelItem(0)->setCheckState(0, Qt::Unchecked); // the whole survey
+      CHECK(p->filesOn().isEmpty() && row(1)->checkState(0) == Qt::Unchecked);
+      t->topLevelItem(0)->setCheckState(0, Qt::Checked);
+      CHECK(p->off().isEmpty());
+      p->switchFiles({folder + "/one/b.mb59", folder + "/one/sub/c.mb59"}, false);
       /* new states do not change the tree */
       put("one/a.mb59.esf", "x");
       p->refresh();
       wait();
-      CHECK(t->topLevelItem(0) == one && one->child(0)->text(1).contains("to process") && p->selectedFiles().size() == 2);
+      CHECK(row(0) == one && one->child(0)->text(1).contains("to process") && p->selectedFiles().size() == 2);
       CHECK(w.hub()->saveScript(folder + "/try.cmd", &error));
       w.hub()->newScript();
       wait();
@@ -287,11 +294,11 @@ int main(int argc, char **argv) {
       CHECK(p->off().size() == 2 && p->filesOn().size() == 3 && !w.hub()->isModified());
       CHECK(p->setDatalist("one/datalist.mb-1") && !p->setDatalist("none.mb-1"));
       wait();
-      CHECK(t->topLevelItemCount() == 3 && p->filesOn().size() == 1 && p->state()["datalist"] == "one/datalist.mb-1");
+      CHECK(t->topLevelItem(0)->childCount() == 3 && p->filesOn().size() == 1 && p->state()["datalist"] == "one/datalist.mb-1");
       p->setDatalist("datalist.mb-1"); // another one while it reads
       p->setDatalist("one/datalist.mb-1");
       wait();
-      CHECK(t->topLevelItemCount() == 3);
+      CHECK(t->topLevelItem(0)->childCount() == 3);
       p->refresh(); // and closes while it reads
     }
 
@@ -364,7 +371,7 @@ int main(int argc, char **argv) {
       CHECK(p->selectedFiles() == QStringList(folder + "/b.mb59"));
       click(QPointF(3, 3));
       CHECK(v->selected().isEmpty() && p->selectedFiles().isEmpty());
-      p->tree()->topLevelItem(0)->setSelected(true); // from the tree
+      p->tree()->topLevelItem(0)->child(0)->setSelected(true); // from the tree
       CHECK(v->selected() == QStringList(folder + "/a.mb59"));
       p->tree()->clearSelection();
       mouse(QEvent::MouseButtonPress, on_b + QPointF(-3, -9), Qt::ShiftModifier); // a frame
@@ -393,6 +400,11 @@ int main(int argc, char **argv) {
           CHECK(v->layer(i).error.isEmpty() && !v->layer(i).image.isNull());
           CHECK(qAbs(v->layer(i).valueAt(QPointF(10.05, 50.02)) - 1055.02) < 0.01 && std::isnan(v->layer(i).valueAt(QPointF(20, 50))));
         }
+        /* all of the grid and the lines */
+        m->setBackground({});
+        v->fit();
+        wait();
+        CHECK(QRectF(v->rect()).contains(QRectF(v->toScreen(QPointF(9.8, 50.2)), v->toScreen(QPointF(10.3, 49.9)))));
         /* written again: the map shows the new one */
         gmt.start("gmt", {"grdmath", "grid.grd", "1", "ADD", "=", "new.grd"});
         CHECK(gmt.waitForFinished(20000) && QFile::remove(folder + "/grid.grd") && QFile::rename(folder + "/new.grd", folder + "/grid.grd"));
@@ -400,6 +412,25 @@ int main(int argc, char **argv) {
         wait();
         CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
       }
+      /* zoom to a file, to all, to one without navigation, and with the map closed */
+      const QRectF line_a(QPointF(10, 49.9999), QPointF(10.1, 50.0001));
+      emit p->zoomWanted({folder + "/a.mb59"});
+      CHECK(v->shownArea().contains(line_a) && v->shownArea().width() < 0.2 && !v->shownArea().contains(QPointF(10.05, 50.2)));
+      p->tree()->topLevelItem(0)->setSelected(true);
+      for (QPushButton *b : p->findChildren<QPushButton *>())
+        if (b->text() == "Zoom To")
+          b->click();
+      CHECK(v->shownArea().contains(line_a) && v->shownArea().contains(QPointF(10.05, 50.05)) && v->selected().size() == 3);
+      const QRectF still = v->shownArea();
+      emit p->zoomWanted({folder + "/c.mb59"});
+      CHECK(v->shownArea() == still);
+      for (QAction *x : w.findChildren<QAction *>())
+        if (x->text() == "Survey &Map")
+          x->trigger();
+      CHECK(!v->isVisible());
+      emit p->zoomWanted({folder + "/a.mb59"});
+      wait();
+      CHECK(v->isVisible() && v->shownArea().contains(line_a) && !v->shownArea().contains(QPointF(10.05, 50.2)));
       v->fit();
       m->setBackground({});
     } // closes while it reads

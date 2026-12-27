@@ -107,6 +107,9 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
   count_->setWordWrap(true);
   on_ = new QPushButton("All On");
   off_button_ = new QPushButton("All Off");
+  zoom_ = new QPushButton("Zoom To");
+  zoom_->setToolTip("Shows the selected files, folders or datalists on the map");
+  zoom_->setEnabled(false);
   save_ = new QPushButton("Save Datalist...");
   save_->setToolTip("Writes a datalist of the files that are on, and a second one, with a p at the end of its name,\nthat stands for their processed files: use this one to grid only these files");
   auto *top = new QHBoxLayout;
@@ -115,6 +118,7 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
   auto *buttons = new QHBoxLayout;
   buttons->addWidget(on_);
   buttons->addWidget(off_button_);
+  buttons->addWidget(zoom_);
   buttons->addWidget(save_);
   buttons->addStretch();
   auto *layout = new QVBoxLayout(this);
@@ -139,8 +143,14 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
       checked(item);
   });
   connect(tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
+    zoom_->setEnabled(!tree_->selectedItems().isEmpty());
     if (!filling_)
       emit filesSelected(selectedFiles());
+  });
+  connect(zoom_, &QPushButton::clicked, this, [this] { emit zoomWanted(selectedFiles()); });
+  connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
+    if (isFile(item)) // the others open and close
+      emit zoomWanted({item->data(kName, kPath).toString()});
   });
   connect(tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) { showMenuFor(tree_->viewport()->mapToGlobal(at)); });
   auto all = [this](bool on) {
@@ -279,7 +289,10 @@ static bool sameTree(const QTreeWidgetItem *item, const SurveyItem &survey) {
 void SurveyPanel::showSurvey(const SurveyItem &survey) {
   survey_ = survey;
   filling_ = true;
-  if (!sameTree(tree_->invisibleRootItem(), survey)) {
+  SurveyItem top; // holds the datalist of the survey as the one top item
+  if (!survey.path.isEmpty())
+    top.items << survey;
+  if (!sameTree(tree_->invisibleRootItem(), top)) {
     QSet<QString> closed, known;
     const QStringList selected = selectedFiles();
     for (QTreeWidgetItemIterator i(tree_, QTreeWidgetItemIterator::HasChildren); *i; ++i) {
@@ -296,15 +309,15 @@ void SurveyPanel::showSurvey(const SurveyItem &survey) {
         build(item, s);
         /* a large survey opens with its parts closed */
         if (!s.items.isEmpty())
-          item->setExpanded(known.contains(s.path) ? !closed.contains(s.path) : s.items.size() <= 60);
+          item->setExpanded(known.contains(s.path) ? !closed.contains(s.path) : s.items.size() <= 60 || &from == &top);
       }
     };
-    build(tree_->invisibleRootItem(), survey);
+    build(tree_->invisibleRootItem(), top);
     if (!selected.isEmpty())
       selectFiles(selected);
     filling_ = true;
   }
-  fill(tree_->invisibleRootItem(), survey);
+  fill(tree_->invisibleRootItem(), top);
   filling_ = false;
   filter();
   updateCounts();
@@ -381,7 +394,11 @@ void SurveyPanel::switchFiles(const QStringList &files, bool on) {
     else
       off_ << f;
   filling_ = true;
-  fill(tree_->invisibleRootItem(), survey_);
+  if (tree_->topLevelItemCount()) {
+    SurveyItem top;
+    top.items << survey_;
+    fill(tree_->invisibleRootItem(), top);
+  }
   filling_ = false;
   updateCounts();
   if (off_ != before)
@@ -430,8 +447,9 @@ void SurveyPanel::filter() {
       item->setExpanded(true);
     return any;
   };
-  for (int i = 0; i < tree_->topLevelItemCount(); i++)
-    look(tree_->topLevelItem(i), wanted.isEmpty());
+  if (const QTreeWidgetItem *top = tree_->topLevelItem(0)) // which stays in view
+    for (int i = 0; i < top->childCount(); i++)
+      look(top->child(i), wanted.isEmpty());
 }
 
 QStringList SurveyPanel::selectedFiles() const {
@@ -465,6 +483,8 @@ void SurveyPanel::showMenuFor(const QPoint &global) {
     return;
   const QString what = files.size() == 1 ? QString("File") : QString("%1 Files").arg(files.size());
   QMenu menu;
+  menu.addAction("Zoom To", this, [this, files] { emit zoomWanted(files); });
+  menu.addSeparator();
   menu.addAction("Switch " + what + " On", this, [this, files] { switchFiles(files, true); });
   menu.addAction("Switch " + what + " Off", this, [this, files] { switchFiles(files, false); });
   menu.addAction(files.size() == 1 ? "Only This File On" : "Only These On", this, [this, files] {

@@ -132,6 +132,7 @@ public slots:
   const Catalog &catalog() const { return catalog_; }
 
 signals:
+  void mapWanted(); // to be shown
   void changed(); // another script, saved, edited, or a node moved
   void runChanged();
 

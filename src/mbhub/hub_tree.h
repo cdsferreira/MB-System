@@ -73,7 +73,7 @@ public:
   void showMenuFor(const QPoint &global);          // for the selected files
   void setRunning(bool on);                   // looks again every few seconds
   bool isBusy() const { return busy_; }
-  QTreeWidget *tree() const { return tree_; }
+  QTreeWidget *tree() const { return tree_; } // its one top item is the datalist of the survey
 
 public slots:
   void refresh(); // reads the files again, if the panel is in view
@@ -82,6 +82,7 @@ signals:
   void switched(); // a file on or off, or another datalist
   void filesSelected(const QStringList &files);
   void surveyRead();
+  void zoomWanted(const QStringList &files); // on a map
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -101,7 +102,7 @@ private:
   QLineEdit *find_;
   QTreeWidget *tree_;
   QLabel *count_;
-  QPushButton *on_, *off_button_, *save_;
+  QPushButton *on_, *off_button_, *zoom_, *save_;
   QWidget *other_ = nullptr;
   QString folder_, datalist_;
   SurveyItem survey_;

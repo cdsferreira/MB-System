@@ -78,6 +78,10 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   hub_->map()->setBackground(settings()->value("mapBackground").toString());
   connect(hub_->map(), &MapPanel::backgroundChanged, this, [](const QString &grid) { settings()->setValue("mapBackground", grid); });
   hub_->map()->show();
+  connect(hub_, &HubWidget::mapWanted, map_, [this] {
+    map_->show();
+    map_->raise();
+  });
   addDockWidget(Qt::LeftDockWidgetArea, map_);
   splitDockWidget(files_, map_, Qt::Vertical);
   resizeDocks({files_, map_}, {380, 380}, Qt::Horizontal);

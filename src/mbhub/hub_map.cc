@@ -272,6 +272,7 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
   GridInfo g;
   if (!readInfo(grid, temporary, cancel, &g, &l.error))
     return l;
+  l.whole = QRectF(QPointF(g.west, g.south), QPointF(g.east, g.north));
   /* the same place may be 360 degrees away in the grid */
   double shift = 0;
   if (area.isEmpty())
@@ -340,7 +341,13 @@ QRectF MapView::bounds() const {
       const QRectF b = l.points.boundingRect().adjusted(-1e-5, -1e-5, 1e-5, 1e-5);
       r = r.isNull() ? b : r.united(b);
     }
-  return r.isNull() ? outline_ : r;
+  if (QRectF g = layers_[1].whole; !g.isEmpty()) {
+    if (!r.isNull())
+      g.translate(360 * std::round((r.center().x() - g.center().x()) / 360), 0);
+    if (r.isNull() || g.intersects(r)) // not a grid of another place
+      r = r.isNull() ? g : r.united(g);
+  }
+  return r;
 }
 
 void MapView::setLines(const QVector<Line> &lines) {
@@ -382,7 +389,10 @@ QStringList MapView::selected() const {
 }
 
 void MapView::setLayer(int which, const MapLayer &layer) {
+  const QRectF before = bounds();
   layers_[which] = layer;
+  if (fitted_ && bounds() != before) // the grid came later than the lines
+    fit();
   update();
 }
 
@@ -411,6 +421,25 @@ void MapView::fit() {
   scale_ = qBound(0.5, 0.88 * qMin(width() / (b.width() * squeeze()), height() / b.height()), 1e7);
   update();
   emit moved();
+}
+
+bool MapView::zoomTo(const QStringList &paths) {
+  const QSet<QString> wanted(paths.begin(), paths.end());
+  QRectF b;
+  for (const Line &l : lines_)
+    if (!l.points.isEmpty() && wanted.contains(l.path)) {
+      const QRectF r = l.points.boundingRect().adjusted(-1e-4, -1e-4, 1e-4, 1e-4);
+      b = b.isNull() ? r : b.united(r);
+    }
+  if (b.isNull())
+    return false;
+  center_ = b.center();
+  middle_ = center_.y();
+  scale_ = qBound(0.5, 0.8 * qMin(width() / (b.width() * squeeze()), height() / b.height()), 1e7);
+  fitted_ = false;
+  update();
+  emit moved();
+  return true;
 }
 
 void MapView::zoom(double factor, QPointF at) {
@@ -700,7 +729,7 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   base_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   auto *fit = new QToolButton;
   fit->setText("Fit");
-  fit->setToolTip("Shows all lines (key 0)");
+  fit->setToolTip("Shows all lines and the grid (key 0)");
   open_ = new QPushButton("Open in 3D");
   open_->setToolTip("Opens the grid in mbgrdviz-qt");
   status_ = new QLabel;
@@ -778,10 +807,22 @@ void MapPanel::setSurvey(const SurveyItem &survey, const QSet<QString> &off) {
   if (first_ != survey.path) { // another survey
     first_ = survey.path;
     ranges_[0] = ranges_[1] = {};
+    wanted_.clear();
     view_->setLines({});
     view_->fit();
   }
   readLines();
+}
+
+void MapPanel::zoomTo(const QStringList &files) {
+  if (files.isEmpty() || view_->zoomTo(files))
+    return;
+  if (waiting_ > 0 || old_ || view_->lines().isEmpty()) {
+    wanted_ = files; // when the lines are there
+    return;
+  }
+  status_->setText(files.size() == 1 ? "This file has no navigation (.fnv)." : "These files have no navigation (.fnv).");
+  status_->show();
 }
 
 void MapPanel::readLines() {
@@ -822,6 +863,11 @@ void MapPanel::readLines() {
       if (changed || view_->lines().size() != lines.size())
         view_->setLines(lines);
       tell();
+      if (!wanted_.isEmpty()) {
+        const QStringList wanted = wanted_;
+        wanted_.clear();
+        zoomTo(wanted);
+      }
     }, Qt::QueuedConnection);
   });
 }
@@ -925,10 +971,6 @@ void MapPanel::askLayer(int which) {
         ranges_[which].high = l.high;
       }
       view_->setLayer(which, l);
-      if (view_->isEmpty() && !l.area.isEmpty()) { // a grid without lines
-        view_->setOutline(l.area);
-        view_->fit();
-      }
       tell();
     }, Qt::QueuedConnection);
   });

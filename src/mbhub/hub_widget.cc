@@ -136,6 +136,10 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(survey_, &SurveyPanel::switched, map_, [this] { map_->setSwitchedOff(survey_->off()); });
   connect(survey_, &SurveyPanel::filesSelected, map_->view(), &MapView::setSelected);
   connect(map_->view(), &MapView::selectionChanged, survey_, &SurveyPanel::selectFiles);
+  connect(survey_, &SurveyPanel::zoomWanted, map_, [this](const QStringList &files) {
+    emit mapWanted();
+    map_->zoomTo(files);
+  });
   connect(map_, &MapPanel::menuWanted, survey_, &SurveyPanel::showMenuFor);
   connect(map_, &MapPanel::shown, this, [this] {
     survey_->refresh();

@@ -54,6 +54,7 @@ QString navigationOf(const QString &swath);
 struct MapLayer {
   QImage image;
   QRectF area;           // left, top: smallest longitude and latitude
+  QRectF whole;          // of the grid that it was cut from, also if the area is outside of it
   QVector<float> values; // rows from the north
   int columns = 0, rows = 0;
   double low = 0, high = 0; // of the colours
@@ -84,8 +85,8 @@ public:
   QStringList selected() const;
   void setLayer(int which, const MapLayer &layer); // 0: background, 1: own grid
   const MapLayer &layer(int which) const { return layers_[which]; }
-  void setOutline(const QRectF &area) { outline_ = area; } // to fit without lines
-  void fit(); // all lines
+  void fit(); // all lines and the own grid
+  bool zoomTo(const QStringList &paths); // false: these have no navigation
   bool isEmpty() const { return bounds().isEmpty(); }
   QRectF shownArea() const;
   QPointF toScreen(QPointF lonlat) const;
@@ -120,7 +121,6 @@ private:
   QVector<Line> lines_;
   QSet<QString> selected_;
   MapLayer layers_[2];
-  QRectF outline_;
   QPointF center_;
   double scale_ = 0; // pixels for a degree of latitude; 0: nothing to show
   double middle_ = 0; // latitude for squeeze(): stays while the map is moved
@@ -140,6 +140,7 @@ public:
   void setSwitchedOff(const QSet<QString> &off) { view_->setSwitchedOff(off); }
   void setGrids(const QStringList &grids); // that the script made
   bool setBackground(const QString &grid); // empty: none
+  void zoomTo(const QStringList &files);   // also if their navigation is still to be read
   const QString &background() const { return background_; }
   MapView *view() const { return view_; }
   bool isBusy() const { return waiting_ > 0; }
@@ -168,7 +169,7 @@ private:
   QComboBox *grid_, *base_;
   QPushButton *open_;
   QLabel *status_, *position_;
-  QStringList files_;
+  QStringList files_, wanted_; // wanted_: to zoom to when the navigation is there
   QSet<QString> off_;
   QHash<QString, Known> known_; // by swath file
   QString background_, first_; // first_: datalist and folder that the view was fitted to
