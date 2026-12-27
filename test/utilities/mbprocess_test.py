@@ -108,6 +108,21 @@ class MbprocessTest(unittest.TestCase):
       self.assertEqual(2 * soundings['single'], soundings['twice'])
       self.assertEqual(soundings['single'], soundings['dropped'])
 
+  def testPingsWithoutPulseWidth(self):
+    # The pings of these two files have no pulse width. MBIO cannot calculate their amplitudes,
+    # neither before nor after processing: no other amplitudes may appear.
+    testdata = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    for mb_format in ('42', '43'):
+      with self.subTest(format=mb_format), tempfile.TemporaryDirectory() as folder:
+        shutil.copy(os.path.join(testdata, 'mb' + mb_format, 'TN136HS.309.snipped.mb' + mb_format),
+                    os.path.join(folder, 'raw'))
+        self.run_program(folder, 'mbset', '-F' + mb_format, '-Iraw', '-PROLLBIASMODE:1', '-PROLLBIAS:1.0')
+        self.run_program(folder, 'mbprocess', '-F' + mb_format, '-Iraw', '-Oprocessed')
+        raw, processed = [self.run_program(folder, 'mblist', '-F' + mb_format, '-I' + name, '-MA', '-U3', '-ON#B')
+                          for name in ('raw', 'processed')]
+        self.assertEqual(2 * 59, len(raw.splitlines()))
+        self.assertEqual(raw, processed)
+
   def testAnglesWithOtherDraft(self):
     # The draft and the heave move the sonar with the soundings, so corrections by angle stay the same,
     # also in data like these, where the draft leaves out the heave.

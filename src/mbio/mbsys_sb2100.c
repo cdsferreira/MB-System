@@ -418,8 +418,9 @@ int mbsys_sb2100_insert(int verbose, void *mbio_ptr, void *store_ptr, int kind, 
 
 		/* put beam and pixel values
 		    into data structure - without a pulse width, as in a ping made from the values of another
-		    format, use the one that does not change the gain */
-		if (store->ping_pulse_width <= 0)
+		    format, use the one that does not change the gain - but a ping that was read without a
+		    pulse width has infinite amplitudes and stays without a pulse width */
+		if (store->ping_pulse_width <= 0 && !(namp > 0 && isinf(amp[0])))
 			store->ping_pulse_width = 5;
 		const double gain_db = store->ping_gain - store->transmitter_attenuation + 10.0 * log10(store->ping_pulse_width / 5.0) - 30.0;
 		const double gain_factor = pow(10.0, (gain_db / 20.0));
