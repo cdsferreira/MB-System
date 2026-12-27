@@ -282,6 +282,26 @@ static void runs(const QString &d) {
   SAME(get(d + "/opened.txt"), "b.mb59 ");
   CHECK(!QApplication::activeModalWidget());
 
+  /* a version that leaves out paths with a blank: they are reached through a link */
+  put(bin + "mbdatalist", "#!/bin/bash\nlist() { while read -r f rest; do if [ \"$rest\" = -1 ]; then (cd \"$(dirname \"$1\")\"; list \"$f\"); elif [ -f \"$(dirname \"$1\")/$f\" ]; then echo \"$f\"; fi; done < \"$1\"; }\nlist \"$2\"\n", true);
+  put(bin + "mbeditviz-qt", "#!/bin/bash\ncat \"$2\" > opened.txt; read -r f rest < \"$2\"; f=mbhub_runs/selection/$f; [ -f \"$f\" ] && echo e > \"$f.esf\"\n", true);
+  QDir().mkpath(d + "/two/day 2");
+  put(d + "/two/day 2/e.mb59", "x");
+  put(d + "/datalist.mb-1", "one/datalist.mb-1 -1\ntwo/c d.mb59 59\ntwo/day 2/e.mb59 59\n");
+  h->survey()->refresh();
+  wait();
+  answer("Process Only");
+  h->editFiles({d + "/two/day 2/e.mb59"});
+  wait();
+  wait();
+  CHECK(QFile::exists(d + "/two/day 2/e.mb59.esf") && !get(d + "/opened.txt").contains("day 2") && get(d + "/opened.txt").contains("e.mb59 59"));
+  CHECK(get(d + "/processed.txt").endsWith("\ne.mb59 \n"));
+  CHECK(!get(d + "/mbhub_runs/selection/edited.mb-1").contains("day 2"));
+  QFile::remove(d + "/opened.txt");
+  h->editFiles({d + "/two/c d.mb59"}); // the blank is in the name of the file
+  wait();
+  CHECK(h->notice().contains("blank in their name") && !QFile::exists(d + "/opened.txt"));
+
   /* closing the Hub leaves the editor open */
   put(bin + "mbeditviz-qt", "#!/bin/sh\nsleep 1\necho done > closed.txt\n", true);
   {

@@ -26,7 +26,9 @@
 
 #include <algorithm>
 
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -408,14 +410,52 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
   return result;
 }
 
+/* For programs that end the path at a blank: the folders with one in links without, beside the list.
+ * What they write there is in the folder itself. */
+static QString withLinks(const QString &text, const QString &folder) {
+#ifdef Q_OS_UNIX
+  static const QRegularExpression entry("^((?:[PR]:)?)([^\\n]* [^\\n]*)/([^/ \\n]+(?: [-+.\\d ]*)?)$");
+  QStringList lines = text.split('\n');
+  for (QString &line : lines) {
+    const QRegularExpressionMatch m = entry.match(line);
+    if (!m.hasMatch())
+      continue;
+    const QString target = QDir::cleanPath(QDir(folder).absoluteFilePath(m.captured(2)));
+    const QString link = "folder_" + QString::fromLatin1(QCryptographicHash::hash(target.toUtf8(), QCryptographicHash::Md5).toHex().left(8));
+    if (QFileInfo(folder + '/' + link).symLinkTarget() == target || QFile::link(target, folder + '/' + link))
+      line = m.captured(1) + link + '/' + m.captured(3);
+  }
+  return lines.join('\n');
+#else
+  Q_UNUSED(folder);
+  return text;
+#endif
+}
+
 bool writeDatalists(const Selection &selection, const QString &folder, QString *error) {
+  auto write = [error](const QString &path, const QString &text) {
+    QSaveFile f(path);
+    const QByteArray bytes = text.toUtf8();
+    if (f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit())
+      return true;
+    *error = path + ": " + f.errorString();
+    return false;
+  };
   for (const QPair<QString, QString> &d : selection.datalists) {
     const QString path = folder + '/' + d.first;
     QDir().mkpath(QFileInfo(path).path());
-    QSaveFile f(path);
-    const QByteArray text = d.second.toUtf8();
-    if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit()) {
-      *error = path + ": " + f.errorString();
+    if (!write(path, d.second))
+      return false;
+  }
+  for (const QPair<QString, QString> &d : selection.datalists) {
+    const QString path = folder + '/' + d.first;
+    int files = 0;
+    if (!filesNotRead(path, &files))
+      continue;
+    if (const QString text = withLinks(d.second, QFileInfo(path).path()); text != d.second && !write(path, text))
+      return false;
+    if (const int missed = filesNotRead(path, &files)) {
+      *error = QString("The installed version of MB-System does not read %1 of these %2 files, which have a blank in their name.").arg(missed).arg(files);
       return false;
     }
   }
