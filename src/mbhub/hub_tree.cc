@@ -189,6 +189,7 @@ void SurveyPanel::setFolder(const QString &folder) {
   datalist_.clear();
   listDatalists();
   setDatalist(folder == QDir::homePath() ? QString() : findDatalists(folder).value(0));
+  by_itself_ = true;
 }
 
 /* those of the folder, the chosen one, and a way to others */
@@ -208,6 +209,7 @@ bool SurveyPanel::setDatalist(const QString &path) {
   if (!full.isEmpty() && !QFileInfo(full).isFile())
     return false;
   datalist_ = full;
+  by_itself_ = false;
   listDatalists();
   number_++;
   showSurvey(SurveyItem());
@@ -248,8 +250,10 @@ void SurveyPanel::refresh() {
     return;
   }
   old_ = again_ = false;
-  if (datalist_.isEmpty() && folder_ != QDir::homePath() && !folder_.isEmpty()) // a run may have made one
-    if (const QString made = findDatalists(folder_).value(0); !made.isEmpty()) {
+  /* a run may have made one, or first that of the raw files and then that of the preprocessed ones */
+  if ((datalist_.isEmpty() || (by_itself_ && off_.isEmpty())) && folder_ != QDir::homePath() && !folder_.isEmpty())
+    if (const QString made = findDatalists(folder_).value(0); !made.isEmpty() && folder_ + '/' + made != datalist_) {
+      by_itself_ = true;
       datalist_ = folder_ + '/' + made;
       number_++;
       listDatalists();
@@ -595,7 +599,10 @@ void SurveyPanel::restore(const QJsonObject &state) {
     off_ << QDir::cleanPath(QDir(folder_).absoluteFilePath(v.toString()));
   const QString list = state["datalist"].toString();
   if (list.isEmpty() || !setDatalist(list))
+  {
     setDatalist(folder_ == QDir::homePath() ? QString() : findDatalists(folder_).value(0));
+    by_itself_ = true;
+  }
 }
 
 } // namespace hub

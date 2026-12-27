@@ -108,6 +108,7 @@ private:
   QPushButton *on_, *off_button_, *zoom_, *save_;
   QWidget *other_ = nullptr;
   QString folder_, datalist_;
+  bool by_itself_ = false; // the datalist was not chosen by a person: a better one takes its place
   SurveyItem survey_;
   QSet<QString> off_;
   bool busy_ = false, again_ = false, filling_ = false, old_ = true; // old_: to be read when it is shown

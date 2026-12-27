@@ -77,6 +77,9 @@ static int failures = 0;
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IONBF, 0); // also seen after a crash
   QApplication app(argc, argv);
+  QTemporaryDir own_settings;
+  if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
+    qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
   QTimer watchdog; // started again when the test goes on to its next part
   QObject::connect(&watchdog, &QTimer::timeout, [] {
     printf("no progress for 10 s\n");

@@ -1295,6 +1295,17 @@ bool HubWidget::processFiles(const QStringList &files, bool grid) {
   return start(step >= 0 ? QVector<int>{at, at + 1} : QVector<int>{at});
 }
 
+/* the raw files among these that no program can edit yet: they have no statistics */
+static QStringList notToEdit(const SurveyItem &item, const QStringList &files) {
+  QStringList found;
+  if (item.kind == SurveyItem::Kind::File && (item.state == FileState::Raw || item.state == FileState::Preprocessed) && files.contains(item.path) &&
+      !QFileInfo::exists(item.path + ".inf"))
+    found << item.path;
+  for (const SurveyItem &i : item.items)
+    found += notToEdit(i, files);
+  return found;
+}
+
 void HubWidget::editFiles(const QStringList &files) {
   const QString program = QStandardPaths::findExecutable("mbeditviz-qt");
   QString error;
@@ -1308,6 +1319,10 @@ void HubWidget::editFiles(const QStringList &files) {
     error = "mbeditviz-qt was not found on this computer.";
   else if (s.datalists.first().second.isEmpty())
     error = "These files are not there.";
+  else if (const QStringList raw = notToEdit(survey_->survey(), files); !raw.isEmpty()) {
+    error = raw.size() == 1 ? QFileInfo(raw.first()).fileName() + " is a raw file, as it came from the sonar. " : QString("%1 of these are raw files, as they came from the sonar. ").arg(raw.size());
+    error += QFileInfo::exists(preprocessedName(raw.first())) ? "Edit the preprocessed files instead: choose their datalist above the files, such as datalist.mb-1." : "They have to be preprocessed before they can be edited.";
+  }
   if (!error.isEmpty() || !writeDatalists(s, folder_, &error)) {
     showNotice(error);
     return;

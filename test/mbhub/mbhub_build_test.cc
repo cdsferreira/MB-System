@@ -87,6 +87,9 @@ static void answer(const QString &search, bool accept = true, int *rows = nullpt
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IONBF, 0);
   QApplication app(argc, argv);
+  QTemporaryDir own_settings;
+  if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
+    qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
   QTimer::singleShot(10000, [] {
     printf("no end after 10 s\n");
     fflush(stdout);

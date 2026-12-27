@@ -58,6 +58,9 @@ using Values = QHash<QString, QString>;
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  QTemporaryDir own_settings;
+  if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
+    qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
   QTimer::singleShot(30000, [] {
     printf("no end after 30 s\n");
     fflush(stdout);

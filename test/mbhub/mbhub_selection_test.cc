@@ -340,6 +340,39 @@ static void runs(const QString &d) {
   CHECK(get(d + "/processed.txt").endsWith("\nc d.mb59 \n"));
   h->setAfterEdit(HubWidget::AfterEdit::Ask);
 
+  /* a script that lists the raw files first: the panel goes on to the datalist made after it */
+  {
+    const QString n = QFileInfo(d).path() + "/new";
+    QDir().mkpath(n);
+    put(n + "/a.all", "x");
+    h->newScript("#!/bin/bash\nls\n", n);
+    wait();
+    CHECK(h->survey()->datalist().isEmpty());
+    put(n + "/datalist_raw.mb-1", "a.all 58\n");
+    h->checkFiles();
+    wait();
+    CHECK(h->survey()->datalist().endsWith("/datalist_raw.mb-1"));
+    QFile::remove(d + "/opened.txt");
+    h->editFiles({n + "/a.all"}); // the editor cannot read it
+    CHECK(h->notice().contains("a.all is a raw file") && h->notice().contains("have to be preprocessed"));
+    put(n + "/a.mb59", "x");
+    h->checkFiles();
+    wait();
+    h->editFiles({n + "/a.all"});
+    CHECK(h->notice().contains("Edit the preprocessed files instead"));
+    put(n + "/datalist.mb-1", "a.mb59 59\n");
+    h->checkFiles();
+    wait();
+    CHECK(h->survey()->datalist().endsWith("/datalist.mb-1") && h->survey()->survey().items.value(0).name == "a.mb59");
+    /* one that a person has chosen stays */
+    CHECK(h->survey()->setDatalist(n + "/datalist_raw.mb-1"));
+    h->checkFiles();
+    wait();
+    CHECK(h->survey()->datalist().endsWith("/datalist_raw.mb-1"));
+    w.open(d + "/s.sh");
+    wait();
+  }
+
   /* closed without edits: no question */
   put(d + "/noedit", "");
   QFile::remove(d + "/opened.txt");
@@ -466,6 +499,9 @@ int main(int argc, char **argv) {
     _Exit(2);
   });
   watchdog.start(60000);
+  QTemporaryDir own_settings;
+  if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
+    qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
   QTemporaryDir dir;
   const QString d = QFileInfo(dir.path()).canonicalFilePath();
   scripts(d + "/scripts");
