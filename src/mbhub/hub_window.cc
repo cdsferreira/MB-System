@@ -26,6 +26,9 @@
 
 #include <memory>
 
+#include <QTimer>
+#include <QLocale>
+#include <QCoreApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDockWidget>
@@ -64,6 +67,10 @@ constexpr int kPanels = 2; // another number when there are other panels: the pl
 HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget) {
   setCentralWidget(hub_);
   setAcceptDrops(true);
+  watchProgram(QCoreApplication::applicationFilePath());
+  auto *again = new QTimer(this);
+  connect(again, &QTimer::timeout, this, &HubWindow::checkProgram);
+  again->start(15000);
   resize(1440, 900);
   files_ = new QDockWidget("Survey Files", this);
   files_->setObjectName("survey"); // for saveState()
@@ -126,6 +133,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   redo->setShortcut(QKeySequence::Redo);
   edit->addSeparator();
   QAction *add = edit->addAction("Add &Step...", QKeySequence("Ctrl+E"), hub_, &HubWidget::chooseStep);
+  QAction *before = edit->addAction("Add Step &Before...", QKeySequence("Ctrl+Shift+E"), hub_, &HubWidget::chooseStepBefore);
   QAction *twice = edit->addAction("&Duplicate Step", QKeySequence("Ctrl+D"), hub_, &HubWidget::duplicateSelected);
   QAction *as_text = edit->addAction("Edit Step as &Text...", hub_, &HubWidget::editSelected);
   QAction *earlier = edit->addAction("Run Step &Earlier", QKeySequence("Ctrl+Up"), hub_, [this] { hub_->moveSelected(-1); });
@@ -250,14 +258,14 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   hub_->setSimple(!settings()->value("advanced").toBool());
   showMode();
 
-  auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, twice, as_text, earlier, later, off, remove] {
+  auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, before, twice, as_text, earlier, later, off, remove] {
     const bool open = hub_->isOpen(), running = hub_->isRunning();
     for (QAction *a : {save_action, save_as, as_template, image})
       a->setEnabled(open);
     zones->setEnabled(open && !running);
     for (QAction *a : {now, all, from, one, zone, onward})
       a->setEnabled(open && !running && Runner::supported());
-    for (QAction *a : {add, twice, as_text, earlier, later, off, remove})
+    for (QAction *a : {add, before, twice, as_text, earlier, later, off, remove})
       a->setEnabled(open && !running);
     for (QAction *a : {survey, unlock})
       a->setEnabled(open && !running);
@@ -344,8 +352,23 @@ void HubWindow::changeEvent(QEvent *event) {
   QMainWindow::changeEvent(event);
   if (event->type() == QEvent::ActivationChange && isActiveWindow() && hub_ && (!looked_.isValid() || looked_.elapsed() > 2000)) {
     looked_.start();
+    checkProgram();
     hub_->checkFiles();
   }
+}
+
+void HubWindow::watchProgram(const QString &path) {
+  program_ = path;
+  program_date_ = QFileInfo(path).lastModified();
+}
+
+/* An open window goes on with the version that it was started with. */
+void HubWindow::checkProgram() {
+  const QFileInfo now(program_);
+  if (!now.isFile() || now.lastModified() == program_date_) // not there: it is just being written
+    return;
+  hub_->setWarning(QString("This window is an older version: the MB-System Central Hub was updated on %1. Save your script, close the window and open the Hub again.")
+                       .arg(QLocale::c().toString(now.lastModified(), "d MMMM yyyy 'at' HH:mm")));
 }
 
 void HubWindow::closeEvent(QCloseEvent *event) {

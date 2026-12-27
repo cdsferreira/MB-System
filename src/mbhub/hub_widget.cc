@@ -181,8 +181,20 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(tabs_, &QTabWidget::currentChanged, this, [this] { results_panel_->sizeSlider()->setVisible(tabs_->currentWidget() == results_panel_); });
   connect(tabs_, &QTabWidget::currentChanged, this, &HubWidget::showFiles);
 
-  add_step_ = new QPushButton("Add Step...");
-  add_step_->setToolTip("Adds a step after the selected one.\nAlso: double-click the empty canvas, or pull a wire from a file to it.");
+  add_step_ = new QToolButton;
+  add_step_->setText("Add Step...");
+  add_step_->setPopupMode(QToolButton::MenuButtonPopup);
+  add_step_->setToolTip("Adds a step after the selected one, or after the last. The arrow also adds it before the selected one, or before the first.\nAlso: double-click the empty canvas, or pull a wire from a file to it.");
+  auto *where = new QMenu(add_step_);
+  where->addAction("Add Step Before...", this, &HubWidget::chooseStepBefore);
+  where->addAction("Add Step After...", this, &HubWidget::chooseStep);
+  add_step_->setMenu(where);
+  warning_ = new QLabel;
+  warning_->setWordWrap(true);
+  warning_->setTextFormat(Qt::PlainText);
+  warning_->setContentsMargins(10, 6, 10, 6);
+  warning_->setStyleSheet("background: #ffc107; color: #202020; font-weight: bold");
+  warning_->hide();
   notice_ = new QLabel;
   notice_->setWordWrap(true);
   notice_->setTextFormat(Qt::PlainText);
@@ -279,11 +291,12 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   both->setSizes({980, 420});
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
+  layout->addWidget(warning_);
   layout->addLayout(bar);
   layout->addWidget(notice_);
   layout->addWidget(both, 1);
 
-  connect(add_step_, &QPushButton::clicked, this, &HubWidget::chooseStep);
+  connect(add_step_, &QToolButton::clicked, this, &HubWidget::chooseStep);
   /* these replace the workflow: not inside the mouse event of the canvas */
   connect(canvas_, &Canvas::connectRequested, this, &HubWidget::connectSteps, Qt::QueuedConnection);
   connect(canvas_, &Canvas::deleteRequested, this, &HubWidget::deleteSelected, Qt::QueuedConnection);
@@ -772,8 +785,8 @@ void HubWidget::replaceText(const QString &text, const QVector<int> &from, const
   emit changed();
 }
 
-bool HubWidget::addStep(int after, const QString &text, int from, int from_pin, const QPointF *at) {
-  Edit e = workflow_->insertStep(after, text);
+bool HubWidget::addStep(int after, const QString &text, int from, int from_pin, const QPointF *at, bool before) {
+  Edit e = before ? workflow_->insertBefore(after + 1, text) : workflow_->insertStep(after, text);
   const int added = after + 1;
   /* the file of the wire, or of the selected step if it fits; a failure of the latter does not matter */
   QString problem;
@@ -810,6 +823,33 @@ bool HubWidget::addStep(int after, const QString &text, int from, int from_pin, 
 bool HubWidget::addCommand(int after, const QString &command, int from, int from_pin, const QPointF *at) {
   return addStep(after, workflow_->newStep(command, options_->style()), from, from_pin, at);
 }
+
+bool HubWidget::addCommandBefore(int node, const QString &command) {
+  return addStep(node - 1, workflow_->newStep(command, options_->style()), -1, -1, nullptr, true);
+}
+
+void HubWidget::chooseStepBefore() {
+  if (isRunning() || !open_ || workflow_->nodes().isEmpty()) {
+    chooseStep(); // says why not, or adds the first one
+    return;
+  }
+  const QVector<int> selected = canvas_->selectedNodes();
+  const int node = selected.isEmpty() ? 0 : *std::min_element(selected.begin(), selected.end());
+  AddDialog dialog(catalog_, QString(), this);
+  if (dialog.exec() != QDialog::Accepted)
+    return;
+  if (!dialog.command().isEmpty())
+    addCommandBefore(node, dialog.command());
+  else
+    addStep(node - 1, dialog.text(), -1, -1, nullptr, true);
+}
+
+void HubWidget::setWarning(const QString &text) {
+  warning_->setText(text);
+  warning_->setVisible(!text.isEmpty());
+}
+
+QString HubWidget::warning() const { return warning_->text(); }
 
 void HubWidget::chooseStep() { chooseStepAt(nullptr, -1, -1); }
 
@@ -1114,6 +1154,7 @@ void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
     menu.addAction("Run This Step", this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
     menu.addAction("Run From Here", this, &HubWidget::runFromSelected)->setEnabled(can && Runner::supported());
     menu.addSeparator();
+    menu.addAction("Add Step Before...", this, &HubWidget::chooseStepBefore)->setEnabled(can);
     menu.addAction("Add Step After...", this, &HubWidget::chooseStep)->setEnabled(can);
     if (!simple_)
       menu.addAction("Duplicate", this, &HubWidget::duplicateSelected)->setEnabled(can);

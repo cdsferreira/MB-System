@@ -313,6 +313,19 @@ Edit Workflow::insertStep(int after, const QString &text) const {
   return written(list, tail, *this);
 }
 
+Edit Workflow::insertBefore(int node, const QString &text) const {
+  QVector<Piece> list = pieces(script_), added = newPieces(text);
+  if (added.isEmpty())
+    return failed(kNoCommand);
+  const int at = nodes_[node].statement;
+  /* the name of a zone and what else stands above stays above; the comment of the step stays with it */
+  added.first().head.prepend(list[at].head);
+  list[at].head.clear();
+  for (int i = 0; i < added.size(); i++)
+    list.insert(at + i, added[i]);
+  return written(list, script_.tail, *this);
+}
+
 Edit Workflow::removeStep(int node) const {
   QVector<Piece> list = pieces(script_);
   const int at = nodes_[node].statement;

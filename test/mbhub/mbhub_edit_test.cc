@@ -158,6 +158,12 @@ static void every(const QString &name, const QString &text) {
     CHECK(twice.ok() && twice.from.size() == n + 1 && twice.from[i + 1] == -1);
     if (twice.ok())
       CHECK(lines(read(twice.text).removeStep(i + 1).text) == lines(text));
+    const Edit above = w.insertBefore(i, "pwd");
+    CHECK(above.ok() && above.from.size() == n + 1 && above.from[i] == -1 && (i == 0 || above.from[i - 1] == i - 1));
+    if (above.ok()) {
+      const Workflow more = read(above.text);
+      CHECK(more.zoneOf(i) == w.zoneOf(i) && lines(more.removeStep(i).text) == lines(text));
+    }
     const Edit same = w.replaceStep(i, step(w, i));
     SAME(same.text, text);
   }
@@ -187,6 +193,13 @@ int main(int argc, char **argv) {
   SAME(w.removeStep(0).text, "#!/bin/bash\n# my script\n\n# first\n\n#\n# second\n#\nls \\\n  b\nls c");
   SAME(w.insertStep(-1, "pwd").text, "#!/bin/bash\n# my script\n\npwd\n# first\nls a # one\n\n#\n# second\n#\nls \\\n  b\nls c");
   SAME(w.insertStep(2, "pwd").text, t + "\npwd\n");
+  SAME(w.insertBefore(0, "pwd").text, "#!/bin/bash\n# my script\n\npwd\n# first\nls a # one\n\n#\n# second\n#\nls \\\n  b\nls c");
+  SAME(w.insertBefore(1, "# new\npwd").text, "#!/bin/bash\n# my script\n\n# first\nls a # one\n\n# new\npwd\n#\n# second\n#\nls \\\n  b\nls c");
+  /* below the settings, in the zone of the step, and on one line with others */
+  SAME(read("#!/bin/bash\nA=1\n#zone# One\nls $A\n#zone# Two\nls b\n").insertBefore(0, "echo $A").text, "#!/bin/bash\nA=1\n#zone# One\necho $A\nls $A\n#zone# Two\nls b\n");
+  SAME(read("#zone# One\nls a\n#zone# Two\nls b\n").insertBefore(1, "pwd").text, "#zone# One\nls a\n#zone# Two\npwd\nls b\n");
+  SAME(read("ls a; ls b\n").insertBefore(1, "pwd").text, "ls a; pwd\nls b\n");
+  CHECK(w.insertBefore(1, "pwd").from == QVector<int>({0, -1, 1, 2}) && !w.insertBefore(0, "# only a comment").ok());
   SAME(w.insertStep(0, "# new\npwd; ls d").text, QString(t).replace("# one\n", "# one\n# new\npwd; ls d\n"));
   SAME(read("").insertStep(-1, "pwd").text, "pwd\n");
   SAME(read("#!/bin/bash\n").insertStep(-1, "pwd").text, "#!/bin/bash\npwd\n");

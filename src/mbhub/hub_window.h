@@ -25,6 +25,7 @@
 #ifndef HUB_WINDOW_H_
 #define HUB_WINDOW_H_
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QMainWindow>
 
@@ -40,6 +41,8 @@ public:
   explicit HubWindow(QWidget *parent = nullptr);
   bool open(const QString &path); // shows a message if it fails
   HubWidget *hub() const { return hub_; }
+  void watchProgram(const QString &path); // warns when this file is replaced; at first the program itself
+  void checkProgram();
 
 protected:
   void closeEvent(QCloseEvent *event) override;
@@ -59,6 +62,8 @@ private:
   QDockWidget *map_;
   QDockWidget *files_; // the files of the survey, also on another screen
   QElapsedTimer looked_; // for changes of the files
+  QString program_;
+  QDateTime program_date_;
 };
 
 } // namespace hub

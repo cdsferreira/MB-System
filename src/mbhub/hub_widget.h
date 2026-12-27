@@ -100,8 +100,11 @@ public:
   const QUndoStack *undoStack() const { return undo_; } // to change it: undo() and redo()
 
   /* Changes of the steps, each with undo. They return false and show why if not possible. */
-  bool addStep(int after, const QString &text, int from = -1, int from_pin = -1, const QPointF *at = nullptr);
+  bool addStep(int after, const QString &text, int from = -1, int from_pin = -1, const QPointF *at = nullptr, bool before = false);
   bool addCommand(int after, const QString &command, int from = -1, int from_pin = -1, const QPointF *at = nullptr);
+  bool addCommandBefore(int node, const QString &command);
+  void setWarning(const QString &text); // stays above all else
+  QString warning() const;
   bool connectSteps(int from, int from_pin, int to, int to_pin);
   bool disconnectWire(int wire);
   bool moveSelected(int by);
@@ -118,7 +121,8 @@ public:
   QString notice() const; // the message shown above the workflow
 
 public slots:
-  void chooseStep(); // asks which one, and adds it after the selected step
+  void chooseStep(); // asks which one, and adds it after the selected step, or after the last one
+  void chooseStepBefore(); // before the selected step, or before the first one
   void deleteSelected();
   void switchSelected(); // off, or on again if all are off
   bool selectedAreOff() const;
@@ -228,7 +232,8 @@ private:
   QPushButton *stop_, *change_folder_;
   QCheckBox *stop_at_error_;
   QLabel *folder_label_, *notice_;
-  QPushButton *add_step_;
+  QToolButton *add_step_;
+  QLabel *warning_;
 };
 
 } // namespace hub

@@ -113,6 +113,40 @@ int main(int argc, char **argv) {
     answer("mbpreprocess", false);
     hub->chooseStep();
     CHECK(hub->workflow().nodes().size() == 1);
+    /* before the first step, without and with a selected one */
+    c->selectNode(-1);
+    answer("mbinfo");
+    hub->chooseStepBefore();
+    CHECK(hub->workflow().nodes().size() == 2 && hub->workflow().nodes()[0].command == "mbinfo" && c->selectedNode() == 0);
+    CHECK(!QRectF(hub->workflow().nodes()[0].position, QSizeF(180, 60)).intersects(QRectF(hub->workflow().nodes()[1].position, QSizeF(180, 60))));
+    hub->undo();
+    c->selectNode(0);
+    answer("mbinfo");
+    hub->chooseStepBefore();
+    CHECK(hub->workflow().nodes().size() == 2 && hub->workflow().nodes()[1].command == "mbm_makedatalist");
+    hub->undo();
+    c->selectNode(0);
+    CHECK(text() == "#!/bin/bash\nmbm_makedatalist -S.all\n");
+    /* the program was replaced while the window is open */
+    {
+      const QString program = dir.filePath("program");
+      auto write = [&program](const QByteArray &t, int seconds) {
+        QFile f(program);
+        CHECK(f.open(QIODevice::WriteOnly) && f.write(t) == t.size() && f.flush() && f.setFileTime(QDateTime::currentDateTime().addSecs(seconds), QFileDevice::FileModificationTime));
+      };
+      write("old", -100);
+      window.watchProgram(program);
+      window.checkProgram();
+      CHECK(hub->warning().isEmpty());
+      QFile::remove(program); // just being written
+      window.checkProgram();
+      CHECK(hub->warning().isEmpty());
+      write("new", 0);
+      window.checkProgram();
+      CHECK(hub->warning().contains("older version"));
+      hub->setWarning({});
+      window.watchProgram(program);
+    }
     /* a wire that ends on the empty canvas asks for the next step: only the commands that can read it */
     int rows = 0;
     answer("", false, &rows);

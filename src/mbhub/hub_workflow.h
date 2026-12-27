@@ -150,6 +150,8 @@ public:
   /* the steps whose text uses it, directly or through another setting */
   QVector<int> usersOf(int setting) const;
   Edit insertStep(int after, const QString &text) const; // after -1: at the start
+  /* right above a step: below the settings, and in the same zone */
+  Edit insertBefore(int node, const QString &text) const;
   Edit removeStep(int node) const;
   Edit switchSteps(const QVector<int> &nodes, bool on) const;
   Edit moveStep(int node, int to) const;                 // to: its new place in the running order
