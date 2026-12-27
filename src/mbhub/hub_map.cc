@@ -27,6 +27,7 @@
 #include <cmath>
 #include <limits>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -153,6 +154,30 @@ QRgb haxby(double f) {
   return qRgb(mix(0), mix(1), mix(2));
 }
 
+QColor mixed(const QVector<QColor> &ramp, double f) {
+  const double x = qBound(0.0, f, 1.0) * (ramp.size() - 1);
+  const int i = qMin(int(ramp.size()) - 2, int(x));
+  auto mix = [&](int a, int b) { return int(a + (b - a) * (x - i) + 0.5); };
+  return QColor(mix(ramp[i].red(), ramp[i + 1].red()), mix(ramp[i].green(), ramp[i + 1].green()), mix(ramp[i].blue(), ramp[i + 1].blue()));
+}
+
+const QVector<QColor> &changeRamp() { // smaller, the same, larger
+  static const QVector<QColor> c = {QColor(20, 80, 160), QColor(120, 175, 220), QColor(250, 250, 250), QColor(240, 140, 110), QColor(165, 15, 35)};
+  return c;
+}
+const QColor kOnlyOne(150, 155, 160);
+
+void paintChanges(MapLayer *l) {
+  l->image = QImage(l->columns, l->rows, QImage::Format_ARGB32_Premultiplied);
+  for (int y = 0; y < l->rows; y++) {
+    QRgb *line = reinterpret_cast<QRgb *>(l->image.scanLine(y));
+    for (int x = 0; x < l->columns; x++) {
+      const float v = l->values[qsizetype(y) * l->columns + x];
+      line[x] = std::isnan(v) ? 0 : std::isinf(v) ? kOnlyOne.rgb() : mixed(changeRamp(), (v - l->low) / (l->high - l->low)).rgb();
+    }
+  }
+}
+
 /* light from the northwest */
 void paint(MapLayer *l, MapColors colors) {
   const int nx = l->columns, ny = l->rows;
@@ -267,9 +292,9 @@ float MapLayer::valueAt(QPointF at) const {
   return values[y * columns + x];
 }
 
-MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel) {
+MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before) {
   MapLayer l;
-  GridInfo g;
+  GridInfo g, b;
   if (!readInfo(grid, temporary, cancel, &g, &l.error))
     return l;
   l.whole = QRectF(QPointF(g.west, g.south), QPointF(g.east, g.north));
@@ -284,8 +309,15 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
   const double first = g.west, bottom = g.south;
   auto down = [](double v, double from, double step) { return from + std::floor((v - from) / step) * step; };
   auto up = [](double v, double from, double step) { return from + std::ceil((v - from) / step) * step; };
-  const double west = qMax(g.west, down(area.left() + shift, first, g.dx)), east = qMin(g.east, up(area.right() + shift, first, g.dx));
-  const double south = qMax(g.south, down(area.top(), bottom, g.dy)), north = qMin(g.north, up(area.bottom(), bottom, g.dy));
+  double west = qMax(g.west, down(area.left() + shift, first, g.dx)), east = qMin(g.east, up(area.right() + shift, first, g.dx));
+  double south = qMax(g.south, down(area.top(), bottom, g.dy)), north = qMin(g.north, up(area.bottom(), bottom, g.dy));
+  if (!before.isEmpty()) { // only where both are
+    if (!readInfo(before, temporary, cancel, &b, &l.error))
+      return l;
+    const double x = g.dx * 0.01, y = g.dy * 0.01;
+    west = qMax(west, up(b.west - x, first, g.dx)), east = qMin(east, down(b.east + x, first, g.dx));
+    south = qMax(south, up(b.south - y, bottom, g.dy)), north = qMin(north, down(b.north + y, bottom, g.dy));
+  }
   if (!(east - west > g.dx * 0.5) || !(north - south > g.dy * 0.5)) {
     l.error = "it does not cover this area";
     return l;
@@ -314,6 +346,39 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
       const double x = p.pixels ? 0 : p.dx / 2, y = p.pixels ? 0 : p.dy / 2;
       l.area = QRectF(QPointF(p.west - shift - x, p.south - y), QPointF(p.east - shift + x, p.north + y));
       l.low = low, l.high = high;
+      if (!before.isEmpty()) { // its values at the same places
+        const QString old = part + ".before.grd";
+        gmt({"grdsample", before, "-R" + part, "-nn", "-G" + old}, temporary, cancel, &l.error);
+        const QByteArray o = l.error.isEmpty() ? gmt({"grd2xyz", old, "-ZTLf"}, temporary, cancel, &l.error) : QByteArray();
+        QFile::remove(old);
+        if (l.error.isEmpty() && o.size() != z.size())
+          l.error = "GMT gave another number of values";
+        if (l.error.isEmpty()) {
+          l.difference = true;
+          QVector<float> values(l.values.size()), sizes;
+          memcpy(values.data(), o.constData(), size_t(o.size()));
+          for (qsizetype i = 0; i < values.size(); i++) {
+            float &v = l.values[i];
+            if (std::isnan(v) != std::isnan(values[i]))
+              v = std::numeric_limits<float>::infinity();
+            else
+              v -= values[i];
+            if (std::isfinite(v) && v != 0)
+              sizes << std::abs(v);
+          }
+          if (!(low < high) && !sizes.isEmpty()) { // a few large ones do not hide the others
+            const auto most = sizes.begin() + (sizes.size() - 1) * 98 / 100;
+            std::nth_element(sizes.begin(), most, sizes.end());
+            l.high = *most;
+            l.low = -l.high;
+          }
+          else if (!(low < high))
+            l.low = -1, l.high = 1;
+          paintChanges(&l);
+        }
+        QFile::remove(part);
+        return l;
+      }
       if (!(low < high)) {
         l.low = colors == MapColors::Haxby ? g.low : p.low;
         l.high = colors == MapColors::Haxby ? g.high : p.high;
@@ -323,6 +388,108 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
   }
   QFile::remove(part);
   return l;
+}
+
+/*--------------------------------------------------------------------*/
+
+static void filesOf(const SurveyItem &item, QVector<const SurveyItem *> *files) {
+  if (item.kind == SurveyItem::Kind::File && item.state != FileState::Missing)
+    *files << &item;
+  for (const SurveyItem &i : item.items)
+    filesOf(i, files);
+}
+
+QHash<QString, LineLook> lineLooks(const SurveyItem &survey, LineColors colors, MapLegend *legend) {
+  QHash<QString, LineLook> looks;
+  QVector<const SurveyItem *> files;
+  filesOf(survey, &files);
+  *legend = {};
+  for (const SurveyItem *f : files)
+    looks[f->path].note = f->note;
+  const QVector<QColor> viridis = {QColor(68, 1, 84), QColor(59, 82, 139), QColor(33, 145, 140), QColor(94, 201, 98), QColor(253, 231, 37)};
+  const QColor unknown(125, 130, 135);
+  bool any_unknown = false;
+  auto leave = [&](const SurveyItem *f) {
+    looks[f->path].color = unknown;
+    looks[f->path].about = "not known";
+    any_unknown = true;
+  };
+  if (colors == LineColors::State) {
+    legend->title = "State";
+    const QVector<QPair<QColor, QString>> kinds = {{QColor(30, 140, 60), "processed"}, {QColor(250, 170, 0), "to process"}, {QColor(205, 70, 0), "out of date"}, {QColor(70, 110, 190), "not processed"}};
+    bool used[4] = {};
+    for (const SurveyItem *f : files) {
+      const int k = f->state == FileState::Processed ? 0 : f->state == FileState::Edited ? 1 : f->state == FileState::Outdated ? 2 : 3;
+      used[k] = true;
+      looks[f->path].color = kinds[k].first;
+      looks[f->path].about = stateName(f->state);
+    }
+    for (int k = 0; k < 4; k++)
+      if (used[k])
+        legend->entries << kinds[k];
+  }
+  else if (colors == LineColors::Day) {
+    legend->title = "Day (UTC)";
+    QList<QDate> days;
+    for (const SurveyItem *f : files)
+      if (f->start.isValid() && !days.contains(f->start.date()))
+        days << f->start.date();
+    std::sort(days.begin(), days.end());
+    const QVector<QColor> few = {QColor(0, 114, 178), QColor(230, 159, 0), QColor(0, 158, 115), QColor(204, 121, 167), QColor(86, 180, 233), QColor(213, 94, 0), QColor(240, 228, 66)};
+    const bool list = days.size() <= few.size();
+    for (const SurveyItem *f : files) {
+      const qsizetype d = f->start.isValid() ? days.indexOf(f->start.date()) : -1;
+      if (d < 0) {
+        leave(f);
+        continue;
+      }
+      looks[f->path].color = list ? few[d] : mixed(viridis, double(d) / (days.size() - 1));
+      looks[f->path].about = days[d].toString("yyyy-MM-dd");
+    }
+    if (list)
+      for (int d = 0; d < days.size(); d++)
+        legend->entries << qMakePair(few[d], days[d].toString("yyyy-MM-dd"));
+    else {
+      legend->ramp = viridis;
+      legend->low = days.first().toString("yyyy-MM-dd");
+      legend->high = days.last().toString("yyyy-MM-dd");
+    }
+  }
+  else if (colors == LineColors::Depth || colors == LineColors::Flagged) {
+    const bool depth = colors == LineColors::Depth;
+    legend->title = depth ? "Depth in m" : "Flagged beams";
+    QVector<double> values;
+    for (const SurveyItem *f : files)
+      if (const double v = depth ? f->depth : f->flagged; v >= 0)
+        values << v;
+    std::sort(values.begin(), values.end());
+    double low = depth ? values.value(0) : 0, high = values.isEmpty() ? 0 : values.last();
+    /* one bad file does not take the colours from the others */
+    const double most = values.isEmpty() ? 0 : values[(values.size() - 1) * 95 / 100];
+    const bool cut = !depth && most >= 1 && high > 2 * most;
+    if (cut)
+      high = most;
+    if (!depth)
+      high = qMax(high, 1.0);
+    const QVector<QColor> ramp = depth ? QVector<QColor>(viridis.rbegin(), viridis.rend()) : QVector<QColor>{QColor(255, 235, 150), QColor(253, 141, 60), QColor(220, 30, 30), QColor(100, 0, 40)};
+    for (const SurveyItem *f : files) {
+      const double v = depth ? f->depth : f->flagged;
+      if (v < 0) {
+        leave(f);
+        continue;
+      }
+      looks[f->path].color = mixed(ramp, high > low ? (v - low) / (high - low) : 0);
+      looks[f->path].about = depth ? QString("about %1 m deep").arg(v, 0, 'f', 0) : QString("%1 % flagged").arg(v, 0, 'f', 1);
+    }
+    if (!values.isEmpty()) {
+      legend->ramp = ramp;
+      legend->low = depth ? QString::number(low, 'f', 0) : QString("0 %");
+      legend->high = depth ? QString::number(high, 'f', 0) : QString("%1 %%2").arg(high, 0, 'f', high < 10 ? 1 : 0).arg(cut ? " or more" : "");
+    }
+  }
+  if (any_unknown)
+    legend->entries << qMakePair(unknown, QString("not known"));
+  return looks;
 }
 
 /*--------------------------------------------------------------------*/
@@ -372,6 +539,12 @@ void MapView::setLines(const QVector<Line> &lines) {
 void MapView::setSwitchedOff(const QSet<QString> &off) {
   for (Line &l : lines_)
     l.on = !off.contains(l.path);
+  update();
+}
+
+void MapView::setLooks(const QHash<QString, LineLook> &looks, const MapLegend &legend) {
+  looks_ = looks;
+  legend_ = legend;
   update();
 }
 
@@ -547,13 +720,20 @@ void MapView::mouseMoveEvent(QMouseEvent *event) {
   QString text = degrees(p.y(), false) + "  " + degrees(p.x(), true);
   for (int i : {1, 0})
     if (const float v = layers_[i].valueAt(p); !std::isnan(v)) {
-      text += QString("  %1").arg(v, 0, 'f', std::abs(v) < 100 ? 2 : 1);
+      const QString number = QString::number(v, 'f', std::abs(v) < 100 ? 2 : 1);
+      text += layers_[i].difference ? (std::isinf(v) ? QString("  only in one of the grids") : "  changed by " + (v > 0 ? '+' + number : number)) : "  " + number;
       break;
     }
   const QString line = lineAt(at);
   setCursor(line.isEmpty() ? Qt::ArrowCursor : Qt::PointingHandCursor);
   if (!line.isEmpty())
-    text += "  " + QFileInfo(line).fileName();
+  {
+    const LineLook look = looks_.value(line);
+    text += "  " + QFileInfo(line).fileName() + (look.about.isEmpty() ? QString() : ", " + look.about) + (look.note.isEmpty() ? QString() : ": " + look.note);
+    setToolTip(look.note);
+  }
+  else
+    setToolTip({});
   emit pointed(text);
 }
 
@@ -670,7 +850,8 @@ void MapView::paintEvent(QPaintEvent *) {
     }
   }
 
-  /* off, on, selected: the later ones are drawn on top */
+  /* off, on, selected: the later ones are drawn on top. Those that are off have no colour. */
+  const bool colored = !legend_.isEmpty();
   for (int pass = 0; pass < 3; pass++)
     for (const Line &l : lines_) {
       const bool chosen = selected_.contains(l.path);
@@ -683,9 +864,15 @@ void MapView::paintEvent(QPaintEvent *) {
       if (!s.boundingRect().adjusted(-5, -5, 5, 5).intersects(rect()))
         continue;
       const Qt::PenStyle style = l.on ? Qt::SolidLine : Qt::DashLine;
-      const QColor color = chosen ? QColor(225, 60, 0) : l.on ? QColor(20, 25, 35) : QColor(110, 115, 120);
-      const qreal width = chosen ? 3.2 : l.on ? 1.6 : 1.2;
-      p.setPen(QPen(QColor(255, 255, 255, chosen ? 230 : 150), width + 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      const LineLook look = looks_.value(l.path);
+      const bool own = colored && l.on && look.color.isValid();
+      const QColor color = own ? look.color : chosen ? QColor(225, 60, 0) : l.on ? QColor(20, 25, 35) : QColor(110, 115, 120);
+      const qreal width = chosen ? 3.2 : own ? 2.6 : l.on ? 1.6 : 1.2;
+      if (own && chosen) { // it keeps its colour, between two edges
+        p.setPen(QPen(QColor(255, 255, 255, 240), width + 7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(s);
+      }
+      p.setPen(QPen(own ? QColor(20, 25, 35, 210) : QColor(255, 255, 255, chosen ? 230 : 150), width + (own && !chosen ? 1.6 : 2.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
       if (l.on || chosen)
         p.drawPolyline(s);
       p.setPen(QPen(color, width, style, Qt::RoundCap, Qt::RoundJoin));
@@ -698,6 +885,31 @@ void MapView::paintEvent(QPaintEvent *) {
       p.drawEllipse(s.first(), width + 1, width + 1);
       p.setBrush(Qt::NoBrush);
     }
+  for (const Line &l : lines_) // a small sheet of paper in the middle of a line with a note
+    if (!l.points.isEmpty() && !looks_.value(l.path).note.isEmpty()) {
+      const QPointF at = toScreen(l.points[l.points.size() / 2]);
+      p.setPen(QPen(QColor(60, 50, 20), 1.2));
+      p.setBrush(QColor(255, 240, 130));
+      p.drawRect(QRectF(at - QPointF(4.5, 5.5), QSizeF(9, 11)));
+      for (const double y : {-2.0, 0.5, 3.0})
+        p.drawLine(at + QPointF(-2.5, y), at + QPointF(2.5, y));
+      p.setBrush(Qt::NoBrush);
+    }
+
+  double bottom = height() - 10.0;
+  if (layers_[1].difference && !layers_[1].image.isNull()) {
+    const MapLayer &l = layers_[1];
+    MapLegend changes;
+    changes.title = "New minus before";
+    changes.ramp = changeRamp();
+    const int decimals = l.high < 1 ? 2 : l.high < 100 ? 1 : 0;
+    changes.low = QString::number(l.low, 'f', decimals);
+    changes.high = '+' + QString::number(l.high, 'f', decimals);
+    if (std::any_of(l.values.begin(), l.values.end(), [](float v) { return std::isinf(v); }))
+      changes.entries << qMakePair(kOnlyOne, QString("only in one"));
+    drawLegend(&p, changes, &bottom);
+  }
+  drawLegend(&p, legend_, &bottom);
 
   /* scale: 1, 2 or 5 times a power of ten, in the middle of the map */
   const double metre = scale_ / 111195 * std::cos(qBound(-89.0, center_.y(), 89.0) * kPi / 180) * (squeeze() / qMax(0.05, std::cos(center_.y() * kPi / 180)));
@@ -716,6 +928,44 @@ void MapView::paintEvent(QPaintEvent *) {
 }
 
 /*--------------------------------------------------------------------*/
+
+/* in the left corner; the next one goes above it */
+void MapView::drawLegend(QPainter *p, const MapLegend &g, double *bottom) const {
+  if (g.isEmpty())
+    return;
+  const QFontMetrics m = p->fontMetrics();
+  const double line = m.height() + 1, ramp = qMax(90, m.horizontalAdvance(g.low + g.high) + 14);
+  double width = m.horizontalAdvance(g.title);
+  for (const auto &e : g.entries)
+    width = qMax(width, 18.0 + m.horizontalAdvance(e.second));
+  if (!g.ramp.isEmpty())
+    width = qMax(width, ramp);
+  const double height = line * (1 + g.entries.size()) + (g.ramp.isEmpty() ? 0 : line + 12) + 8;
+  const QRectF box(8, *bottom - height, width + 12, height);
+  *bottom = box.top() - 6;
+  p->fillRect(box, QColor(255, 255, 255, 215));
+  const QColor ink(40, 45, 50);
+  p->setPen(ink);
+  double y = box.top() + 4;
+  const double x = box.left() + 6;
+  p->drawText(QRectF(x, y, width, line), Qt::AlignLeft | Qt::AlignVCenter, g.title);
+  y += line;
+  if (!g.ramp.isEmpty()) {
+    QLinearGradient colors(x, 0, x + width, 0);
+    for (int i = 0; i < g.ramp.size(); i++)
+      colors.setColorAt(double(i) / (g.ramp.size() - 1), g.ramp[i]);
+    p->fillRect(QRectF(x, y + 2, width, 8), colors);
+    y += 12;
+    p->drawText(QRectF(x, y, width, line), Qt::AlignLeft | Qt::AlignVCenter, g.low);
+    p->drawText(QRectF(x, y, width, line), Qt::AlignRight | Qt::AlignVCenter, g.high);
+    y += line;
+  }
+  for (const auto &e : g.entries) {
+    p->fillRect(QRectF(x, y + line / 2 - 3, 13, 6), e.first);
+    p->drawText(QRectF(x + 18, y, width, line), Qt::AlignLeft | Qt::AlignVCenter, e.second);
+    y += line;
+  }
+}
 
 MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporaryDir) {
   view_ = new MapView;
@@ -742,6 +992,17 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   top->addWidget(grid_, 1);
   top->addWidget(new QLabel("Below:"));
   top->addWidget(base_, 1);
+  colors_ = new QComboBox;
+  colors_->setAccessibleName("Colours of the lines");
+  colors_->setToolTip("What the colour of a line tells: depth and flagged beams are from the statistics (.inf) of the files");
+  colors_->addItems({"one colour", "by state", "by day", "by depth", "by flagged beams"});
+  changes_ = new QCheckBox("What the last run changed");
+  changes_->setToolTip("The grid minus the one before the last run that made it: red is larger now, blue smaller");
+  auto *second = new QHBoxLayout;
+  second->addWidget(new QLabel("Lines:"));
+  second->addWidget(colors_);
+  second->addWidget(changes_);
+  second->addStretch();
   auto *below = new QHBoxLayout;
   below->addWidget(position_, 1);
   below->addWidget(fit);
@@ -749,6 +1010,7 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(6, 6, 6, 6);
   layout->addLayout(top);
+  layout->addLayout(second);
   layout->addWidget(view_, 1);
   layout->addWidget(status_);
   layout->addLayout(below);
@@ -765,6 +1027,15 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   connect(fit, &QToolButton::clicked, view_, &MapView::fit);
   connect(grid_, &QComboBox::activated, this, [this] {
     open_->setEnabled(!gridShown().isEmpty());
+    updateChanges();
+    askLayer(1);
+  });
+  connect(colors_, &QComboBox::activated, this, [this](int i) {
+    colorLines();
+    emit lineColorsChanged(LineColors(i));
+  });
+  connect(changes_, &QCheckBox::toggled, this, [this] {
+    updateChanges();
     askLayer(1);
   });
   connect(base_, &QComboBox::activated, this, &MapPanel::chooseBackground);
@@ -799,7 +1070,34 @@ static void swathIn(const SurveyItem &item, QStringList *files) {
     swathIn(i, files);
 }
 
+void MapPanel::setLineColors(LineColors colors) {
+  colors_->setCurrentIndex(int(colors));
+  colorLines();
+}
+
+void MapPanel::colorLines() {
+  MapLegend legend;
+  const QHash<QString, LineLook> looks = lineLooks(survey_, LineColors(colors_->currentIndex()), &legend);
+  view_->setLooks(looks, legend);
+}
+
+QString MapPanel::earlier() const { return changes_->isChecked() ? before_.value(gridShown()) : QString(); }
+
+void MapPanel::showChanges(bool on) { changes_->setChecked(on); }
+
+void MapPanel::setSimple(bool on) {
+  simple_ = on;
+  updateChanges();
+}
+
+void MapPanel::updateChanges() {
+  changes_->setEnabled(changes_->isChecked() || before_.contains(gridShown()));
+  changes_->setVisible(!simple_ || changes_->isChecked()); // what is in use stays in view
+}
+
 void MapPanel::setSurvey(const SurveyItem &survey, const QSet<QString> &off) {
+  survey_ = survey;
+  colorLines();
   files_.clear();
   swathIn(survey, &files_);
   files_.removeDuplicates();
@@ -872,7 +1170,8 @@ void MapPanel::readLines() {
   });
 }
 
-void MapPanel::setGrids(const QStringList &grids) {
+void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> &earlier) {
+  before_ = earlier;
   const QString before = gridShown();
   const bool none = grid_->count() > 0 && grid_->currentIndex() == 0 && grid_->count() > 1; // chosen by hand
   QStringList now;
@@ -887,6 +1186,7 @@ void MapPanel::setGrids(const QStringList &grids) {
     grid_->setCurrentIndex(same > 0 ? same : none || grids.isEmpty() ? 0 : 1);
   }
   open_->setEnabled(!gridShown().isEmpty());
+  updateChanges();
   if (isVisible())
     askLayer(1);
 }
@@ -894,6 +1194,7 @@ void MapPanel::setGrids(const QStringList &grids) {
 void MapPanel::showGrid(const QString &grid) {
   if (const int i = grid_->findData(grid); i > 0)
     grid_->setCurrentIndex(i);
+  updateChanges();
 }
 
 QString MapPanel::gridShown() const { return grid_->currentData().toString(); }
@@ -935,10 +1236,11 @@ void MapPanel::askLayers() {
 }
 
 void MapPanel::askLayer(int which) {
-  const QString grid = which ? gridShown() : background_;
+  const QString grid = which ? gridShown() : background_, before = which ? earlier() : QString();
+  const QString version = before.isEmpty() ? QString() : before + QString::number(QFileInfo(before).lastModified().toMSecsSinceEpoch());
   const QRectF s = view_->shownArea();
   const QString asked = grid.isEmpty() ? QString() : QString("%1 %2 %3 %4 %5 %6 %7 %8").arg(grid).arg(QFileInfo(grid).lastModified().toMSecsSinceEpoch())
-                                                         .arg(s.left(), 0, 'g', 12).arg(s.top(), 0, 'g', 12).arg(s.width(), 0, 'g', 12).arg(s.height(), 0, 'g', 12).arg(view_->width()).arg(view_->height());
+                                                         .arg(s.left(), 0, 'g', 12).arg(s.top(), 0, 'g', 12).arg(s.width(), 0, 'g', 12).arg(s.height(), 0, 'g', 12).arg(view_->width()).arg(view_->height()) + version;
   if (asked == asked_[which] && !grid.isEmpty())
     return;
   asked_[which] = asked;
@@ -949,7 +1251,7 @@ void MapPanel::askLayer(int which) {
     return;
   }
   const QFileInfo info(grid);
-  const QString stamp = grid + QString::number(info.lastModified().toMSecsSinceEpoch());
+  const QString stamp = grid + QString::number(info.lastModified().toMSecsSinceEpoch()) + version;
   if (ranges_[which].stamp != stamp)
     ranges_[which] = {stamp, 0, 0};
   QRectF area = view_->shownArea();
@@ -961,10 +1263,10 @@ void MapPanel::askLayer(int which) {
   const Range range = ranges_[which];
   const QString temporary = temporary_->path();
   waiting_++;
-  pool_.start([this, which, number, grid, area, pixels, range, temporary] {
+  pool_.start([this, which, number, grid, before, area, pixels, range, temporary] {
     MapLayer l;
     if (!cancel_ && number == numbers_[which]) // else a newer one follows
-      l = makeLayer(grid, area, pixels, which ? MapColors::Haxby : MapColors::Grey, range.low, range.high, temporary, cancel_);
+      l = makeLayer(grid, area, pixels, which ? MapColors::Haxby : MapColors::Grey, range.low, range.high, temporary, cancel_, before);
     if (cancel_)
       return;
     QMetaObject::invokeMethod(this, [this, which, number, l] {
@@ -988,6 +1290,12 @@ void MapPanel::tell() {
   for (int i : {1, 0})
     if (const QString e = view_->layer(i).error; !e.isEmpty())
       t << QFileInfo(i ? gridShown() : background_).fileName() + ": " + e + ".";
+  if (const MapLayer &l = view_->layer(1); changes_->isChecked() && !gridShown().isEmpty()) {
+    if (earlier().isEmpty())
+      t << "No earlier version of this grid is kept yet: the grid itself is shown. The next run that makes it keeps one.";
+    else if (l.difference && std::none_of(l.values.begin(), l.values.end(), [](float v) { return std::isinf(v) || (!std::isnan(v) && v != 0); }))
+      t << "The last run changed nothing in the part that is shown.";
+  }
   status_->setText(t.join('\n'));
   status_->setVisible(!t.isEmpty());
 }

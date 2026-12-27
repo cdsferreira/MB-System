@@ -295,6 +295,12 @@ the files again during and after a run, and with the button beside the datalist.
 map: files, folders, or datalists, the first row for the whole survey. A double-click on a file
 does the same.
 .PP
+\fBNote\fP in the menu of the right mouse button, here or on the map, or a double-click in the column Note, writes a short
+note on the selected files, for instance what is still to be checked. On the map a small sheet of
+paper marks these lines. The notes are in a text file beside the datalist, \fIdatalist_notes.txt\fP
+for \fIdatalist.mb-1\fP, with a file, a tab and the note in each line. No program of MB-System reads
+it. The field above the tree also finds notes.
+.PP
 The box before a file switches it on or off; that of a folder or datalist switches all files
 in it, that of a selected file all selected ones. The menu of the right mouse button
 switches the selected files, or leaves only these on. \fBSave Datalist\fP writes a new datalist
@@ -349,6 +355,20 @@ files, and with Shift a frame. A file selected in the tree is marked on the map.
 button switches the selected files on or off. Drag moves the map, the wheel or the keys + and -
 zoom, 0 or \fBFit\fP shows all lines and all of the grid. Below the map are the position under the mouse and the
 value of the grid there.
+.PP
+\fBLines\fP chooses what the colours of the lines tell: the state of the files, the day on
+which they start (UTC), their depth, or how many beams are flagged. Depth is the mean of the first and the last
+ping, and like the flagged beams it comes from the statistics (.inf) of the processed file, or else of
+the file itself. If a few files have very many flagged beams, they share the last colour. The
+position below the map also gives the value for the line under the mouse. Lines that are off stay
+grey.
+.PP
+\fBWhat the last run changed\fP, in the advanced mode, shows the grid minus the one before the last run
+that made it: red where the values are larger now, blue where they are smaller, white where they are the same,
+grey where only one of the two grids has a value. The Hub keeps one earlier version of each grid
+up to 500 MB, in \fImbhub_runs/before\fP, also in the normal mode. If the grid got other bounds or cells, the values
+are compared where both are, with the nearest cell. The colours reach to the size that 98 % of the
+changes do not exceed.
 .PP
 \fBGrid\fP is a grid that the script made, in the colours Haxby; it is read again when a run
 has written it. \fBBelow\fP is a grid that lies under it in quiet grey, for example a GEBCO
@@ -496,6 +516,12 @@ Positions of the nodes, folded zones and the working folder (JSON).
 .TP
 .I mbhub_runs/*.txt
 Records of the runs in a working folder.
+.TP
+.I mbhub_runs/before
+Grids as they were before the last run that made them. Can be deleted.
+.TP
+.I datalist\fP_notes.txt
+Notes on the files of a datalist.
 .TP
 .I mbhub_runs/steps.json
 Which commands ran there and when. Without it all steps count as not run.

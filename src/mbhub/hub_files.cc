@@ -30,6 +30,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTimeZone>
 
 namespace hub {
@@ -100,6 +101,17 @@ void readStatistics(const QString &path, SurveyItem *item) {
   const QString t = QString::fromUtf8(f.read(20000));
   if (const QRegularExpressionMatch m = flagged.match(t); m.hasMatch())
     item->flagged = m.captured(1).toDouble();
+  /* those of the first and the last ping; the smallest and largest depth are often bad beams */
+  static const QRegularExpression depth("Lat:\\s*\\S+\\s+Depth:\\s*([\\d.]+) meters");
+  double sum = 0;
+  int depths = 0;
+  for (auto i = depth.globalMatch(t); i.hasNext();)
+    if (const double d = i.next().captured(1).toDouble(); d > 0) {
+      sum += d;
+      depths++;
+    }
+  if (depths > 0)
+    item->depth = sum / depths;
   if (const QRegularExpressionMatch m = start.match(t); m.hasMatch())
     item->start = QDateTime(QDate(m.captured(3).toInt(), m.captured(1).toInt(), m.captured(2).toInt()),
                             QTime(m.captured(4).toInt(), m.captured(5).toInt(), m.captured(6).toInt()), QTimeZone::utc());
@@ -344,7 +356,68 @@ SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel, 
     survey.why = "The datalist is not there.";
   Reader reader{cancel, {}, states};
   reader.read(&survey, 0);
+  if (states)
+    fillNotes(&survey, readNotes(survey.path));
   return survey;
+}
+
+static const char kNotesHead[] = "# Notes on swath files, written by the MB-System Central Hub: file, tab, note";
+
+QString notesFile(const QString &datalist) {
+  return (datalist.endsWith(".mb-1") ? datalist.chopped(5) : datalist) + "_notes.txt";
+}
+
+QHash<QString, QString> readNotes(const QString &datalist) {
+  QHash<QString, QString> notes;
+  QFile f(notesFile(datalist));
+  if (!f.open(QIODevice::ReadOnly))
+    return notes;
+  const QDir folder = QFileInfo(datalist).absoluteDir();
+  for (const QByteArray &line : f.read(20000000).split('\n')) {
+    const qsizetype tab = line.indexOf('\t');
+    if (tab > 0 && !line.startsWith('#'))
+      notes[QDir::cleanPath(folder.absoluteFilePath(QString::fromUtf8(line.left(tab))))] = QString::fromUtf8(line.mid(tab + 1)).trimmed();
+  }
+  return notes;
+}
+
+bool writeNote(const QString &datalist, const QStringList &files, const QString &note, QString *error) {
+  const QString path = notesFile(datalist), text = note.simplified();
+  const QDir folder = QFileInfo(datalist).absoluteDir();
+  QStringList lines;
+  if (QFile f(path); f.exists()) {
+    if (!f.open(QIODevice::ReadOnly)) {
+      *error = path + ": " + f.errorString();
+      return false;
+    }
+    lines = QString::fromUtf8(f.readAll()).split('\n');
+    if (lines.first().trimmed() != kNotesHead) {
+      *error = path + " is another file, not one with notes of the Hub.";
+      return false;
+    }
+    const QSet<QString> now(files.begin(), files.end());
+    lines.removeIf([&](const QString &l) {
+      return l.trimmed().isEmpty() || (!l.startsWith('#') && now.contains(QDir::cleanPath(folder.absoluteFilePath(l.section('\t', 0, 0)))));
+    });
+  }
+  else
+    lines << kNotesHead;
+  if (!text.isEmpty())
+    for (const QString &file : files)
+      lines << folder.relativeFilePath(file) + '\t' + text;
+  std::sort(lines.begin() + 1, lines.end());
+  const QByteArray bytes = lines.join('\n').toUtf8() + '\n';
+  QSaveFile f(path);
+  if (f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit())
+    return true;
+  *error = path + ": " + f.errorString();
+  return false;
+}
+
+void fillNotes(SurveyItem *survey, const QHash<QString, QString> &notes) {
+  survey->note = survey->kind == SurveyItem::Kind::File ? notes.value(survey->path) : QString();
+  for (SurveyItem &i : survey->items)
+    fillNotes(&i, notes);
 }
 
 SurveyCount countFiles(const SurveyItem &item, const QSet<QString> &off) {

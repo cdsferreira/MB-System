@@ -38,6 +38,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include "hub_history.h"
 #include "hub_map.h"
 #include "hub_results.h"
 #include "hub_selection.h"
@@ -331,6 +332,21 @@ static void runs(const QString &d) {
   CHECK(h->result(1).state == NodeState::Done && h->result(2).state == NodeState::Done);
   CHECK(h->result(3).state == NodeState::Warning && h->result(3).message.startsWith("left out 1 of 2 files (e.mb59)"));
   CHECK(h->notice().startsWith("Finished, but step 4 left out 1 of 2 files (e.mb59)"));
+
+  /* the grid of before a run is kept, but not by a step that failed */
+  const QString kept = earlierGrid(d + "/map.grd", d), now = get(d + "/map.grd");
+  put(d + "/map.grd", "first");
+  h->run({2});
+  wait();
+  CHECK(get(d + "/map.grd") == now && get(kept) == "first" && !QFile::exists(kept + ".new"));
+  put(d + "/fail", "");
+  h->run({2});
+  wait();
+  CHECK(h->result(2).state == NodeState::Failed && get(kept) == "first" && !QFile::exists(kept + ".new"));
+  QFile::remove(d + "/fail");
+  h->run({2});
+  wait();
+  CHECK(get(kept) == now);
 
   /* a blank in the name of the file; and an error in such a step ends the run */
   put(d + "/new.txt", "one/a.mb59 59\ntwo/c d.mb59 59\ntwo/day 2/e.mb59 59\n");

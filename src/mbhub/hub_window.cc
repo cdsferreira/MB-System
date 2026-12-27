@@ -76,6 +76,8 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   map_->setWidget(hub_->map());
   map_->setAttribute(Qt::WA_MacAlwaysShowToolWindow);
   hub_->map()->setBackground(settings()->value("mapBackground").toString());
+  hub_->map()->setLineColors(LineColors(qBound(0, settings()->value("lineColors").toInt(), 4)));
+  connect(hub_->map(), &MapPanel::lineColorsChanged, this, [](LineColors c) { settings()->setValue("lineColors", int(c)); });
   connect(hub_->map(), &MapPanel::backgroundChanged, this, [](const QString &grid) { settings()->setValue("mapBackground", grid); });
   hub_->map()->show();
   connect(hub_, &HubWidget::mapWanted, map_, [this] {

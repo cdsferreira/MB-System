@@ -32,6 +32,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
@@ -48,7 +49,7 @@ namespace hub {
 
 namespace {
 
-enum Column { kName, kState, kFlagged, kStart };
+enum Column { kName, kState, kNote, kFlagged, kStart };
 constexpr int kPath = Qt::UserRole, kKind = Qt::UserRole + 1;
 
 /* readable on a light and on a dark background */
@@ -87,12 +88,12 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
   again->setToolTip("Look at the files again");
   again->setAccessibleName("Refresh");
   find_ = new QLineEdit;
-  find_->setPlaceholderText("Find files: name or state");
+  find_->setPlaceholderText("Find files: name, state or note");
   find_->setClearButtonEnabled(true);
   find_->setAccessibleName("Find files");
   tree_ = new QTreeWidget;
   tree_->setAccessibleName("Files of the survey");
-  tree_->setHeaderLabels({"File", "State", "Flagged", "Start (UTC)"});
+  tree_->setHeaderLabels({"File", "State", "Note", "Flagged", "Start (UTC)"});
   tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   tree_->setUniformRowHeights(true);
   tree_->setTextElideMode(Qt::ElideMiddle); // the names of a survey often begin alike
@@ -100,8 +101,10 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
   tree_->header()->setStretchLastSection(false);
   tree_->setColumnWidth(kName, 230);
   tree_->setColumnWidth(kState, 125);
+  tree_->setColumnWidth(kNote, 110);
   tree_->setColumnWidth(kFlagged, 65);
   tree_->setColumnWidth(kStart, 125);
+  tree_->headerItem()->setToolTip(kNote, "Your notes. Double-click to write one. They are kept in a text file beside the datalist.");
   tree_->headerItem()->setToolTip(kFlagged, "Flagged beams, from the statistics (.inf) of the processed file, else of the file itself");
   count_ = new QLabel;
   count_->setWordWrap(true);
@@ -148,8 +151,10 @@ SurveyPanel::SurveyPanel(QWidget *parent) : QWidget(parent) {
       emit filesSelected(selectedFiles());
   });
   connect(zoom_, &QPushButton::clicked, this, [this] { emit zoomWanted(selectedFiles()); });
-  connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
-    if (isFile(item)) // the others open and close
+  connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item, int column) {
+    if (isFile(item) && column == kNote)
+      askNote({item->data(kName, kPath).toString()});
+    else if (isFile(item)) // the others open and close
       emit zoomWanted({item->data(kName, kPath).toString()});
   });
   connect(tree_, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) { showMenuFor(tree_->viewport()->mapToGlobal(at)); });
@@ -332,6 +337,8 @@ void SurveyPanel::fill(QTreeWidgetItem *parent, const SurveyItem &survey) {
     if (s.kind == SurveyItem::Kind::File) {
       item->setText(kState, signOf(s.state) + stateName(s.state) + (s.locked ? ", locked" : ""));
       item->setForeground(kState, colorOf(s.state, dark).isValid() ? QBrush(colorOf(s.state, dark)) : QBrush());
+      item->setText(kNote, s.note);
+      item->setToolTip(kNote, s.note);
       item->setText(kFlagged, s.flagged < 0 ? QString() : QString::number(s.flagged, 'f', 1) + " %");
       item->setTextAlignment(kFlagged, Qt::AlignRight | Qt::AlignVCenter);
       item->setText(kStart, s.start.toString("yyyy-MM-dd HH:mm"));
@@ -438,7 +445,7 @@ void SurveyPanel::updateCounts() {
 void SurveyPanel::filter() {
   const QString wanted = find_->text().trimmed();
   std::function<bool(QTreeWidgetItem *, bool)> look = [&](QTreeWidgetItem *item, bool all) {
-    all = all || item->text(kName).contains(wanted, Qt::CaseInsensitive) || (isFile(item) && item->text(kState).contains(wanted, Qt::CaseInsensitive));
+    all = all || item->text(kName).contains(wanted, Qt::CaseInsensitive) || (isFile(item) && (item->text(kState) + '\n' + item->text(kNote)).contains(wanted, Qt::CaseInsensitive));
     bool any = all;
     for (int i = 0; i < item->childCount(); i++)
       any = look(item->child(i), all) || any;
@@ -485,6 +492,7 @@ void SurveyPanel::showMenuFor(const QPoint &global) {
   QMenu menu;
   menu.addAction("Zoom To", this, [this, files] { emit zoomWanted(files); });
   menu.addAction("Edit in mbeditviz-qt", this, [this, files] { emit editWanted(files); });
+  menu.addAction(files.size() == 1 ? QString("Note...") : QString("Note on %1 Files...").arg(files.size()), this, [this, files] { askNote(files); });
   menu.addSeparator();
   menu.addAction("Switch " + what + " On", this, [this, files] { switchFiles(files, true); });
   menu.addAction("Switch " + what + " Off", this, [this, files] { switchFiles(files, false); });
@@ -499,6 +507,32 @@ void SurveyPanel::showMenuFor(const QPoint &global) {
       emit switched();
   });
   menu.exec(global);
+}
+
+bool SurveyPanel::setNote(const QStringList &files, const QString &note, QString *error) {
+  if (!writeNote(datalist_, files, note, error))
+    return false;
+  if (busy_)
+    again_ = true; // what is on its way may have the notes of before
+  SurveyItem now = survey_;
+  fillNotes(&now, readNotes(datalist_));
+  showSurvey(now);
+  emit surveyRead();
+  return true;
+}
+
+void SurveyPanel::askNote(const QStringList &files) {
+  const QHash<QString, QString> notes = readNotes(datalist_);
+  QString before = notes.value(files.value(0));
+  for (const QString &f : files)
+    if (notes.value(f) != before)
+      before.clear(); // they have several
+  bool ok = false;
+  const QString note = QInputDialog::getText(this, "Note", files.size() == 1 ? "Note on " + QFileInfo(files.first()).fileName() + ":" : QString("One note for all %1 selected files:").arg(files.size()),
+                                             QLineEdit::Normal, before, &ok);
+  QString error;
+  if (ok && !setNote(files, note, &error))
+    QMessageBox::warning(this, "Note", "The note was not written. " + error);
 }
 
 QString SurveyPanel::processedList(const QString &path) {

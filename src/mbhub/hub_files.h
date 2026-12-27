@@ -28,6 +28,7 @@
 #include <atomic>
 
 #include <QDateTime>
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QVector>
@@ -72,11 +73,20 @@ struct SurveyItem {
   QString why;          // more about the state
   QDateTime start;      // from the statistics (.inf)
   double flagged = -1;  // beams in percent; -1: not known
+  double depth = -1;    // metres below the sonar's track, mean of start and end; -1: not known
+  QString note;         // of the person
 };
 
-/* The datalist with all that it names. Looks at every file: not for the thread of the window. */
 /* the swath files of a survey that are locked */
 QStringList lockedFiles(const SurveyItem &survey);
+/* Short notes on swath files, in a text file beside the datalist: a path, relative to the folder of
+ * the datalist, a tab and the note in each line. */
+QString notesFile(const QString &datalist);
+QHash<QString, QString> readNotes(const QString &datalist); // by absolute path
+/* the same note for these files; empty: none. Keeps the lines of other files. */
+bool writeNote(const QString &datalist, const QStringList &files, const QString &note, QString *error);
+void fillNotes(SurveyItem *survey, const QHash<QString, QString> &notes);
+/* The datalist with all that it names. Looks at every file: not for the thread of the window. */
 /* states false: only whether the files are there, which is much faster on a slow disk */
 SurveyItem readSurvey(const QString &datalist, const std::atomic<bool> *cancel = nullptr, bool states = true);
 

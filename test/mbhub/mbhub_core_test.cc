@@ -159,7 +159,7 @@ static void survey() {
   put("leg1/a.mb59.par", par, 10);
   put("leg1/a.mb59.esf", "x", 20);
   put("leg1/ap.mb59", "x", 30);
-  put("leg1/a.mb59.inf", "  Number of Flagged Beams:    14337      9.94%\n  Number of Flagged Beams: 1 50.00%\nStart of Data:\nTime:  12 19 2011 15:46:27.537000  JD353 (2011-12-19T15:46:27.537000)\n", 5);
+  put("leg1/a.mb59.inf", "  Number of Flagged Beams:    14337      9.94%\n  Number of Flagged Beams: 1 50.00%\nStart of Data:\nTime:  12 19 2011 15:46:27.537000  JD353 (2011-12-19T15:46:27.537000)\nLon:   -11.6     Lat:    36.8     Depth:  5000.5000 meters\nSonar Depth:    6.5 m\nEnd of Data:\nLon:   -11.4     Lat:    36.8     Depth:  4000.5000 meters\n", 5);
   put("leg1/sub/e.mb59.esf", "x", 5);
   put("leg1/sub/e.mb59.lck", "x", 5);
   put("leg1/sub/f.mb59.par", QByteArray(par).replace("a.mb59", "f.mb59").replace("ap.", "fp."), 5);
@@ -170,7 +170,7 @@ static void survey() {
   CHECK(s.items.size() == 3 && s.items[0].name == "leg1/datalist.mb-1" && s.items[1].name == "leg 2/datalist.mb-1" && s.items[2].state == FileState::Missing);
   const SurveyItem &one = s.items[0], &two = s.items[1];
   CHECK(one.items.size() == 5 && one.items[4].kind == SurveyItem::Kind::Folder && one.items[4].name == "sub" && one.items[4].items.size() == 2);
-  CHECK(one.items[0].state == FileState::Processed && one.items[0].weight == 0.5 && one.items[0].flagged == 9.94);
+  CHECK(one.items[0].state == FileState::Processed && one.items[0].weight == 0.5 && one.items[0].flagged == 9.94 && one.items[0].depth == 4500.5 && one.items[1].depth < 0);
   CHECK(one.items[0].start == QDateTime::fromString("2011-12-19T15:46:27Z", Qt::ISODate));
   CHECK(one.items[1].state == FileState::Unprocessed && one.items[1].format == 59 && one.items[1].flagged < 0);
   CHECK(one.items[2].state == FileState::Raw && one.items[3].state == FileState::Preprocessed && one.items[3].why.contains("d.mb59"));
@@ -183,6 +183,19 @@ static void survey() {
   CHECK(state().state == FileState::Outdated && state().why == "The edits are newer than ap.mb59.");
   put("leg1/a.mb59.par", QByteArray(par).replace("depthMODE 0", "depthMODE 1").replace("EMODE 1", "EMODE 0"), 10);
   CHECK(state().why == "The sensor depth is newer than ap.mb59."); // edits are not used then
+
+  /* notes, in a file beside the datalist; lines of other files stay */
+  {
+    const QString list = dir.filePath("list.mb-1"), a = dir.filePath("leg1/a.mb59"), g = dir.filePath("leg 2/g h.mb59");
+    QString error;
+    CHECK(readNotes(list).isEmpty() && notesFile(list) == dir.filePath("list_notes.txt"));
+    CHECK(writeNote(list, {a, g}, "  noisy\touter\nbeams ", &error) && writeNote(list, {dir.filePath("gone.mb59")}, "elsewhere", &error));
+    CHECK(readNotes(list).value(g) == "noisy outer beams" && readSurvey(list).items[1].items[0].note == "noisy outer beams");
+    CHECK(writeNote(list, {a}, QString::fromUtf8("k\u00F6nnte besser sein"), &error) && writeNote(list, {g}, "", &error));
+    CHECK(readNotes(list).size() == 2 && readNotes(list).value(a) == QString::fromUtf8("k\u00F6nnte besser sein"));
+    put("leg1/datalist_notes.txt", "mine\n", 0); // another file of this name
+    CHECK(!writeNote(dir.filePath("leg1/datalist.mb-1"), {a}, "x", &error) && error.contains("another file"));
+  }
 
   /* what is on, as a datalist elsewhere */
   const SurveyItem leg = readSurvey(dir.filePath("leg1/datalist.mb-1")), other = readSurvey(dir.filePath("leg 2/datalist.mb-1"));

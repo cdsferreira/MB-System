@@ -71,6 +71,7 @@ public:
   QStringList selectedFiles() const;          // also those in a selected folder or datalist
   void readFor(QWidget *other) { other_ = other; } // also reads while this one is in view
   void showMenuFor(const QPoint &global);          // for the selected files
+  bool setNote(const QStringList &files, const QString &note, QString *error);
   void setRunning(bool on);                   // looks again every few seconds
   bool isBusy() const { return busy_; }
   QTreeWidget *tree() const { return tree_; } // its one top item is the datalist of the survey
@@ -97,6 +98,7 @@ private:
   void chooseDatalist(int index);
   void listDatalists();
   void askSave();
+  void askNote(const QStringList &files);
   QString inFolder(const QString &path) const; // relative if it is inside
 
   QComboBox *lists_;

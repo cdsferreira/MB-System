@@ -391,6 +391,16 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
     setResult(place, r);
     if (record_.isOpen())
       record_.endStep(w, i, r);
+    /* the grid of before takes its place now: a step that failed made no new one */
+    for (const QString &grid : kept_grids_.take(i)) {
+      const QString kept = earlierGrid(grid, folder_);
+      if (r.state == NodeState::Done || r.state == NodeState::Warning) {
+        QFile::remove(kept);
+        QFile::rename(kept + ".new", kept);
+      }
+      else
+        QFile::remove(kept + ".new");
+    }
     if (history_.isOpen()) {
       QString error;
       if (!history_.add(w, i, step_start_, r, &error) && record_.isOpen()) // else it was said before
@@ -413,6 +423,10 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
       output_->appendNote(n.command + " did not end by itself and may leave lock files (*.lck). \"mbdatalist --unlock\" removes them.", kCheck);
   });
   connect(runner_, &Runner::finished, this, [this](bool success, bool stopped) {
+    for (const QStringList &grids : std::as_const(kept_grids_)) // of steps that did not run
+      for (const QString &grid : grids)
+        QFile::remove(earlierGrid(grid, folder_) + ".new");
+    kept_grids_.clear();
     int warnings = 0;
     for (int i : run_steps_) {
       warnings += results_[i].state == NodeState::Warning;
@@ -1028,6 +1042,7 @@ void HubWidget::setSimple(bool on) {
   if (on != simple_) {
     simple_ = on;
     options_->setSimple(on);
+    map_->setSimple(on);
     details_->setVisible(on);
     setDetails(details_->isChecked());
     if (on) { // only drawn in another way: nothing to save
@@ -1360,6 +1375,7 @@ bool HubWidget::start(const QVector<int> &chosen) {
       record_.note("(" + note + ")\n");
     return true;
   });
+  keepGrids(steps);
   const bool ok = runner_->start(w, steps, folder_, stop_at_error_->isChecked(), &error);
   if (ok) {
     output_->appendNote("Working folder: " + folder_);
@@ -1379,6 +1395,27 @@ bool HubWidget::start(const QVector<int> &chosen) {
   updateRunButtons();
   emit runChanged();
   return ok;
+}
+
+/* one earlier version of each grid that the steps make, for the map of the changes */
+void HubWidget::keepGrids(const QVector<int> &steps) {
+  constexpr qint64 kMost = 500000000; // a larger one would hold up the run
+  kept_grids_.clear();
+  QApplication::setOverrideCursor(Qt::WaitCursor);
+  for (int i : steps)
+    for (const Pin &p : running().nodes()[i].outputs) {
+      const QString grid = QDir::cleanPath(QDir(folder_).absoluteFilePath(p.file)), kept = earlierGrid(grid, folder_);
+      const QFileInfo info(grid);
+      if (p.type != "grid" || p.in_survey || !info.isFile() || info.size() == 0 || info.size() > kMost)
+        continue;
+      QDir().mkpath(QFileInfo(kept).path());
+      QFile::remove(kept + ".new");
+      if (QFile::copy(grid, kept + ".new"))
+        kept_grids_[i] << grid;
+      else
+        QFile::remove(kept + ".new"); // a full disk: the run is more important
+    }
+  QApplication::restoreOverrideCursor();
 }
 
 void HubWidget::undo() {
@@ -1495,7 +1532,11 @@ void HubWidget::showFiles() {
       for (const QString &g : selectionResults(grids[i]))
         if (!grids.contains(g))
           grids.insert(i + 1, g);
-    map_->setGrids(grids);
+    QHash<QString, QString> before;
+    for (const QString &g : grids)
+      if (const QString kept = earlierGrid(g, folder_); QFileInfo(kept).size() > 0)
+        before[g] = kept;
+    map_->setGrids(grids, before);
   }
   if (tabs_->currentWidget() == results_panel_)
     results_panel_->refresh(*workflow_, results_, folder_);

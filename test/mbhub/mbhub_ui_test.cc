@@ -45,6 +45,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QLineEdit>
@@ -55,6 +56,7 @@
 #include <QUndoStack>
 
 #include "hub_canvas.h"
+#include "hub_history.h"
 #include "hub_map.h"
 #include "hub_options.h"
 #include "hub_output.h"
@@ -75,11 +77,13 @@ static int failures = 0;
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IONBF, 0); // also seen after a crash
   QApplication app(argc, argv);
-  QTimer::singleShot(10000, [] {
-    printf("no end after 10 s\n");
+  QTimer watchdog; // started again when the test goes on to its next part
+  QObject::connect(&watchdog, &QTimer::timeout, [] {
+    printf("no progress for 10 s\n");
     fflush(stdout);
     _Exit(2);
   });
+  watchdog.start(10000);
   QTemporaryDir dir;
   const QString script = dir.filePath("chapter1.cmd");
   CHECK(QFile::copy(argv[1], script));
@@ -292,6 +296,7 @@ int main(int argc, char **argv) {
           }
     }
 
+    watchdog.start();
     /* the files of the survey */
     {
       QTemporaryDir dir;
@@ -378,6 +383,7 @@ int main(int argc, char **argv) {
       p->refresh(); // and closes while it reads
     }
 
+    watchdog.start();
     /* the map: navigation, the same selection as in the tree, a grid */
     {
       QTemporaryDir dir;
@@ -488,6 +494,65 @@ int main(int argc, char **argv) {
         w.hub()->checkFiles();
         wait();
         CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
+        watchdog.start();
+        /* what changed: the earlier version is a cell smaller at each side and 1 less in the east */
+        const QString kept = hub::earlierGrid(folder + "/grid.grd", folder);
+        QDir().mkpath(QFileInfo(kept).path());
+        gmt.start("gmt", {"grdmath", "-R9.81/10.29/49.91/50.19", "-I0.01", "-fg", "X", "100", "MUL", "Y", "ADD", "1", "ADD", "X", "10.1", "GT", "SUB", "=", kept});
+        CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+        w.hub()->checkFiles();
+        m->showChanges(true);
+        wait();
+        const hub::MapLayer &l = v->layer(1);
+        CHECK(l.error.isEmpty() && l.difference && qAbs(l.valueAt(QPointF(10.05, 50.02))) < 1e-3 && qAbs(l.valueAt(QPointF(10.2, 50.02)) - 1) < 1e-3);
+        CHECK(std::isnan(l.valueAt(QPointF(9.8, 49.9))) && qAbs(l.high - 1) < 1e-3 && l.low == -l.high);
+        w.hub()->setSimple(true); // in use: stays in view
+        for (QCheckBox *b : m->findChildren<QCheckBox *>())
+          CHECK(b->isVisible());
+        m->showChanges(false);
+        for (QCheckBox *b : m->findChildren<QCheckBox *>())
+          CHECK(!b->isVisible());
+        w.hub()->setSimple(false);
+        wait();
+        CHECK(!l.difference && qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
+      }
+      watchdog.start();
+      /* colours of the lines, and a note */
+      {
+        hub::SurveyItem s;
+        s.kind = hub::SurveyItem::Kind::List;
+        for (int i = 0; i < 40; i++) {
+          hub::SurveyItem f;
+          f.path = QString::number(i);
+          f.state = i % 2 ? hub::FileState::Processed : hub::FileState::Outdated;
+          f.start = i ? QDateTime(QDate(2011, 12, 1).addDays(i / 20), QTime(1, 0), QTimeZone::utc()) : QDateTime();
+          f.flagged = i == 39 ? 100 : i / 10.0;
+          f.depth = 1000 + i;
+          s.items << f;
+        }
+        hub::MapLegend g;
+        CHECK(hub::lineLooks(s, hub::LineColors::One, &g).size() == 40 && g.isEmpty());
+        auto looks = hub::lineLooks(s, hub::LineColors::State, &g);
+        CHECK(g.entries.size() == 2 && looks["1"].color == looks["3"].color && looks["1"].color != looks["2"].color && looks["2"].about == "out of date");
+        looks = hub::lineLooks(s, hub::LineColors::Day, &g);
+        CHECK(g.entries.size() == 3 && g.entries.last().second == "not known" && looks["0"].about == "not known" && looks["1"].color != looks["39"].color);
+        for (int i = 0; i < 40; i++)
+          s.items[i].start = QDateTime(QDate(2011, 12, 1).addDays(i), QTime(1, 0), QTimeZone::utc());
+        hub::lineLooks(s, hub::LineColors::Day, &g);
+        CHECK(g.entries.isEmpty() && g.low == "2011-12-01" && g.high == "2012-01-09");
+        looks = hub::lineLooks(s, hub::LineColors::Flagged, &g); // the bad one leaves the colours to the others
+        CHECK(g.high == "3.7 % or more" && looks["39"].color == looks["37"].color && looks["1"].color != looks["20"].color);
+        hub::lineLooks(s, hub::LineColors::Depth, &g);
+        CHECK(g.low == "1000" && g.high == "1039");
+        QString error;
+        CHECK(p->setNote({folder + "/b.mb59"}, "check this", &error) && error.isEmpty());
+        CHECK(p->tree()->topLevelItem(0)->child(1)->text(2) == "check this");
+        m->setLineColors(hub::LineColors::State);
+        wait();
+        CHECK(!v->legend().isEmpty() && !v->grab().isNull());
+        m->setLineColors(hub::LineColors::One);
+        CHECK(v->legend().isEmpty());
+        v->fit();
       }
       /* zoom to a file, to all, to one without navigation, and with the map closed */
       const QRectF line_a(QPointF(10, 49.9999), QPointF(10.1, 50.0001));
@@ -643,6 +708,7 @@ int main(int argc, char **argv) {
       delete closing;
     }
 
+    watchdog.start();
     /* a run: the state of each step, no changes meanwhile, out of date after a change */
     const QString steps = dir.filePath("steps.cmd");
     {

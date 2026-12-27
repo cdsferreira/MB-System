@@ -184,6 +184,7 @@ private:
   void showTab(QWidget *tab); // also one behind Details
   void setDetails(bool on);
   void findLocksLater();
+  void keepGrids(const QVector<int> &steps); // as they are before the run
   int oneStep(); // the selected one; -1, with a message if there are several
 
   Catalog catalog_;
@@ -211,6 +212,7 @@ private:
   bool simple_ = false, only_on_ = false;
   QPushButton *locks_;
   QThreadPool lock_pool_;
+  QHash<int, QStringList> kept_grids_; // by step of the run
   bool finding_locks_ = false, find_again_ = false;
   bool moved_ = false, open_ = false;
   QVector<NodeResult> results_;

@@ -41,6 +41,7 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QRubberBand;
+class QCheckBox;
 class QTemporaryDir;
 
 namespace hub {
@@ -59,14 +60,32 @@ struct MapLayer {
   int columns = 0, rows = 0;
   double low = 0, high = 0; // of the colours
   QString error;            // why there is none
+  bool difference = false;  // values: new minus before; infinite: only one of the grids has one
   bool contains(QPointF at) const { return area.contains(at) && columns > 0 && rows > 0; }
   float valueAt(QPointF at) const;
 };
 enum class MapColors { Grey, Haxby };
 /* Cuts the area out of a grid in longitude and latitude with GMT and waits for that: not for the
  * thread of the window. low >= high: the colours cover the values in the area (Grey) or in the
- * whole grid (Haxby). An empty area: all of the grid. */
-MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel);
+ * whole grid (Haxby). An empty area: all of the grid.
+ * before: an earlier version of the grid; gives what changed since, in blue, white and red. */
+MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before = {});
+
+enum class LineColors { One, State, Day, Depth, Flagged };
+struct MapLegend {
+  QString title;
+  QVector<QPair<QColor, QString>> entries;
+  QVector<QColor> ramp; // of a scale from low to high, below the entries
+  QString low, high;
+  bool isEmpty() const { return entries.isEmpty() && ramp.isEmpty(); }
+};
+/* how the line of a file looks */
+struct LineLook {
+  QColor color;  // not valid: as without colours
+  QString about; // the value behind the colour
+  QString note;
+};
+QHash<QString, LineLook> lineLooks(const SurveyItem &survey, LineColors colors, MapLegend *legend);
 
 /* draws the map; knows nothing of files */
 class MapView : public QWidget {
@@ -81,6 +100,8 @@ public:
   void setLines(const QVector<Line> &lines);
   const QVector<Line> &lines() const { return lines_; }
   void setSwitchedOff(const QSet<QString> &off);
+  void setLooks(const QHash<QString, LineLook> &looks, const MapLegend &legend);
+  const MapLegend &legend() const { return legend_; }
   void setSelected(const QStringList &paths);
   QStringList selected() const;
   void setLayer(int which, const MapLayer &layer); // 0: background, 1: own grid
@@ -118,7 +139,10 @@ private:
   void choose(const QStringList &paths, bool more);
   double squeeze() const; // width of a degree of longitude by that of latitude
 
+  void drawLegend(QPainter *p, const MapLegend &legend, double *bottom) const;
   QVector<Line> lines_;
+  QHash<QString, LineLook> looks_;
+  MapLegend legend_;
   QSet<QString> selected_;
   MapLayer layers_[2];
   QPointF center_;
@@ -140,7 +164,11 @@ public:
   void setSwitchedOff(const QSet<QString> &off) { view_->setSwitchedOff(off); }
   QString gridShown() const; // empty: none
   void showGrid(const QString &grid); // one of them
-  void setGrids(const QStringList &grids); // that the script made
+  /* that the script made, and where an earlier version of them is kept */
+  void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {});
+  void setLineColors(LineColors colors);
+  void showChanges(bool on); // of the grid, by the last run that made it
+  void setSimple(bool on);
   bool setBackground(const QString &grid); // empty: none
   void zoomTo(const QStringList &files);   // also if their navigation is still to be read
   const QString &background() const { return background_; }
@@ -149,6 +177,7 @@ public:
 
 signals:
   void backgroundChanged(const QString &grid);
+  void lineColorsChanged(LineColors colors);
   void menuWanted(const QPoint &global);
   void shown();
 
@@ -165,9 +194,16 @@ private:
   void askLayer(int which);
   void tell();
   void chooseBackground();
+  void colorLines();
+  void updateChanges();
+  QString earlier() const; // to compare with; empty: the grid itself is shown
 
   MapView *view_;
-  QComboBox *grid_, *base_;
+  QComboBox *grid_, *base_, *colors_;
+  QCheckBox *changes_;
+  bool simple_ = false;
+  SurveyItem survey_;
+  QHash<QString, QString> before_; // earlier versions, by grid
   QPushButton *open_;
   QLabel *status_, *position_;
   QStringList files_, wanted_; // wanted_: to zoom to when the navigation is there

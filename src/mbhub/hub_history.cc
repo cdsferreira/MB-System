@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <numeric>
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -104,6 +105,12 @@ QSet<QString> wordsOf(const QString &key) {
 } // namespace
 
 QString recordFolder(const QString &folder) { return folder + "/mbhub_runs"; }
+
+QString earlierGrid(const QString &grid, const QString &folder) {
+  const QString inside = QDir(folder).relativeFilePath(grid);
+  return recordFolder(folder) + "/before/" +
+         (inside.startsWith("../") ? QString::fromLatin1(QCryptographicHash::hash(grid.toUtf8(), QCryptographicHash::Md5).toHex().left(8)) + '_' + QFileInfo(grid).fileName() : inside);
+}
 
 QStringList swathFiles(const QString &file, bool processed) {
   if (!file.endsWith(".mb-1"))

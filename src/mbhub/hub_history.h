@@ -39,6 +39,8 @@ namespace hub {
 
 /* the folder for both, inside of the working folder */
 QString recordFolder(const QString &folder);
+/* where the Hub keeps this grid as it was before the last run that made it */
+QString earlierGrid(const QString &grid, const QString &folder);
 
 /* The swath files of a datalist, as MB-System finds them, or the file itself. */
 QStringList swathFiles(const QString &file, bool processed = false);
