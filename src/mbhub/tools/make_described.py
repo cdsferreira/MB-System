@@ -54,6 +54,9 @@ PAR = beside("Parameter files", "parameters", ".par", main=False)
 EDITS = beside("Edits", "edits", ".esf")
 EDITED = [".esf", ".par"]
 D = {}
+# their results are averages or solutions for a whole survey (mbmakeplatform, in OWN, as well)
+WHOLE_SURVEY = {"mbareaclean", "mbbackangle", "mbbackpattern", "mbgpstide", "mbm_rollerror", "mbnavadjust", "mbnavadjust-qt",
+                "mbnavadjustmerge", "mbrolltimelag", "mbsvpbest"}
 
 
 def add(names, title, common, inputs, outputs=(), **more):
@@ -317,6 +320,8 @@ add("mbpy_3dtiles", "Prepare 3D tiles", "input output subdir grid datalist execu
 if __name__ == "__main__":
     assert not OWN & set(D)
     for name, d in sorted(D.items()):
+        if name in WHOLE_SURVEY:
+            d = {"command": d["command"], "title": d["title"], "whole_survey": True, **d}
         with open(os.path.join(OUT, name + ".json"), "w") as f:
             json.dump(d, f, indent=1)
             f.write("\n")
