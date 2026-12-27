@@ -58,6 +58,7 @@ constexpr char usage_message[] =
     "\t[--rebuild=script    save it with every command written new from its node]\n"
     "\t[--export=image.png  save a picture of the workflow]\n"
     "\t[--run [--folder=dir] run the script there, by default in the folder of the script]\n"
+    "\t[--zone=name         with --run: only the steps of this zone]\n"
     "\t[--help]";
 
 int main(int argc, char **argv) {
@@ -67,8 +68,9 @@ int main(int argc, char **argv) {
                                     {"dump", no_argument, nullptr, 'd'},          {"help", no_argument, nullptr, 'H'},
                                     {"template", required_argument, nullptr, 't'}, {"set", required_argument, nullptr, 's'},
                                     {"list-templates", no_argument, nullptr, 'l'}, {"copy-template", required_argument, nullptr, 'c'},
+                                    {"zone", required_argument, nullptr, 'z'},
                                     {nullptr, 0, nullptr, 0}};
-  QString input, output, rebuild, image, folder, from_template;
+  QString input, output, rebuild, image, folder, from_template, zone;
   QHash<QString, QString> values;
   bool dump = false, run = false;
   int c;
@@ -81,6 +83,7 @@ int main(int argc, char **argv) {
     case 'd': dump = true; break;
     case 'R': run = true; break;
     case 'D': folder = QString::fromLocal8Bit(optarg); break;
+    case 'z': zone = QString::fromLocal8Bit(optarg).simplified(); break;
     case 't': from_template = QString::fromLocal8Bit(optarg); break;
     case 's': {
       const QString v = QString::fromLocal8Bit(optarg);
@@ -180,6 +183,17 @@ int main(int argc, char **argv) {
       return EXIT_FAILURE;
     }
   }
+  int first = 0, last = int(hub.workflow().nodes().size()) - 1;
+  if (!zone.isEmpty()) {
+    const QVector<hub::Zone> &zones = hub.workflow().zones();
+    const auto z = std::find_if(zones.begin(), zones.end(), [&zone](const hub::Zone &x) { return x.name == zone && !x.isEmpty(); });
+    if (!run || z == zones.end()) {
+      fprintf(stderr, "mbhub: %s\n", !run ? "--zone is used with --run" : qPrintable("there is no zone " + zone + " with steps in the script"));
+      return EXIT_FAILURE;
+    }
+    first = z->first;
+    last = z->last;
+  }
   bool good = true;
   if (run) {
     if (!folder.isEmpty())
@@ -198,7 +212,7 @@ int main(int argc, char **argv) {
       fflush(stdout); // a question has to be seen
       line_ended = text.endsWith('\n');
     });
-    const bool started = hub.run(0, hub.workflow().nodes().size() - 1);
+    const bool started = hub.run(first, last);
     if (started)
       app.exec();
     if (!line_ended)

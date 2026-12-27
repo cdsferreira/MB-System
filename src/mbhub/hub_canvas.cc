@@ -47,6 +47,8 @@ namespace {
 constexpr qreal kWidth = 270, kHeader = 46, kRow = 22, kFooter = 9, kPin = 5;
 constexpr qreal kReadable = 0.7; // smallest scale with readable text
 constexpr qreal kColumnGap = 110, kRowGap = 46;
+/* the band of a zone: around its nodes, its head, and the box when it is folded */
+constexpr qreal kZonePad = 34, kZoneHead = 84, kZoneWidth = 470, kZoneBox = 96, kZoneGap = 120;
 
 QFont font(qreal size, bool bold = false, bool mono = false) {
   QFont f = mono ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QFont();
@@ -154,16 +156,27 @@ public:
   qreal height() const { return height_; }
   QRectF boundingRect() const override { return QRectF(-kClock - 2, -kClock - 2, kWidth + kClock + kPin + 4, height_ + kClock + kPin + 6); }
 
+  /* in a folded zone the lines go to its box */
+  void setFold(const QRectF &box) { fold_ = box; }
+  bool isFolded() const { return !fold_.isNull(); }
+  const NodeResult &result() const { return result_; }
+
   QPointF inputPoint(int pin) const { // -1: the running order
+    if (!fold_.isNull())
+      return QPointF(fold_.left(), pin < 0 ? fold_.bottom() - 25 : fold_.center().y());
     return pos() + (pin < 0 ? QPointF(kWidth / 2, 0) : QPointF(0, rowY(input_rows_[pin])));
   }
   QPointF outputPoint(int pin) const {
+    if (!fold_.isNull())
+      return QPointF(fold_.right(), pin < 0 ? fold_.bottom() - 25 : fold_.center().y());
     return pos() + (pin < 0 ? QPointF(kWidth / 2, height_) : QPointF(kWidth, rowY(output_rows_[pin])));
   }
 
   /* the pin within this distance; -1: none */
   int pinAt(QPointF at, qreal distance, bool *output) const {
     const Node &n = node();
+    if (!isVisible())
+      return -1;
     for (int i = 0; i < n.inputs.size(); i++)
       if (n.inputs[i].shown() && QLineF(at, inputPoint(i)).length() <= distance) {
         *output = false;
@@ -326,6 +339,7 @@ private:
   QVector<int> input_rows_, output_rows_;
   QString text_;
   NodeResult result_;
+  QRectF fold_;
   static constexpr qreal kClock = 36; // largest radius
   GlowItem *selected_; // a child
 };
@@ -341,6 +355,8 @@ public:
   }
 
   const Wire &wire() const { return wire_; }
+  /* not inside of a folded zone */
+  void show(bool on) { setVisible(on && (from_->isVisible() || to_->isVisible() || from_->outputPoint(-1) != to_->outputPoint(-1))); }
 
   QPainterPath shape() const override { // the line, not the area that it encloses
     QPainterPathStroker s;
@@ -351,7 +367,7 @@ public:
   void updatePath() {
     const QPointF a = from_->outputPoint(wire_.from_pin), b = to_->inputPoint(wire_.to_pin);
     QPainterPath path(a);
-    if (wire_.isOrder()) {
+    if (wire_.isOrder() && !from_->isFolded() && !to_->isFolded()) {
       const qreal d = b.y() > a.y() && std::abs(a.x() - b.x()) < 5 ? (b.y() - a.y()) / 2 : 45;
       if (b.y() > a.y() + 20)
         path.cubicTo(a + QPointF(0, qMax(d, (b.y() - a.y()) / 2)), b - QPointF(0, qMax(d, (b.y() - a.y()) / 2)), b);
@@ -380,6 +396,189 @@ public:
 private:
   Wire wire_;
   const NodeItem *from_, *to_;
+};
+
+/*--------------------------------------------------------------------*/
+
+/* The band of a zone behind its nodes, or its box when it is folded. The canvas takes the clicks. */
+class ZoneItem : public QGraphicsItem {
+public:
+  ZoneItem(const Canvas *canvas, const Workflow *workflow, int index) : canvas_(canvas), workflow_(workflow), index_(index) {
+    setZValue(-1);
+    setAcceptedMouseButtons(Qt::NoButton);
+  }
+
+  const Zone &zone() const { return workflow_->zones()[index_]; }
+  /* around the nodes, also if they are hidden */
+  QRectF full() const {
+    QRectF r;
+    for (int i = zone().first; i <= zone().last; i++)
+      r |= QRectF(canvas_->nodes_[i]->pos(), QSizeF(kWidth, canvas_->nodes_[i]->height()));
+    r.adjust(-kZonePad, -kZonePad - kZoneHead, kZonePad, kZonePad);
+    r.setWidth(qMax(r.width(), kZoneWidth));
+    return r;
+  }
+  QRectF band() const { return zone().folded ? QRectF(full().topLeft(), QSizeF(kZoneWidth, kZoneHead + kZoneBox)) : full(); }
+  QRectF part(Canvas::ZonePart part) const {
+    const QRectF b = band();
+    switch (part) {
+    case Canvas::ZonePart::Head: return QRectF(b.topLeft(), QSizeF(b.width(), zone().folded ? b.height() : kZoneHead));
+    case Canvas::ZonePart::Fold: return QRectF(b.left() + 8, b.top() + 12, 56, 60);
+    case Canvas::ZonePart::Run: return QRectF(b.right() - 136, b.top() + 12, 60, 60);
+    case Canvas::ZonePart::RunOn: return QRectF(b.right() - 70, b.top() + 12, 60, 60);
+    case Canvas::ZonePart::None: break;
+    }
+    return {};
+  }
+  Canvas::ZonePart partAt(QPointF at) const {
+    for (Canvas::ZonePart p : {Canvas::ZonePart::Fold, Canvas::ZonePart::Run, Canvas::ZonePart::RunOn, Canvas::ZonePart::Head})
+      if (part(p).contains(at))
+        return p;
+    return Canvas::ZonePart::None;
+  }
+
+  void refresh() {
+    const QRectF now = band();
+    if (now != band_) {
+      prepareGeometryChange();
+      band_ = now;
+    }
+    setZValue(zone().folded ? 1.5 : -1); // lines to other zones pass behind the box
+    state();
+    setToolTip(QString("%1: steps %2 to %3%4\n\nTriangle: fold or unfold. Arrow: run this zone.\nTwo arrows: run it and all steps after it. Right button: more.\nDrag it here to move the zone.")
+                   .arg(zone().name).arg(zone().first + 1).arg(zone().last + 1).arg(text_.isEmpty() ? QString() : ", " + text_));
+    update();
+  }
+
+  QRectF boundingRect() const override { return band_.adjusted(-4, -4, 4, 4); }
+  QPainterPath shape() const override { // for the tool tip
+    QPainterPath p;
+    p.addRect(part(Canvas::ZonePart::Head));
+    return p;
+  }
+
+  void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override {
+    const qreal scale = QStyleOptionGraphicsItem::levelOfDetailFromTransform(p->worldTransform()) / p->device()->devicePixelRatioF();
+    p->setRenderHint(QPainter::Antialiasing);
+    QPainterPath outline;
+    outline.addRoundedRect(band_, 16, 16);
+    p->fillPath(outline, theme::kZone);
+    p->save();
+    p->setClipPath(outline);
+    p->fillRect(QRectF(band_.topLeft(), QSizeF(band_.width(), kZoneHead)), theme::kZoneHead);
+    p->restore();
+    p->setPen(QPen(border_, border_ == theme::kFrame ? 2 : 5));
+    p->setBrush(Qt::NoBrush);
+    p->drawPath(outline);
+
+    /* the triangle, as in a list */
+    const QPointF c = part(Canvas::ZonePart::Fold).center();
+    p->setPen(Qt::NoPen);
+    p->setBrush(theme::kText);
+    p->drawPolygon(zone().folded ? QPolygonF({c + QPointF(-8, -14), c + QPointF(13, 0), c + QPointF(-8, 14)})
+                                 : QPolygonF({c + QPointF(-14, -8), c + QPointF(14, -8), c + QPointF(0, 13)}));
+    for (Canvas::ZonePart b : {Canvas::ZonePart::Run, Canvas::ZonePart::RunOn}) {
+      const QRectF r = part(b);
+      p->setOpacity(canvas_->zones_run_ ? 1 : 0.35);
+      p->setBrush(theme::kBody);
+      p->setPen(QPen(theme::kFrame, 2));
+      p->drawRoundedRect(r, 10, 10);
+      p->setPen(Qt::NoPen);
+      p->setBrush(theme::kRunButton);
+      const int arrows = b == Canvas::ZonePart::Run ? 1 : 2;
+      for (int k = 0; k < arrows; k++) {
+        const QPointF a = r.center() + QPointF(arrows == 1 ? -9 : -20 + 20 * k, 0);
+        const qreal h = arrows == 1 ? 16 : 13, w = arrows == 1 ? 25 : 20;
+        p->drawPolygon(QPolygonF({a + QPointF(0, -h), a + QPointF(w, 0), a + QPointF(0, h)}));
+      }
+      p->setOpacity(1);
+    }
+
+    /* the name is larger in a small drawing; then the state is told by the frame and the clock */
+    const QRectF words(band_.left() + 68, band_.top() + 6, band_.width() - 68 - 146, kZoneHead - 12);
+    const qreal size = 15 / qMax(scale, qreal(0.01));
+    p->setPen(theme::kText);
+    const bool small = size > 34;
+    drawWords(p, small ? words : QRectF(words.topLeft(), QSizeF(words.width(), 40)), zone().name, 24, qMin(size, qreal(56)), true);
+    if (zone().folded) {
+      const QRectF box(band_.left() + 24, band_.top() + kZoneHead + 8, band_.width() - 48, kZoneBox - 16);
+      p->setPen(theme::kFaint);
+      const int steps = zone().last - zone().first + 1;
+      drawWords(p, box, steps == 1 ? QString("1 step") : QString("%1 steps, %2 to %3").arg(steps).arg(zone().first + 1).arg(zone().last + 1), 22, qMin(size, qreal(48)));
+    }
+    if (!small) {
+      p->setPen(border_ == theme::kFrame ? theme::kFaint : border_);
+      drawWords(p, QRectF(words.left(), words.top() + 40, words.width(), 30), text_, 18, 18, true);
+    }
+    if (outdated_)
+      drawClock(p, band_.topLeft(), qBound(qreal(22), 11 / qMax(scale, qreal(0.01)), qreal(30)), true);
+  }
+
+private:
+  /* as large as wanted if it fits, but not below the smallest size */
+  static void drawWords(QPainter *p, const QRectF &r, const QString &text, qreal smallest, qreal wanted, bool bold = false) {
+    QFont f = font(qMax(smallest, wanted), bold);
+    const qreal width = QFontMetricsF(f, p->device()).horizontalAdvance(text);
+    if (width > r.width())
+      f = font(qMax(smallest, f.pixelSize() * r.width() / width), bold);
+    p->setFont(f);
+    p->drawText(r, Qt::AlignLeft | Qt::AlignVCenter, QFontMetricsF(f, p->device()).elidedText(text, Qt::ElideRight, r.width()));
+  }
+
+  /* of the zone as a whole, from its steps */
+  void state() {
+    int steps = 0, done = 0, running = -1, failed = -1, check = 0, outdated = 0, waiting = 0, stopped = 0;
+    for (int i = zone().first; i <= zone().last; i++) {
+      if (canvas_->nodes_[i]->node().off)
+        continue;
+      steps++;
+      switch (canvas_->nodes_[i]->result().state) {
+      case NodeState::None: break;
+      case NodeState::Waiting: waiting++; break;
+      case NodeState::Running: running = i; break;
+      case NodeState::Failed: failed = failed < 0 ? i : failed; break;
+      case NodeState::Stopped: stopped++; break;
+      case NodeState::Outdated: outdated++; break;
+      case NodeState::Warning: check++; done++; break;
+      case NodeState::Done: done++; break;
+      }
+    }
+    outdated_ = false;
+    border_ = theme::kFrame;
+    if (steps == 0)
+      text_ = "switched off";
+    else if (running >= 0) {
+      text_ = QString::fromUtf8("\u25B6 step %1, %2 of %3 done").arg(running + 1).arg(done).arg(steps);
+      border_ = theme::kRunning;
+    }
+    else if (failed >= 0) {
+      text_ = QString::fromUtf8("\u2717 error in step %1").arg(failed + 1);
+      border_ = theme::kFailed;
+    }
+    else if (waiting > 0)
+      text_ = "waiting";
+    else if (outdated > 0) {
+      text_ = QString("out of date: %1 of %2 steps").arg(outdated).arg(steps);
+      border_ = theme::kOutdated;
+      outdated_ = true;
+    }
+    else if (stopped > 0)
+      text_ = QString::fromUtf8("\u25A0 stopped, %1 of %2 done").arg(done).arg(steps);
+    else if (done == 0)
+      text_ = "not run";
+    else if (done < steps)
+      text_ = QString("%1 of %2 steps done").arg(done).arg(steps);
+    else
+      text_ = check ? QString::fromUtf8("\u2713 done, %1 to check").arg(check) : QString::fromUtf8("\u2713 up to date");
+  }
+
+  const Canvas *canvas_;
+  const Workflow *workflow_;
+  int index_;
+  QRectF band_;
+  QString text_;
+  QColor border_ = theme::kFrame;
+  bool outdated_ = false;
 };
 
 /*--------------------------------------------------------------------*/
@@ -420,6 +619,8 @@ void Canvas::setWorkflow(Workflow *workflow) {
   }
   nodes_.clear();
   wires_.clear();
+  zones_.clear();
+  held_zone_ = -1;
   drawn_ = nullptr;
   workflow_ = workflow;
   if (!workflow_)
@@ -429,6 +630,13 @@ void Canvas::setWorkflow(Workflow *workflow) {
     nodes_ << new NodeItem(this, workflow_, i);
     scene()->addItem(nodes_.last());
   }
+  for (int i = 0; i < workflow_->zones().size(); i++) // null: no steps, nothing to draw
+    if (workflow_->zones()[i].isEmpty())
+      zones_ << nullptr;
+    else {
+      zones_ << new ZoneItem(this, workflow_, i);
+      scene()->addItem(zones_.last());
+    }
   bool all = true;
   for (NodeItem *n : nodes_)
     all = all && n->node().placed;
@@ -454,10 +662,10 @@ void Canvas::setWorkflow(Workflow *workflow) {
     n->setPos(n->node().position);
   for (const Wire &w : workflow_->wires()) {
     wires_ << new WireItem(w, nodes_[w.from], nodes_[w.to]);
-    wires_.last()->setVisible(w.isOrder() ? order_wires_ : file_wires_);
     scene()->addItem(wires_.last());
   }
   placing_ = false;
+  foldZones();
   updateSceneRect();
 }
 
@@ -467,7 +675,7 @@ void Canvas::placeFree(int node) {
   QPointF at = node > 0 ? nodes_[node - 1]->pos() + QPointF(0, nodes_[node - 1]->height() + kRowGap)
                         : nodes_.value(1) ? nodes_[1]->pos() - QPointF(0, n->height() + kRowGap) : QPointF();
   for (const Wire &w : workflow_->wires())
-    if (!w.isOrder() && w.to == node)
+    if (!w.isOrder() && w.to == node && workflow_->zoneOf(w.from) == workflow_->zoneOf(node))
       at = nodes_[w.from]->pos() + QPointF(kWidth + kColumnGap, 0);
   bool room = false;
   while (!room) {
@@ -482,23 +690,127 @@ void Canvas::placeFree(int node) {
   n->setPos(at);
 }
 
-/* columns by the files that link the nodes, in each column the running order from the top */
+/* Columns by the files that link the nodes, in each column the running order from the top. The
+ * zones stand side by side, each with columns of its own. */
 void Canvas::arrange() {
   if (!workflow_)
     return;
   placing_ = true;
-  QHash<int, qreal> next_y;
-  for (int i = 0; i < nodes_.size(); i++) {
-    const int column = nodes_[i]->node().column;
-    const QPointF at(column * (kWidth + kColumnGap), next_y.value(column, 0));
-    next_y[column] = at.y() + nodes_[i]->height() + kRowGap;
-    workflow_->setPosition(i, at);
-    nodes_[i]->setPos(at);
+  QVector<int> column(nodes_.size(), 0);
+  const QVector<Zone> &zones = workflow_->zones();
+  for (int i = 0; i < nodes_.size(); i++) // a wire comes from a step before
+    for (const Wire &w : workflow_->wires())
+      if (zones.isEmpty())
+        column[i] = nodes_[i]->node().column;
+      else if (!w.isOrder() && w.to == i && workflow_->zoneOf(w.from) == workflow_->zoneOf(i))
+        column[i] = qMax(column[i], column[w.from] + 1);
+  qreal left = 0;
+  for (int z = -1; z < zones.size(); z++) { // -1: the steps before the first zone
+    const int first = z < 0 ? 0 : zones[z].first, last = z >= 0 ? zones[z].last : zones.isEmpty() ? int(nodes_.size()) - 1 : zones.first().first - 1;
+    if (last < first)
+      continue;
+    QHash<int, qreal> next_y;
+    qreal width = 0;
+    for (int i = first; i <= last; i++) {
+      const QPointF at(left + column[i] * (kWidth + kColumnGap), next_y.value(column[i], 0));
+      next_y[column[i]] = at.y() + nodes_[i]->height() + kRowGap;
+      width = qMax(width, at.x() - left + kWidth);
+      workflow_->setPosition(i, at);
+      nodes_[i]->setPos(at);
+    }
+    left += (z < 0 ? width : zones[z].folded ? kZoneWidth : qMax(width + 2 * kZonePad, kZoneWidth)) + kZoneGap;
+    if (z < 0)
+      left += kZonePad; // the next band begins left of its nodes
   }
-  for (WireItem *w : wires_)
-    w->updatePath();
   placing_ = false;
+  foldZones();
   updateSceneRect();
+}
+
+bool Canvas::isShown(int node) const { return nodes_[node]->isVisible(); }
+
+/* the place of the bands after nodes moved */
+void Canvas::updateZones() {
+  for (ZoneItem *z : zones_)
+    if (z)
+      z->refresh();
+}
+
+void Canvas::foldZones() {
+  updateZones();
+  for (NodeItem *n : nodes_) {
+    const int z = workflow_->zoneOf(n->index());
+    const bool folded = z >= 0 && workflow_->zones()[z].folded;
+    n->setFold(folded ? zones_[z]->band() : QRectF());
+    n->setVisible(!folded);
+  }
+  for (WireItem *w : wires_) {
+    w->updatePath();
+    w->show(w->wire().isOrder() ? order_wires_ : file_wires_);
+  }
+}
+
+void Canvas::setFolded(int zone, bool on) {
+  if (!workflow_ || zone < 0 || zone >= zones_.size() || !zones_[zone] || workflow_->zones()[zone].folded == on)
+    return;
+  /* what stands right of the band or the box, zones as a whole */
+  const QRectF full = zones_[zone]->full();
+  const qreal right = on ? full.right() : full.left() + kZoneWidth, by = (full.width() - kZoneWidth) * (on ? -1 : 1);
+  QVector<int> move;
+  for (int i = 0; i < nodes_.size(); i++) {
+    const int z = workflow_->zoneOf(i);
+    if (z != zone && (z >= 0 ? zones_[z]->band().left() : nodes_[i]->pos().x()) >= right)
+      move << i;
+  }
+  placing_ = true;
+  for (int i : move) {
+    nodes_[i]->setPos(nodes_[i]->pos() + QPointF(by, 0));
+    workflow_->setPosition(i, nodes_[i]->pos());
+  }
+  placing_ = false;
+  workflow_->setFolded(zone, on);
+  foldZones();
+  updateSceneRect();
+  emit nodeMoved();
+}
+
+bool Canvas::zonesOverlap() const {
+  for (int a = 0; a < zones_.size(); a++) {
+    if (!zones_[a])
+      continue;
+    const QRectF band = zones_[a]->band();
+    for (int b = a + 1; b < zones_.size(); b++)
+      if (zones_[b] && zones_[b]->band().intersects(band))
+        return true;
+    for (int i = 0; i < nodes_.size() && i < workflow_->zones().first().first; i++)
+      if (band.intersects(QRectF(nodes_[i]->pos(), QSizeF(kWidth, nodes_[i]->height()))))
+        return true;
+  }
+  return false;
+}
+
+int Canvas::selectedZone() const {
+  const QVector<int> s = selectedNodes();
+  if (s.isEmpty() || workflow_->zoneOf(s.first()) != workflow_->zoneOf(s.last()))
+    return -1; // zones are consecutive steps
+  return workflow_->zoneOf(s.first());
+}
+
+int Canvas::zoneAt(QPointF at, ZonePart *part) const {
+  for (int i = 0; i < zones_.size(); i++)
+    if (zones_[i] && (*part = zones_[i]->partAt(at)) != ZonePart::None)
+      return i;
+  *part = ZonePart::None;
+  return -1;
+}
+
+QPointF Canvas::zonePoint(int zone, ZonePart part) const { return zones_[zone]->part(part).center(); }
+
+void Canvas::setZonesRun(bool on) {
+  if (on == zones_run_)
+    return;
+  zones_run_ = on;
+  updateZones();
 }
 
 void Canvas::nodeChangedPosition(int node) {
@@ -508,6 +820,8 @@ void Canvas::nodeChangedPosition(int node) {
   for (WireItem *w : wires_)
     if (w->wire().from == node || w->wire().to == node)
       w->updatePath();
+  if (const int zone = workflow_->zoneOf(node); zone >= 0)
+    zones_[zone]->refresh();
   /* Not while the mouse holds the node: another area scrolls the view, for which Qt repeats the
    * mouse move, which moves the node again, without end. mouseReleaseEvent() does it. */
   if (!scene()->mouseGrabberItem())
@@ -515,13 +829,21 @@ void Canvas::nodeChangedPosition(int node) {
   emit nodeMoved();
 }
 
-void Canvas::updateSceneRect() { setSceneRect(scene()->itemsBoundingRect().adjusted(-200, -200, 200, 200)); }
+void Canvas::updateSceneRect() { setSceneRect(drawnRect().adjusted(-200, -200, 200, 200)); }
+
+QRectF Canvas::drawnRect() const {
+  QRectF r;
+  for (const QGraphicsItem *i : scene()->items())
+    if (i->isVisible() && !i->parentItem()) // with the light around a node also when it is off: the size stays
+      r |= i->mapRectToScene(i->boundingRect() | i->childrenBoundingRect());
+  return r;
+}
 
 void Canvas::fitAll() {
   pan_.stop();
   if (nodes_.isEmpty())
     return;
-  fitInView(scene()->itemsBoundingRect().adjusted(-20, -20, 20, 20), Qt::KeepAspectRatio);
+  fitInView(drawnRect().adjusted(-20, -20, 20, 20), Qt::KeepAspectRatio);
   if (transform().m11() > 1.2)
     setTransform(QTransform::fromScale(1.2, 1.2));
 }
@@ -531,7 +853,7 @@ void Canvas::showStart() {
   if (nodes_.isEmpty() || transform().m11() >= kReadable)
     return;
   setTransform(QTransform::fromScale(kReadable, kReadable));
-  const QRectF all = scene()->itemsBoundingRect();
+  const QRectF all = drawnRect();
   const QSizeF seen = QSizeF(viewport()->size()) / kReadable;
   centerOn(all.left() - 20 + seen.width() / 2, all.top() - 20 + qMin(seen.height(), all.height() + 40) / 2);
 }
@@ -541,6 +863,7 @@ void Canvas::selectNode(int node) {
     return;
   scene()->clearSelection();
   if (node >= 0 && node < nodes_.size()) {
+    setFolded(workflow_->zoneOf(node), false);
     nodes_[node]->setSelected(true);
     ensureVisible(nodes_[node]);
   }
@@ -549,6 +872,8 @@ void Canvas::selectNode(int node) {
 void Canvas::selectNodes(const QVector<int> &nodes) {
   if (nodes == selectedNodes())
     return;
+  for (int i : nodes)
+    setFolded(workflow_->zoneOf(i), false);
   {
     const QSignalBlocker quiet(scene()); // one report at the end
     for (NodeItem *n : nodes_)
@@ -562,6 +887,8 @@ void Canvas::setResult(int node, const NodeResult &result) {
   if (node < 0 || node >= nodes_.size())
     return;
   nodes_[node]->setResult(result);
+  if (const int zone = workflow_->zoneOf(node); zone >= 0)
+    zones_[zone]->refresh();
   if (result.state == NodeState::Running)
     setRunning(node);
   else if (node == running_)
@@ -601,7 +928,7 @@ void Canvas::showRunning() {
 /* moves the drawing if the node is not in view */
 void Canvas::panTo(int index) {
   const NodeItem *n = nodes_[index];
-  const QRectF node(n->pos(), QSizeF(kWidth, n->height()));
+  const QRectF node = n->isVisible() ? QRectF(n->pos(), QSizeF(kWidth, n->height())) : zones_[workflow_->zoneOf(index)]->band();
   if (viewport()->rect().adjusted(12, 12, -12, -12).contains(mapFromScene(node).boundingRect())) {
     pan_.stop();
     return;
@@ -657,18 +984,18 @@ void Canvas::setFileWiresVisible(bool on) {
   file_wires_ = on;
   for (WireItem *w : wires_)
     if (!w->wire().isOrder())
-      w->setVisible(on);
+      w->show(on);
 }
 
 void Canvas::setOrderWiresVisible(bool on) {
   order_wires_ = on;
   for (WireItem *w : wires_)
     if (w->wire().isOrder())
-      w->setVisible(on);
+      w->show(on);
 }
 
 QImage Canvas::image(qreal scale) {
-  const QRectF area = scene()->itemsBoundingRect().adjusted(-30, -30, 30, 30);
+  const QRectF area = drawnRect().adjusted(-30, -30, 30, 30);
   scale = qMin(scale, 16000 / qMax(area.width(), area.height()));
   QImage img((area.size() * scale).toSize(), QImage::Format_ARGB32_Premultiplied);
   img.fill(theme::kBackground);
@@ -722,7 +1049,7 @@ Canvas::Hit Canvas::hit(QPointF at) const {
     }
   }
   for (NodeItem *n : nodes_)
-    if (QRectF(n->pos(), QSizeF(kWidth, n->height())).contains(at))
+    if (n->isVisible() && QRectF(n->pos(), QSizeF(kWidth, n->height())).contains(at))
       h.node = n->index(); // the last one is drawn on top
   return h;
 }
@@ -780,11 +1107,40 @@ void Canvas::mousePressEvent(QMouseEvent *event) {
       mouseMoveEvent(event);
       return;
     }
+    ZonePart part;
+    const QPointF at = mapToScene(event->position().toPoint());
+    const int zone = h.node < 0 ? zoneAt(at, &part) : -1;
+    if (zone >= 0) {
+      setFocus();
+      event->accept();
+      if (part == ZonePart::Fold)
+        setFolded(zone, !workflow_->zones()[zone].folded);
+      else if (part == ZonePart::Head) {
+        held_zone_ = zone;
+        held_at_ = at;
+      }
+      else if (zones_run_) // queued: the run may change the drawing
+        emit runZoneRequested(zone, part == ZonePart::RunOn);
+      return;
+    }
   }
   QGraphicsView::mousePressEvent(event);
 }
 
 void Canvas::mouseMoveEvent(QMouseEvent *event) {
+  if (held_zone_ >= 0) {
+    const QPointF by = mapToScene(event->position().toPoint()) - held_at_;
+    held_at_ += by;
+    placing_ = true;
+    for (int i = workflow_->zones()[held_zone_].first; i <= workflow_->zones()[held_zone_].last; i++) {
+      nodes_[i]->setPos(nodes_[i]->pos() + by);
+      workflow_->setPosition(i, nodes_[i]->pos());
+    }
+    placing_ = false;
+    foldZones();
+    event->accept();
+    return;
+  }
   if (!drawn_) {
     QGraphicsView::mouseMoveEvent(event);
     return;
@@ -809,6 +1165,13 @@ void Canvas::mouseMoveEvent(QMouseEvent *event) {
 void Canvas::mouseReleaseEvent(QMouseEvent *event) {
   if (picking_ && event->button() == Qt::LeftButton) { // Qt would take it as a click on nothing and clear the selection
     picking_ = false;
+    event->accept();
+    return;
+  }
+  if (held_zone_ >= 0 && event->button() == Qt::LeftButton) {
+    held_zone_ = -1;
+    updateSceneRect();
+    emit nodeMoved();
     event->accept();
     return;
   }
@@ -845,7 +1208,10 @@ void Canvas::mouseReleaseEvent(QMouseEvent *event) {
 
 void Canvas::mouseDoubleClickEvent(QMouseEvent *event) {
   const QPointF at = mapToScene(event->position().toPoint());
-  if (event->button() == Qt::LeftButton && workflow_ && hit(at).node < 0)
+  ZonePart part;
+  if (workflow_ && hit(at).node < 0 && zoneAt(at, &part) >= 0)
+    mousePressEvent(event); // two quick clicks
+  else if (event->button() == Qt::LeftButton && workflow_ && hit(at).node < 0)
     emit addRequested(at, -1, -1);
   else
     QGraphicsView::mouseDoubleClickEvent(event);
@@ -857,6 +1223,12 @@ void Canvas::contextMenuEvent(QContextMenuEvent *event) {
   const QPointF at = mapToScene(event->pos());
   const int node = hit(at).node;
   int wire = -1;
+  ZonePart part;
+  if (const int zone = node < 0 ? zoneAt(at, &part) : -1; zone >= 0) {
+    event->accept();
+    emit zoneMenuRequested(event->globalPos(), zone);
+    return;
+  }
   if (node >= 0) {
     if (!nodes_[node]->isSelected()) // else the menu is for all that are selected
       selectNode(node);
@@ -869,19 +1241,33 @@ void Canvas::contextMenuEvent(QContextMenuEvent *event) {
   emit menuRequested(event->globalPos(), at, node, wire);
 }
 
+/* past folded zones; the same node if there is none */
+int Canvas::nextShown(int node, int by) const {
+  for (int i = node + by; i >= 0 && i < nodes_.size(); i += by)
+    if (nodes_[i]->isVisible())
+      return i;
+  return qMax(node, 0);
+}
+
 void Canvas::keyPressEvent(QKeyEvent *event) {
   const QVector<int> selected = selectedNodes();
   const int now = selected.isEmpty() ? -1 : selected.last();
   if (event->key() == Qt::Key_Escape && drawn_)
     endWire();
   else if (event->matches(QKeySequence::SelectAll))
-    selectNodes(stepRange(0, int(nodes_.size()) - 1));
+  { // what is folded is not seen, so it is not taken
+    QVector<int> seen;
+    for (NodeItem *n : nodes_)
+      if (n->isVisible())
+        seen << n->index();
+    selectNodes(seen);
+  }
   else if (now >= 0 && (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace))
     emit deleteRequested();
   else if (event->key() == Qt::Key_Down || event->key() == Qt::Key_Right)
-    selectNode(qMin(now + 1, int(nodes_.size()) - 1));
+    selectNode(nextShown(now, 1));
   else if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Left)
-    selectNode(qMax(now - 1, 0));
+    selectNode(nextShown(now, -1));
   else
     QGraphicsView::keyPressEvent(event);
 }

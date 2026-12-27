@@ -31,14 +31,9 @@
 
 namespace hub {
 
-/* from deep to shallow, as the work goes from raw files to plots */
-enum class Work { Prepare, Process, Edit, Grid, Show, Other };
-
-Work workOf(const QString &command); // Other: not in the list
-Work workOf(const Node &node);
-
 namespace theme {
 inline const QColor kBackground(11, 22, 64), kBody(22, 37, 94), kFrame(95, 127, 208), kText(230, 241, 255), kFaint(160, 180, 224);
+inline const QColor kZone(120, 160, 255, 26), kZoneHead(62, 92, 190, 150), kRunButton(138, 236, 174);
 inline const QColor kSelected(144, 212, 255);
 inline const QColor kOrder(255, 107, 107); // running order
 /* The amber, red and blue of these signs are in no header. */

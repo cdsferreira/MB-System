@@ -105,11 +105,20 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   QAction *off = edit->addAction("Switch Steps &Off or On", QKeySequence("Ctrl+/"), hub_, &HubWidget::switchSelected);
   QAction *remove = edit->addAction("Dele&te Steps", hub_, &HubWidget::deleteSelected); // also the Delete key on the canvas
 
+  edit->addSeparator();
+  QMenu *zones = edit->addMenu("&Zones");
+  zones->addAction("&Suggest Zones", hub_, &HubWidget::suggestZones);
+  zones->addAction("Start &Zone Here...", hub_, &HubWidget::askStartZone);
+  zones->addAction("&Rename Zone...", hub_, [this] { hub_->askRenameZone(hub_->selectedZone()); });
+  zones->addAction("Re&move Zone (Keeps Its Steps)", hub_, [this] { hub_->removeZone(hub_->selectedZone()); });
+
   QMenu *run = menuBar()->addMenu("&Run");
   QAction *all = run->addAction("Run &All", QKeySequence("Ctrl+R"), hub_, &HubWidget::runAll);
   QAction *from = run->addAction("Run &From Here", QKeySequence("Ctrl+Shift+R"), hub_, &HubWidget::runFromSelected);
   QAction *one = run->addAction("Run Selec&ted Steps", QKeySequence("Ctrl+T"), hub_, &HubWidget::runSelected);
   QAction *changed = run->addAction("Run What &Changed", QKeySequence("Ctrl+Shift+T"), hub_, &HubWidget::runChangedSteps);
+  QAction *zone = run->addAction("Run &Zone", QKeySequence("Ctrl+B"), hub_, [this] { hub_->runZone(hub_->selectedZone(), false); });
+  QAction *onward = run->addAction("Run Zone and What Follo&ws", hub_, [this] { hub_->runZone(hub_->selectedZone(), true); });
   run->addSeparator();
   QAction *stop = run->addAction("&Stop", QKeySequence("Ctrl+."), hub_, &HubWidget::stop);
   run->addSeparator();
@@ -145,6 +154,9 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
     hub_->canvas()->fitAll();
   });
   view->addSeparator();
+  view->addAction("Fol&d All Zones", hub_, [this] { hub_->foldZones(true); });
+  view->addAction("&Unfold All Zones", hub_, [this] { hub_->foldZones(false); });
+  view->addSeparator();
   QAction *follow = view->addAction("F&ollow Running Step");
   follow->setCheckable(true);
   follow->setChecked(settings()->value("followRun", true).toBool());
@@ -173,11 +185,12 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   connect(order, &QAction::toggled, hub_->canvas(), &Canvas::setOrderWiresVisible);
   connect(files, &QAction::toggled, hub_->canvas(), &Canvas::setFileWiresVisible);
 
-  auto update = [this, save_action, save_as, as_template, survey, image, all, from, one, changed, keep, unlock, stop, undo, redo, add, twice, as_text, earlier, later, off, remove] {
+  auto update = [this, save_action, save_as, as_template, survey, image, all, from, one, changed, zone, onward, zones, keep, unlock, stop, undo, redo, add, twice, as_text, earlier, later, off, remove] {
     const bool open = hub_->isOpen(), running = hub_->isRunning();
     for (QAction *a : {save_action, save_as, as_template, image})
       a->setEnabled(open);
-    for (QAction *a : {all, from, one, changed})
+    zones->setEnabled(open && !running);
+    for (QAction *a : {all, from, one, changed, zone, onward})
       a->setEnabled(open && !running && Runner::supported());
     for (QAction *a : {add, twice, as_text, earlier, later, off, remove})
       a->setEnabled(open && !running);

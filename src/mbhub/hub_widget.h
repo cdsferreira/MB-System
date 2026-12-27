@@ -86,6 +86,13 @@ public:
   bool disconnectWire(int wire);
   bool moveSelected(int by);
   bool replaceSelected(const QString &text);
+  /* Zones: parts of the script that are run as a whole */
+  bool startZone(int node, const QString &name);
+  bool renameZone(int zone, const QString &name);
+  bool removeZone(int zone); // its steps stay
+  bool suggestZones();       // for a script without zones
+  void askRenameZone(int zone);
+  int selectedZone(); // of the selected steps; -1, with a message if there is none
   QString notice() const; // the message shown above the workflow
 
 public slots:
@@ -101,6 +108,9 @@ public slots:
   void runFromSelected();
   void runChangedSteps(); // what is out of date, was changed or has not run
   void runSelected(); // one or several
+  void runZone(int zone, bool onward); // onward: and all steps after it
+  void askStartZone(); // at the first selected step
+  void foldZones(bool on); // all
   void stop();
   /* Writes a record of each run into the working folder, and remembers there which steps ran, so
    * that the Hub knows also later what is out of date. Off unless the program asks for it. */
@@ -130,6 +140,7 @@ private:
   bool apply(const Edit &edit, const QString &what, int select, const QPointF *at = nullptr);
   void chooseStepAt(const QPointF *at, int from, int from_pin);
   void showMenu(QPoint global, QPointF at, int node, int wire);
+  void showZoneMenu(QPoint global, int zone);
   void showNotice(const QString &text, bool bad = true);
   void showWorkflow(std::unique_ptr<Workflow> next, const QString &path, const QString &folder);
   void setResult(int node, const NodeResult &result);

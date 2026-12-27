@@ -24,6 +24,8 @@
 /* Changes of the steps of a workflow, made in the text of its script. */
 #include "hub_workflow.h"
 
+#include <algorithm>
+
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
@@ -55,7 +57,7 @@ int ownComment(const QString &leading) {
   while (at > 0) {
     const int line = at < 2 ? 0 : int(leading.lastIndexOf('\n', at - 2)) + 1;
     const QString t = leading.mid(line, at - line).trimmed();
-    if (t.isEmpty() || t.startsWith("#!") || ruler.match(t).hasMatch())
+    if (t.isEmpty() || t.startsWith("#!") || ruler.match(t).hasMatch() || !zoneName(t).isEmpty())
       break;
     if (t == "#")
       above = text;
@@ -378,7 +380,34 @@ Edit Workflow::moveStep(int node, int to) const {
     moved[i].head = list[i].head;
     moved[i].end = list[i].end;
   }
-  return written(moved, script_.tail, *this);
+  /* The step joins the zone where it goes, and the others stay in theirs: the text with the line
+   * of a zone keeps its place before the step that followed it. */
+  auto startsZone = [](const QString &head) {
+    const QStringList lines = head.split('\n');
+    return std::any_of(lines.begin(), lines.end(), [](const QString &l) { return !zoneName(l).isEmpty(); });
+  };
+  QString tail = script_.tail;
+  auto shift = [&](int from, int by) {
+    QString head = moved[from].head;
+    if (!startsZone(head))
+      return;
+    moved[from].head.clear();
+    const int next = from + by;
+    if (by < 0) {
+      moved[next].head += head;
+      return;
+    }
+    if (!moved[from].end.contains('\n') && !head.startsWith('\n'))
+      head.prepend('\n');
+    (next < moved.size() ? moved[next].head : tail).prepend(head);
+  };
+  if (b < a)
+    for (int i = a; i > b; i--)
+      shift(i, 1);
+  else
+    for (int i = a + 1; i <= b; i++)
+      shift(i, -1);
+  return written(moved, tail, *this);
 }
 
 Edit Workflow::connectAt(int from, int from_pin, int to, int rule, OptionStyle style) const {

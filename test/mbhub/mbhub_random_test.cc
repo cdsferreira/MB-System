@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
   hub.resize(1100, 700);
   hub.show();
   Canvas *c = hub.canvas();
+  QObject::disconnect(c, &Canvas::runZoneRequested, nullptr, nullptr); // the clicks also hit these buttons
   QString error;
   if (!hub.openScript(argv[1], &error)) {
     printf("%s\n", qPrintable(error));
@@ -93,6 +94,9 @@ int main(int argc, char **argv) {
   };
   auto somewhere = [&] { // often on a pin or a node, also outside of the view
     const QVector<Node> &n = hub.workflow().nodes();
+    const QVector<Zone> &z = hub.workflow().zones();
+    if (const int i = z.isEmpty() ? 0 : r.bounded(int(z.size())); !z.isEmpty() && !z[i].isEmpty() && r.bounded(5) == 0)
+      return c->mapFromScene(c->zonePoint(i, Canvas::ZonePart(1 + r.bounded(4))));
     if (!n.isEmpty() && r.bounded(4)) {
       const int i = r.bounded(int(n.size()));
       const bool out = r.bounded(2);
@@ -114,7 +118,7 @@ int main(int argc, char **argv) {
   QString last = hub.workflow().text();
   while (clock.elapsed() < seconds * 1000 && !failures) {
     actions++;
-    switch (r.bounded(16)) {
+    switch (r.bounded(18)) {
     case 0: case 1: case 2: case 3: case 4: { // drag
       mouse(QEvent::MouseButtonPress, somewhere(), Qt::LeftButton);
       for (int k = r.bounded(6); k >= 0; k--)
@@ -168,6 +172,17 @@ int main(int argc, char **argv) {
       }
       break;
     }
+    case 16: case 17: { // zones
+      const int zones = int(hub.workflow().zones().size()), steps = int(hub.workflow().nodes().size());
+      switch (r.bounded(6)) {
+      case 0: case 1: hub.startZone(r.bounded(steps), QString("Zone %1").arg(r.bounded(9))); break;
+      case 2: hub.removeZone(r.bounded(zones + 1)); break;
+      case 3: hub.renameZone(r.bounded(zones + 1), words[r.bounded(10)]); break;
+      case 4: hub.foldZones(r.bounded(2)); break;
+      case 5: hub.suggestZones(); break;
+      }
+      break;
+    }
     case 15: {
       if (r.bounded(3) == 0)
         c->fitAll();
@@ -180,6 +195,13 @@ int main(int argc, char **argv) {
     }
     }
     QApplication::processEvents();
+    for (int i = 0; i < hub.workflow().nodes().size(); i++) {
+      const int z = hub.workflow().zoneOf(i);
+      if (c->isShown(i) == (z >= 0 && hub.workflow().zones()[z].folded)) {
+        printf("step %d is shown and folded, or neither\n", i + 1);
+        failures++;
+      }
+    }
     const QString now = hub.workflow().text();
     if (now != last) {
       changes++;

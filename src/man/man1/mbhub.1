@@ -24,7 +24,7 @@ Version 5.0
 .br
 \fB\-\-export\fP=\fIimage.png\fP
 .br
-\fB\-\-run\fP [\fB\-\-folder\fP=\fIfolder\fP]
+\fB\-\-run\fP [\fB\-\-folder\fP=\fIfolder\fP] [\fB\-\-zone\fP=\fIname\fP]
 .br
 \fB\-\-help\fP {\fB\-H\fP}]
 
@@ -44,7 +44,7 @@ comments.
 The program knows the options of the MB-System programs and macros from their
 man pages, and the files that they read and write. Other commands (GMT
 modules, for instance) are shown and run as well, without their files.
-Comments are not interpreted.
+Comments are not interpreted, except those that begin a zone (see \fBZones\fP below).
 
 The positions of the nodes and the working folder are kept in a second file
 beside the script, \fIscript\fP.mbhub. The script does not need it.
@@ -116,6 +116,9 @@ in \fBbash\fP.
 .B \-\-folder=folder
 The working folder of the run. The default is the one kept with the script,
 or else the folder of the script.
+.TP
+.B \-\-zone=name
+With \fB\-\-run\fP: runs only the steps of the zone with this name.
 .TP
 .B \-\-help \-H
 Prints a description of the options, then exits.
@@ -197,6 +200,8 @@ not part of the run makes it, its number is given. Files are not looked for if
 an earlier step may write anything, such as shell text, \fBcd\fP or a program
 that the Hub does not know, and the swath files named in a datalist are not
 checked.
+\fBRun Zone\fP runs the steps of the zone with the selected step, \fBRun Zone and
+What Follows\fP also all steps after it (see \fBZones\fP below).
 .TP
 .B View
 Fits the workflow to the window, arranges the nodes, and shows or hides the
@@ -205,6 +210,7 @@ starts that is not in view; its size does not change. The running step has a
 blue light around it that slowly gets brighter and darker, and its lines are
 marked in the script and in the output; the script view follows as well. The
 node shows how long the step has been running.
+\fBFold All Zones\fP shows each zone as one box, \fBUnfold All Zones\fP its steps again.
 \fBKeep Window on Top\fP keeps the window above those of other programs, such as
 plots. Not every window system allows this (Wayland on Linux does not).
 .SS Connecting steps
@@ -213,6 +219,34 @@ of another one: the file name is entered in the option of that input. If the
 output is dropped on the empty canvas, the commands that can read such a file
 are offered. A hollow input means that no earlier step makes its file, so it
 must exist already.
+.SS Zones
+A script can be divided into zones, such as preprocessing, editing and processing,
+and gridding and plotting. A zone is a part of the script that is run as a whole, often
+several times, for instance to edit, process and grid again. Its steps follow each other in
+the script; a zone ends where the next one begins, or at the end of the script. Steps before
+the first zone belong to none.
+.PP
+\fBSuggest Zones\fP in the menu \fBEdit > Zones\fP proposes up to three zones from the kinds
+of work of the steps and the headings of the script; look at where they begin.
+\fBStart Zone Here\fP begins a zone at the selected step. \fBRename Zone\fP and
+\fBRemove Zone\fP change the zone of the selected step; removing it keeps the steps.
+.PP
+A zone is drawn as a band around its steps. The head of the band shows its name and its state:
+how many steps are done or out of date, which one runs or failed. The triangle folds the zone
+to a small box and unfolds it. The arrow runs the steps of the zone, the two arrows run them
+and all steps after them. The settings of the script, and commands such as \fBcd\fP in the
+steps before, count as in a run of the whole script. The right mouse button on the head offers
+the same and more, and dragging the head moves the zone. Steps that read files of a zone that
+ran again become out of date.
+.PP
+In the script a zone is a comment line with its name, which \fBbash\fP passes over:
+.PP
+.nf
+	#zone# Editing and processing
+.fi
+.PP
+These lines can also be written with a text editor. A step that is moved past such a line
+joins the zone where it goes.
 .SS Results out of date
 A step is marked as out of date, with an amber clock at its corner, if its result no longer fits: a file that it
 reads is newer than its last run (also a swath file in its datalist, and the
@@ -331,6 +365,10 @@ To run it, and to save a picture of the workflow:
 .br
 	mbhub --input=map.sh --run --export=map.png
 
+To run one zone of a script again:
+.br
+	mbhub --input=map.sh --run --zone="Gridding and plotting"
+
 .SH LIMITS
 A script is opened if it is UTF-8 text. Loops, conditions, pipes and other
 shell constructions are kept and run, but shown as one text step each.
@@ -346,7 +384,7 @@ trust.
 .SH FILES
 .TP
 .I script\fP.mbhub
-Positions of the nodes and the working folder (JSON).
+Positions of the nodes, folded zones and the working folder (JSON).
 .TP
 .I mbhub_runs/*.txt
 Records of the runs in a working folder.

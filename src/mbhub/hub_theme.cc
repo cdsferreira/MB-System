@@ -24,38 +24,7 @@
 
 #include "hub_theme.h"
 
-#include <QHash>
-
 namespace hub {
-
-Work workOf(const QString &command) {
-  static const QHash<QString, Work> kinds = [] {
-    QHash<QString, Work> k;
-    auto put = [&k](Work work, const char *names) {
-      for (const QString &n : QString(names).split(' '))
-        k[n] = work;
-    };
-    put(Work::Prepare, "mb7k2jstar mbabsorption mbauvloglist mbconfig mbcopy mbctdlist mbdatalist mbdefaults mbextractsegy mbfnv2navlab mbformat mbgpstide mbimagelist mblevitus "
-                       "mbm_copy mbm_makedatalist mbm_makesvp mbm_multicopy mbm_multidatalist mbm_utm mbmakedatalist mbmakeplatform mbminirovnav mbnavlab2fnv mbotps mbphins2fnv "
-                       "mbpreprocess mbsvpbest mbsvpextract mbsvpselect mbtime mbusbl2fnv");
-    put(Work::Process, "mbbackangle mbbackpattern mbfilter mbgetphotocorrection mbimagecorrect mbm_multiprocess mbm_rollerror mbnavadjustmerge mbphotogrammetry mbprocess mbrolltimelag mbset "
-                       "mbsslayout");
-    put(Work::Edit, "mbareaclean mbclean mbdumpesf mbedit mbedit-qt mbeditviz mbeditviz-qt mbgetesf mbhistory mbnavadjust mbnavadjust-qt mbnavedit mbnavedit-qt mbvelocitytool mbvelocitytool-qt "
-                    "mbvoxelclean");
-    put(Work::Grid, "mbbackara mbbackclass mbgrid mbm_arc2grd mbm_grdcut mbmosaic mbphotomosaic mbsegygrid");
-    put(Work::Show, "mbgrd2octree mbgrdtilemaker mbgrdviz mbgrdviz-qt mbhistogram mbinfo mblist mbm_grd2arc mbm_grd3dplot mbm_grdinfo mbm_grdplot mbm_grdtiff mbm_histplot mbm_plot mbm_stat "
-                    "mbm_xyplot mbmapscale mbnavlist mbphoto2tiles mbpy_3dtiles mbpy_grd3dplot mbpy_grdplot mbpy_grdtiff mbpy_histplot mbpy_plot mbpy_xyplot mbroutetime mbsegyinfo mbsegylist "
-                    "mbsegypsd mbsvplist mbswath2las mbtiff2png mbwcdview");
-    return k;
-  }();
-  return kinds.value(command, Work::Other);
-}
-
-Work workOf(const Node &node) {
-  if (node.kind != NodeKind::Described)
-    return Work::Other;
-  return node.command == "bash" || node.command == "sh" ? Work::Show : workOf(node.command); // a plot script
-}
 
 namespace theme {
 

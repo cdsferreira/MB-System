@@ -246,6 +246,7 @@ Workflow Workflow::fromText(const QString &text, const Catalog &catalog) {
     w.nodes_ << n;
   }
   w.link();
+  w.findZones();
   return w;
 }
 
@@ -591,6 +592,8 @@ QString Workflow::dump() const {
   QString t;
   for (const Setting &s : settings_)
     t += QString("setting %1 = %2\n").arg(s.name, s.value);
+  for (const Zone &z : zones_)
+    t += z.isEmpty() ? QString("zone %1: no steps\n").arg(z.name) : QString("zone %1: steps %2 to %3\n").arg(z.name).arg(z.first + 1).arg(z.last + 1);
   for (int i = 0; i < nodes_.size(); i++) {
     const Node &n = nodes_[i];
     static const char *kinds[] = {"described", "plain", "shell"};
@@ -626,7 +629,14 @@ QByteArray Workflow::layoutJson() const {
   QJsonArray list;
   for (const Node &n : nodes_)
     list << QJsonObject{{"text", script_.statements[n.statement].text}, {"x", n.position.x()}, {"y", n.position.y()}};
-  return QJsonDocument(QJsonObject{{"mbhub-layout", 1}, {"nodes", list}}).toJson();
+  QJsonArray folded;
+  for (const Zone &z : zones_)
+    if (z.folded)
+      folded << z.name;
+  QJsonObject o{{"mbhub-layout", 1}, {"nodes", list}};
+  if (!folded.isEmpty())
+    o["folded"] = folded;
+  return QJsonDocument(o).toJson();
 }
 
 bool Workflow::applyLayout(const QByteArray &json) {
@@ -642,6 +652,8 @@ bool Workflow::applyLayout(const QByteArray &json) {
     if (!p.isEmpty())
       setPosition(i, p.takeFirst());
   }
+  for (Zone &z : zones_)
+    z.folded = o["folded"].toArray().contains(z.name);
   return true;
 }
 

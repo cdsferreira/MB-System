@@ -439,6 +439,100 @@ int main(int argc, char **argv) {
     button("Run All")->click();
     CHECK(!hub->isRunning() && hub->result(1).state == hub::NodeState::Failed && hub->notice().contains("nofile.grd is not there"));
 
+    /* zones: bands around the steps, folded to a box and back */
+    {
+      hub::HubWidget h;
+      h.resize(1000, 700);
+      h.show();
+      h.setFolder(dir.path());
+      const QString text = "true 0\ntrue 1\ntrue 2\ntrue 3\ntrue 4\n";
+      h.newScript(text);
+      hub::Canvas *c = h.canvas();
+      using Part = hub::Canvas::ZonePart;
+      auto at = [&](int node) { return h.workflow().nodes()[node].position; };
+      auto click = [&](QPointF scene, QPointF to = {}) {
+        const QPointF a = c->mapFromScene(scene), b = to.isNull() ? a : QPointF(c->mapFromScene(to));
+        for (const auto &[type, p] : {std::pair(QEvent::MouseButtonPress, a), std::pair(QEvent::MouseMove, b), std::pair(QEvent::MouseButtonRelease, b)}) {
+          QMouseEvent e(type, p, c->viewport()->mapToGlobal(p), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                        type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+          QApplication::sendEvent(c->viewport(), &e);
+        }
+      };
+      CHECK(!c->zonesOverlap() && c->selectedZone() == -1);
+      CHECK(h.startZone(1, "Middle") && h.startZone(3, "End") && !h.startZone(3, "End"));
+      CHECK(h.workflow().zones().size() == 2 && !c->zonesOverlap()); // placed anew, side by side
+      CHECK(at(0).x() < at(1).x() && at(2).x() < at(3).x());
+      c->selectNodes({1, 2});
+      CHECK(c->selectedZone() == 0);
+      c->selectNodes({2, 3});
+      CHECK(c->selectedZone() == -1);
+      c->fitAll();
+
+      const QVector<QPointF> places = {at(0), at(1), at(2), at(3), at(4)};
+      click(c->zonePoint(0, Part::Fold));
+      CHECK(h.workflow().zones()[0].folded && !c->isShown(1) && !c->isShown(2) && c->isShown(3) && !c->selectedNodes().contains(2));
+      CHECK(!c->zonesOverlap());
+      QKeyEvent every(QEvent::KeyPress, Qt::Key_A, Qt::ControlModifier);
+      QApplication::sendEvent(c, &every);
+      CHECK(c->selectedNodes() == QVector<int>({0, 3, 4})); // what is seen
+      CHECK(!c->image().isNull());
+      const QString file = dir.filePath("zones.sh");
+      CHECK(h.saveScript(file, &error));
+      hub::HubWidget again;
+      CHECK(again.openScript(file, &error) && again.workflow().zones()[0].folded && !again.canvas()->isShown(1));
+      CHECK(h.renameZone(0, "Centre") && h.workflow().zones()[0].folded); // stays folded
+      click(c->zonePoint(0, Part::Fold));
+      CHECK(c->isShown(1) && QVector<QPointF>({at(0), at(1), at(2), at(3), at(4)}) == places);
+      h.foldZones(true);
+      CHECK(!c->isShown(1) && !c->isShown(4));
+      c->pointAt(4); // unfolds it
+      CHECK(c->isShown(4) && !c->isShown(1) && c->selectedNode() == 4);
+      CHECK(h.removeZone(0) && c->isShown(1) && h.workflow().zones().size() == 1 && h.workflow().nodes().size() == 5);
+      h.undo();
+      CHECK(h.workflow().zones().size() == 2);
+      h.foldZones(false);
+
+      /* a drag of the head moves the steps */
+      c->arrange();
+      c->fitAll();
+      const QPointF a = at(3), b = at(4), other = at(1), head = c->zonePoint(1, Part::Head);
+      click(head, head + QPointF(0, 200));
+      CHECK(at(3).y() > a.y() + 150 && at(4) - b == at(3) - a && at(1) == other);
+
+      /* the buttons run the zone, or it and the rest */
+      auto finish = [&] {
+        QEventLoop loop;
+        QObject::connect(h.runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+        QCoreApplication::processEvents();
+        if (h.isRunning())
+          loop.exec();
+      };
+      auto done = [&] {
+        QString s;
+        for (int i = 0; i < h.workflow().nodes().size(); i++)
+          s += h.result(i).state == hub::NodeState::Done ? 'x' : '-';
+        return s;
+      };
+      if (hub::Runner::supported()) {
+        c->fitAll();
+        click(c->zonePoint(1, Part::Run));
+        finish();
+        CHECK(done() == "---xx");
+        click(c->zonePoint(0, Part::RunOn));
+        finish();
+        CHECK(done() == "-xxxx");
+        h.foldZones(true); // a run in folded zones keeps them so
+        h.runZone(0, false);
+        finish();
+        CHECK(done() == "-xx--" && h.result(3).state == hub::NodeState::Outdated && !c->isShown(1)); // the zone after it is to run again
+      }
+      c->selectNode(-1);
+      while (h.undoStack()->canUndo())
+        h.undo();
+      CHECK(h.workflow().text() == text && c->isShown(1) && c->isShown(4));
+      CHECK(h.suggestZones() && h.workflow().zones().size() == 1 && !h.suggestZones());
+    }
+
     auto *closing = new hub::HubWidget; // closed in the middle of a run
     CHECK(closing->openScript(steps, &error) && closing->run(0, 0));
     delete closing;

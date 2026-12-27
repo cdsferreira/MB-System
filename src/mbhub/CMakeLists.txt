@@ -37,7 +37,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 set(CMAKE_AUTOMOC ON)
 
-add_library(mbhub-core STATIC hub_runner.cc hub_runner.h hub_script.cc hub_script.h hub_catalog.cc hub_catalog.h hub_workflow.cc hub_workflow.h hub_edit.cc hub_template.cc hub_template.h hub_history.cc hub_history.h)
+add_library(mbhub-core STATIC hub_runner.cc hub_runner.h hub_script.cc hub_script.h hub_catalog.cc hub_catalog.h hub_workflow.cc hub_workflow.h hub_edit.cc hub_zones.cc hub_template.cc hub_template.h hub_history.cc hub_history.h)
 target_include_directories(mbhub-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mbhub-core PUBLIC Qt6::Core)
 

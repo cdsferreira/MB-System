@@ -90,6 +90,21 @@ struct Setting {
   int statement = -1;
 };
 
+/* from deep to shallow, as the work goes from raw files to plots */
+enum class Work { Prepare, Process, Edit, Grid, Show, Other };
+
+Work workOf(const QString &command); // Other: not in the list
+Work workOf(const Node &node);
+
+/* Steps that belong together, from a line "#zone# name" to the next one or the end. */
+struct Zone {
+  QString name;
+  int first = 0, last = -1; // nodes; last < first: no steps
+  int at = 0, length = 0;   // its line in the text
+  bool folded = false;      // drawn as one box; kept with the positions
+  bool isEmpty() const { return last < first; }
+};
+
 class Workflow {
 public:
   /* the catalogue must outlive the workflow */
@@ -99,6 +114,11 @@ public:
   const QVector<Node> &nodes() const { return nodes_; }
   const QVector<Wire> &wires() const { return wires_; }
   const QVector<Setting> &settings() const { return settings_; }
+
+  /* in the order of the script; steps before the first one belong to none */
+  const QVector<Zone> &zones() const { return zones_; }
+  int zoneOf(int node) const; // -1: none
+  void setFolded(int zone, bool on) { zones_[zone].folded = on; }
 
   void setPosition(int node, QPointF position);
 
@@ -127,6 +147,12 @@ public:
   Edit switchSteps(const QVector<int> &nodes, bool on) const;
   Edit moveStep(int node, int to) const;                 // to: its new place in the running order
   Edit replaceStep(int node, const QString &text) const; // by any text with at least one command
+  /* Zones: only their lines change. A new zone goes from this step to the next zone or the end. */
+  Edit startZone(int node, const QString &name) const;
+  Edit renameZone(int zone, const QString &name) const;
+  Edit removeZone(int zone) const; // the steps stay and join the zone before
+  /* up to three zones that fit the kinds of work best, for a script without any */
+  Edit suggestZones() const;
   /* Sets the option of "to" that names the file. A pin of -1 is chosen by the type. If "to"
    * runs before "from", it is moved behind it. */
   Edit connect(int from, int from_pin, int to, int to_pin, OptionStyle style) const;
@@ -145,6 +171,9 @@ public:
 
 private:
   void link();
+  void findZones();
+  Workflow withSameSteps(const QString &text) const;
+  Edit withText(const QString &text) const; // other comments, the same steps
   Edit connectAt(int from, int from_pin, int to, int rule, OptionStyle style) const;
 
   const Catalog *catalog_ = nullptr;
@@ -152,6 +181,7 @@ private:
   QVector<Node> nodes_;
   QVector<Wire> wires_;
   QVector<Setting> settings_;
+  QVector<Zone> zones_;
 };
 
 /* the names that mbpreprocess gives its output: x.all -> x.mb59, x.mb59 -> xr.mb59 */

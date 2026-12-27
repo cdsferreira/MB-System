@@ -420,6 +420,11 @@ Script parseScript(const QString &t, int at_most) {
   }
 }
 
+QString zoneName(const QString &line) {
+  const QString t = line.trimmed();
+  return t.startsWith(kZoneMark) ? t.mid(kZoneMark.size()).simplified() : QString();
+}
+
 QString quotedWord(const QString &text) {
   auto isOne = [](const QString &x) {
     const Script s = parseScript("a " + x + " b");

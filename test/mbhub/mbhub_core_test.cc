@@ -54,6 +54,70 @@ static QString kinds(const QString &t) {
   return k;
 }
 
+static QString zonesOf(const Workflow &w) {
+  QStringList l;
+  for (const Zone &z : w.zones())
+    l << QString("%1:%2-%3").arg(z.name).arg(z.first + 1).arg(z.last + 1);
+  return l.join(' ');
+}
+
+static void zones(const Catalog &cat) {
+  auto read = [&](const QString &t) { return Workflow::fromText(t, cat); };
+  const QString text = "#!/bin/bash\n# about\nA=1\nmbdatalist -Z\n\n#zone# Edit  it \n# clean\nmbclean\nmbprocess\n#zone# Grid\nmbgrid -Oa\n";
+  const Workflow w = read(text);
+  CHECK(w.text() == text && zonesOf(w) == "Edit it:2-3 Grid:4-4");
+  CHECK(w.zoneOf(0) == -1 && w.zoneOf(1) == 0 && w.zoneOf(3) == 1);
+  CHECK(w.dump().contains("zone Edit it: steps 2 to 3\n"));
+  CHECK(zonesOf(read("mbclean #zone# No\nmbclean '\n#zone# No\n'\n# #zone# No\n#zone#\n#zone# \n")).isEmpty()); // only lines of their own
+  CHECK(zonesOf(read("#zone# A\n#zone# B\nmbclean\n#zone# C")) == "A:1-0 B:1-1 C:2-1");
+
+  /* the lines stay when the steps change */
+  CHECK(zonesOf(read(w.removeStep(1).text)) == "Edit it:2-2 Grid:3-3");
+  CHECK(zonesOf(read(w.removeStep(3).text)) == "Edit it:2-3 Grid:4-3");
+  CHECK(zonesOf(read(w.insertStep(2, "mbinfo").text)) == "Edit it:2-4 Grid:5-5"); // the zone of the step before
+  CHECK(zonesOf(read(w.insertStep(0, "mbinfo").text)) == "Edit it:3-4 Grid:5-5");
+  CHECK(zonesOf(read(w.moveStep(1, 2).text)) == "Edit it:2-3 Grid:4-4");
+  CHECK(zonesOf(read(w.moveStep(2, 3).text)) == "Edit it:2-2 Grid:3-4"); // into the zone of the step that it passes
+  CHECK(zonesOf(read(w.moveStep(3, 2).text)) == "Edit it:2-4 Grid:5-4");
+  CHECK(zonesOf(read(w.moveStep(0, 3).text)) == "Edit it:1-2 Grid:3-4");
+  CHECK(zonesOf(read(w.switchSteps({1, 3}, false).text)) == "Edit it:2-3 Grid:4-4");
+  CHECK(zonesOf(read(w.replaceStep(1, "mbinfo\nmblist").text)) == "Edit it:2-4 Grid:5-5");
+
+  /* changes of the zones: only their lines */
+  const Edit named = w.renameZone(0, " New \n name ");
+  CHECK(named.ok() && named.text == QString(text).replace("Edit  it ", "New name"));
+  CHECK(w.removeZone(0).text == QString(text).remove("#zone# Edit  it \n"));
+  CHECK(!w.renameZone(0, "Grid").ok() && !w.renameZone(0, "  ").ok() && !w.startZone(1, "x").ok() && !w.startZone(0, "Grid").ok());
+  CHECK(w.startZone(0, "Start").text == QString(text).replace("mbdatalist", "#zone# Start\nmbdatalist"));
+  CHECK(w.startZone(2, "Apply").text == QString(text).replace("mbprocess", "#zone# Apply\nmbprocess"));
+  CHECK(read("#!/bin/bash\n# clean\nmbclean; mbprocess\n").startZone(0, "A").text == "#!/bin/bash\n#zone# A\n# clean\nmbclean; mbprocess\n");
+  CHECK(zonesOf(read(read("mbclean; mbprocess\n").startZone(1, "A").text)) == "A:2-2");
+  CHECK(zonesOf(read(read("#zone# A\n#zone# B\nmbclean\n").startZone(0, "A").text)).isEmpty()); // B begins there
+  CHECK(read("#zone# B\n#off# mbclean\n#zone# A\n").renameZone(0, "A").ok()); // an empty zone has no right to its name
+  CHECK(read("#zone# A\nmbclean\n#zone# B\n# note\n").startZone(0, "C").ok() == false);
+  CHECK(read("mbclean\n#zone# B\n# note\n").startZone(0, "B").text == "#zone# B\nmbclean\n# note\n"); // the line without steps goes
+
+  /* the proposal */
+  auto proposed = [&](const QString &t) { return zonesOf(read(read(t).suggestZones().text)); };
+  CHECK(proposed("mbdatalist -Z\nmbpreprocess\nmbclean\nmbgrid -Ot\nmbbackangle\nmbprocess\nmbgrid -Oa\nmbm_grdplot -Ia.grd\n") ==
+        "Preprocessing:1-2 Editing and processing:3-6 Gridding and plotting:7-8");
+  CHECK(proposed("mbgrid -Oa\nmbm_grdplot -Ia.grd\n") == "Gridding and plotting:1-2");
+  CHECK(proposed("echo a\necho b\n").count(':') == 1);
+  CHECK(!w.suggestZones().ok() && !read("").suggestZones().ok());
+  const QString heads = "#====\n# step 1\n#====\nmbdatalist -Z\nmbgrid -Oa\n\n#====\n# step 2\n#====\n# clean\nmbinfo\nmbclean\nmbprocess\n";
+  CHECK(proposed(heads) == "Preprocessing:1-2 Editing and processing:3-5");
+  CHECK(read(heads).suggestZones().text.contains("\n\n#zone# Editing and processing\n#====\n# step 2\n"));
+
+  CHECK(read("mbclean\n\n#===\n# Two\n#===\n\n# size\nA=1\n\nmbgrid -Oa\n#zone# old\n").startZone(1, "B").text ==
+        "mbclean\n\n#zone# B\n#===\n# Two\n#===\n\n# size\nA=1\n\nmbgrid -Oa\n"); // above its heading
+
+  /* folded: kept with the positions, by name */
+  Workflow f = w;
+  f.setFolded(1, true);
+  Workflow g = read(text);
+  CHECK(g.applyLayout(f.layoutJson()) && !g.zones()[0].folded && g.zones()[1].folded);
+}
+
 static void shells() {
   for (const char *t : {"", "mbinfo\n", "# csh\n", "#!/bin/bash\n", "#!/bin/sh -e\n", "#! /usr/bin/env bash\n", "#!/usr/bin/env -S LANG=C bash -x\n", "#!\n"})
     CHECK(hub::otherShell(t).isEmpty());
@@ -362,6 +426,8 @@ int main() {
   CHECK(b.applyLayout(a.layoutJson()));
   CHECK(!b.nodes()[0].placed && b.nodes()[1].position == QPointF(3, 4) && b.nodes()[2].position == QPointF(1, 2));
   CHECK(!b.applyLayout("{}"));
+
+  zones(cat);
 
   printf("%d failures\n", failures);
   return failures != 0;

@@ -46,6 +46,11 @@ enum class StatementKind { Command, Assignment, Shell };
 /* at the start of each line of a step that is switched off: a comment for bash */
 inline const QString kOffMark = QStringLiteral("#off# ");
 
+/* a line of its own that begins a zone, followed by its name: a comment for bash */
+inline const QString kZoneMark = QStringLiteral("#zone# ");
+/* the name if the line begins a zone, else empty */
+QString zoneName(const QString &line);
+
 struct Statement {
   StatementKind kind = StatementKind::Shell;
   bool off = false; // switched off: text is without the marks

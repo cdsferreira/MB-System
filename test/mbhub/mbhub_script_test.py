@@ -116,13 +116,13 @@ if sorted(wires) != sorted(expected):
 check("unknown" not in dump, "chapter1.txt: every option known")
 
 
-def run_script(text, stdin, seconds=20):
+def run_script(text, stdin, seconds=20, more=()):
     """runs a script without a window; None: it did not end"""
     with tempfile.TemporaryDirectory() as t:
         f = pathlib.Path(t) / "script.cmd"
         f.write_text(text)
         try:
-            r = subprocess.run([str(hub), str(f), "--run"], input=stdin, capture_output=True, timeout=seconds, cwd=t)
+            r = subprocess.run([str(hub), str(f), "--run", *more], input=stdin, capture_output=True, timeout=seconds, cwd=t)
         except subprocess.TimeoutExpired:
             return None, ""
         return r.returncode, r.stdout.decode()
@@ -171,4 +171,9 @@ if sys.platform != "win32":
     for line, runs in (("/bin/csh", False), ("/usr/bin/env -S tcsh -f", False), ("/usr/bin/python3", False), ("/bin/sh", True), ("/usr/bin/env bash", True)):
         code, out = run_script(f"#!{line}\necho hello\n", b"")
         check((code == 0) == runs and ("Not started" in out) != runs, f"run: a script for {line} is {'run' if runs else 'refused'}")
+    zones = "#!/bin/bash\nA=5\ncd /\n#zone# Edit it\necho one=$A\n#zone# Grid\necho two=$A; pwd\n"
+    code, out = run_script(zones, b"", more=("--zone=Grid",))
+    check(code == 0 and "two=5" in out and "\n/\n" in out and "one=5" not in out, "run: one zone, with the setting and the folder from before it")
+    code, out = run_script(zones, b"", more=("--zone=None",))
+    check(code not in (None, 0) and "two=5" not in out, "run: a zone that is not there")
 sys.exit(failures != 0)

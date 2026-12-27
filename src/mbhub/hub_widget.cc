@@ -38,6 +38,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPainter>
@@ -196,6 +197,8 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(canvas_, &Canvas::connectRequested, this, &HubWidget::connectSteps, Qt::QueuedConnection);
   connect(canvas_, &Canvas::deleteRequested, this, &HubWidget::deleteSelected, Qt::QueuedConnection);
   connect(canvas_, &Canvas::menuRequested, this, &HubWidget::showMenu, Qt::QueuedConnection);
+  connect(canvas_, &Canvas::zoneMenuRequested, this, &HubWidget::showZoneMenu, Qt::QueuedConnection);
+  connect(canvas_, &Canvas::runZoneRequested, this, &HubWidget::runZone, Qt::QueuedConnection);
   connect(canvas_, &Canvas::addRequested, this, [this](QPointF at, int from, int pin) { chooseStepAt(&at, from, pin); },
           Qt::QueuedConnection);
   connect(run_all_, &QPushButton::clicked, this, &HubWidget::runAll);
@@ -566,6 +569,26 @@ void HubWidget::replaceText(const QString &text, const QVector<int> &from, const
       results[i].state = NodeState::Outdated;
       results[i].follows = !starts[i];
     }
+  /* What is folded stays so, also under a new name. A zone that goes is unfolded first, so that
+   * its steps have their room. */
+  const bool overlapped = canvas_->zonesOverlap();
+  const QVector<Zone> before = old.zones();
+  for (int i = 0; i < before.size(); i++) {
+    if (!before[i].folded)
+      continue;
+    int there = before.size() == next->zones().size() ? i : -1;
+    for (int k = 0; k < next->zones().size() && there < 0; k++)
+      if (next->zones()[k].name == before[i].name)
+        there = k;
+    if (there >= 0 && !next->zones()[there].isEmpty())
+      next->setFolded(there, true);
+    else {
+      canvas_->setFolded(i, false);
+      for (int k = 0; k < size; k++)
+        if (from[k] >= 0)
+          next->setPosition(k, old.nodes()[from[k]].position);
+    }
+  }
   canvas_->setWorkflow(nullptr);
   options_->showNode(nullptr, -1);
   workflow_ = std::move(next);
@@ -574,6 +597,8 @@ void HubWidget::replaceText(const QString &text, const QVector<int> &from, const
   canvas_->setWorkflow(workflow_.get());
   for (int i = 0; i < size; i++)
     canvas_->setResult(i, results_[i]);
+  if (!overlapped && canvas_->zonesOverlap())
+    canvas_->arrange();
   canvas_->selectNode(show);
   checkFiles();
   showNode(show);
@@ -719,6 +744,85 @@ void HubWidget::editSelected() {
     replaceSelected(text);
 }
 
+bool HubWidget::startZone(int node, const QString &name) {
+  return node >= 0 && node < workflow_->nodes().size() && apply(workflow_->startZone(node, name), "Starting a Zone", node);
+}
+
+bool HubWidget::renameZone(int zone, const QString &name) {
+  return zone >= 0 && zone < workflow_->zones().size() && apply(workflow_->renameZone(zone, name), "Renaming a Zone", -1);
+}
+
+bool HubWidget::removeZone(int zone) {
+  return zone >= 0 && zone < workflow_->zones().size() && apply(workflow_->removeZone(zone), "Removing a Zone", -1);
+}
+
+bool HubWidget::suggestZones() {
+  if (!apply(workflow_->suggestZones(), "Suggesting Zones", -1))
+    return false;
+  canvas_->fitAll();
+  showNotice("Look at where the zones begin: this is a proposal from the kinds of work. Edit > Zones changes it.", false);
+  return true;
+}
+
+void HubWidget::askStartZone() {
+  const QVector<int> steps = canvas_->selectedNodes();
+  if (isRunning() || steps.isEmpty()) {
+    showNotice(isRunning() ? "The steps cannot be changed during a run." : "Select the step where the zone begins.");
+    return;
+  }
+  bool ok = false;
+  const QString name = QInputDialog::getItem(this, "Start Zone",
+                                             QString("Name of the zone that begins with step %1.\nIt goes to the next zone or the end of the script.").arg(steps.first() + 1),
+                                             {"Preprocessing", "Editing and processing", "Gridding and plotting"}, 0, true, &ok);
+  if (ok)
+    startZone(steps.first(), name);
+}
+
+void HubWidget::askRenameZone(int zone) {
+  if (isRunning() || zone < 0)
+    return;
+  bool ok = false;
+  const QString name = QInputDialog::getText(this, "Rename Zone", "Name of the zone:", QLineEdit::Normal, workflow_->zones()[zone].name, &ok);
+  if (ok)
+    renameZone(zone, name);
+}
+
+int HubWidget::selectedZone() {
+  const int zone = canvas_->selectedZone();
+  if (zone < 0)
+    showNotice(workflow_->zones().isEmpty() ? "The script has no zones yet. Edit > Zones > Suggest Zones makes a proposal."
+                                            : "Select a step of the zone.");
+  return zone;
+}
+
+void HubWidget::runZone(int zone, bool onward) {
+  if (zone < 0 || zone >= workflow_->zones().size() || workflow_->zones()[zone].isEmpty())
+    return;
+  run(workflow_->zones()[zone].first, onward ? int(workflow_->nodes().size()) - 1 : workflow_->zones()[zone].last);
+}
+
+void HubWidget::foldZones(bool on) {
+  for (int i = 0; i < workflow_->zones().size(); i++)
+    canvas_->setFolded(i, on);
+}
+
+void HubWidget::showZoneMenu(QPoint global, int zone) {
+  if (zone >= workflow_->zones().size())
+    return;
+  const Zone z = workflow_->zones()[zone];
+  const bool can = !isRunning();
+  QMenu menu;
+  menu.addAction("Run This Zone", this, [this, zone] { runZone(zone, false); })->setEnabled(can && Runner::supported());
+  menu.addAction("Run This Zone and What Follows", this, [this, zone] { runZone(zone, true); })->setEnabled(can && Runner::supported());
+  menu.addSeparator();
+  menu.addAction(z.folded ? "Unfold" : "Fold", this, [this, zone, z] { canvas_->setFolded(zone, !z.folded); });
+  menu.addAction("Select Its Steps", this, [this, z] { canvas_->selectNodes(stepRange(z.first, z.last)); });
+  menu.addSeparator();
+  menu.addAction("Rename Zone...", this, [this, zone] { askRenameZone(zone); })->setEnabled(can);
+  menu.addAction("Remove Zone (Keeps Its Steps)", this, [this, zone] { removeZone(zone); })->setEnabled(can);
+  menu.exec(global);
+}
+
 void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
   QMenu menu;
   const bool can = !isRunning();
@@ -739,6 +843,8 @@ void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
     menu.addAction("Run Earlier", this, [this] { moveSelected(-1); })->setEnabled(can && node > 0);
     menu.addAction("Run Later", this, [this] { moveSelected(1); })->setEnabled(can && node + 1 < workflow_->nodes().size());
     menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
+    menu.addSeparator();
+    menu.addAction("Start Zone Here...", this, &HubWidget::askStartZone)->setEnabled(can);
     menu.addSeparator();
     menu.addAction("Delete Step", this, &HubWidget::deleteSelected)->setEnabled(can);
   }
@@ -976,6 +1082,7 @@ void HubWidget::updateRunButtons() {
   change_folder_->setEnabled(!running);
   stop_at_error_->setEnabled(!running);
   options_->setEditable(!running);
+  canvas_->setZonesRun(can);
   output_->setInputEnabled(running);
 }
 
