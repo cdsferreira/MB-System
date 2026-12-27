@@ -934,6 +934,7 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
   /* processing variables */
   bool variable_beams = false;
   bool traveltime = false;
+  int nping_not_recalculated = 0;
   bool beam_flagging = false;
   FILE *tfp;
   int nnav = 0;
@@ -5311,6 +5312,8 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
           by raytracing  */
       if (process->mbp_bathrecalc_mode == MBP_BATHRECALC_RAYTRACE) {
         sensordepth_use += sensordepth_change;
+        if (nbeams == 0 && nbath > 0)
+          nping_not_recalculated++;
 
         /* loop over the beams */
         for (int i = 0; i < nbeams; i++) {
@@ -6625,6 +6628,12 @@ void process_file(int verbose, int thread_id, struct mb_process_struct *process,
             "by mbbackpattern or not in its reference data) and were corrected with the key of the same transmit\n"
             "sector with the nearest pulse length and frequency\n",
             bspattern_namp_fallback_total);
+  if (nping_not_recalculated > 0)
+    fprintf(stderr,
+            "\nWarning: %d of %d pings of <%s> have no travel times or beam angles: their\n"
+            "soundings were not recalculated and are those of the input file, without the changes of the\n"
+            "sound speed profile, roll, pitch, draft and tide\n",
+            nping_not_recalculated, idata, process->mbp_ifile);
   if (ctd_used && ctd_nping_logged > 0)
     fprintf(stderr,
             "\nWarning: %d pings kept the logged absorption: no beam had a logged absorption, a frequency and a\n"
