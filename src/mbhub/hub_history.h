@@ -49,6 +49,10 @@ QString processedFile(const QString &file);
 /* Older versions of MB-System leave out the files of a datalist with a blank in their path and
  * says nothing. How many the installed one misses, by its mbdatalist; 0: none, or not known. */
 int filesNotRead(const QString &datalist, int *files);
+/* the same in words, with their names; empty: all are read */
+QString notReadText(const QString &datalist);
+/* the installed version reads such files */
+bool readsBlanks();
 
 /* Remembers each command that ran in a folder, and when. All scripts of a folder share it: a
  * command counts by its text, with the values of the settings. */

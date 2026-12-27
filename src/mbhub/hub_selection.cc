@@ -147,6 +147,54 @@ bool plainOutputs(const Node &node, const QVector<Word> &words, const QHash<QStr
   return quiet.contains(node.command);
 }
 
+/* the values of the settings at each step */
+QVector<QHash<QString, QString>> settingsAt(const Workflow &workflow) {
+  QVector<QHash<QString, QString>> settings(workflow.nodes().size());
+  QHash<QString, QString> now;
+  int node = 0;
+  for (const Statement &s : workflow.script().statements)
+    if (s.kind == StatementKind::Assignment) {
+      const QString &p = s.words.first().pattern;
+      now[p.section('=', 0, 0)] = replaceSettings(p.section('=', 1), now);
+    }
+    else if (node < settings.size())
+      settings[node++] = now;
+  return settings;
+}
+
+/* one step with the other names; *changed: it uses one of them */
+QString rewriteStep(const Node &node, const Statement &s, const QHash<QString, QString> &settings, const Tokens &tokens,
+                    QVector<QPair<QString, QString>> add, bool *changed) {
+  *changed = false;
+  auto word = [&](const Word &w) {
+    const QString before = replaceSettings(w.pattern, settings), after = tokens.apply(before);
+    if (after == before)
+      return w.raw;
+    *changed = true;
+    return quotedWord(after);
+  };
+  QString text;
+  for (int k = 0; k < s.words.size(); k++) {
+    text += s.words[k].before + (k == 0 ? s.words[k].raw : word(s.words[k]));
+    if (k > 0 || !node.description)
+      continue;
+    for (const Pin &p : node.inputs)
+      if (p.type == "datalist" && !p.given && !p.from.isEmpty() && tokens.apply(p.file) != p.file)
+        add << qMakePair(p.from, tokens.apply(p.file));
+    for (const QPair<QString, QString> &a : add)
+      if (const Option *o = node.description->option(a.first)) {
+        text += commandText(QString(), {newArgument(*o, a.second, OptionStyle::Long)});
+        *changed = true;
+      }
+  }
+  QString tail = s.redirection;
+  for (const Word &w : {s.output, s.input})
+    if (!w.raw.isEmpty())
+      if (const QString other = word(w); other != w.raw)
+        tail.replace(tail.lastIndexOf(w.raw), w.raw.size(), other);
+  return text + tail;
+}
+
 } // namespace
 
 QString selectionName(const QString &file) {
@@ -186,19 +234,7 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
   Files files;
   files.take(survey, off);
 
-  /* the values of the settings at each step */
-  QVector<QHash<QString, QString>> settings(count);
-  {
-    QHash<QString, QString> now;
-    int node = 0;
-    for (const Statement &s : workflow.script().statements)
-      if (s.kind == StatementKind::Assignment) {
-        const QString &p = s.words.first().pattern;
-        now[p.section('=', 0, 0)] = replaceSettings(p.section('=', 1), now);
-      }
-      else if (node < count)
-        settings[node++] = now;
-  }
+  const QVector<QHash<QString, QString>> settings = settingsAt(workflow);
   QVector<bool> whole(count, false), in_survey(count, false);
   for (int i = 0; i < count; i++) {
     whole[i] = nodes[i].kind == NodeKind::Described && nodes[i].description->described["whole_survey"].toBool();
@@ -260,39 +296,9 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
     lists.add(name, here, false);
   }
 
-  /* one step with the other names; *changed: it uses a file of the selection */
   QHash<int, QVector<QPair<QString, QString>>> extra; // options that the script leaves to their defaults
   auto rewrite = [&](int i, const Tokens &tokens, bool *changed) {
-    const Statement &s = workflow.script().statements[nodes[i].statement];
-    *changed = false;
-    auto word = [&](const Word &w) {
-      const QString before = replaceSettings(w.pattern, settings[i]), after = tokens.apply(before);
-      if (after == before)
-        return w.raw;
-      *changed = true;
-      return quotedWord(after);
-    };
-    QString text;
-    for (int k = 0; k < s.words.size(); k++) {
-      text += s.words[k].before + (k == 0 ? s.words[k].raw : word(s.words[k]));
-      if (k > 0 || !nodes[i].description)
-        continue;
-      QVector<QPair<QString, QString>> add = extra.value(i);
-      for (const Pin &p : nodes[i].inputs)
-        if (p.type == "datalist" && !p.given && !p.from.isEmpty() && tokens.apply(p.file) != p.file)
-          add << qMakePair(p.from, tokens.apply(p.file));
-      for (const QPair<QString, QString> &a : add)
-        if (const Option *o = nodes[i].description->option(a.first)) {
-          text += commandText(QString(), {newArgument(*o, a.second, OptionStyle::Long)});
-          *changed = true;
-        }
-    }
-    QString tail = s.redirection;
-    for (const Word &w : {s.output, s.input})
-      if (!w.raw.isEmpty())
-        if (const QString other = word(w); other != w.raw)
-          tail.replace(tail.lastIndexOf(w.raw), w.raw.size(), other);
-    return text + tail;
+    return rewriteStep(nodes[i], workflow.script().statements[nodes[i].statement], settings[i], tokens, extra.value(i), changed);
   };
 
   Tokens tokens = lists;
@@ -458,6 +464,79 @@ bool writeDatalists(const Selection &selection, const QString &folder, QString *
       *error = QString("The installed version of MB-System does not read %1 of these %2 files, which have a blank in their name.").arg(missed).arg(files);
       return false;
     }
+  }
+  return true;
+}
+
+/*--------------------------------------------------------------------*/
+
+ReadableStep readableStep(const Workflow &workflow, int step) {
+  ReadableStep result;
+  const Node &node = workflow.nodes()[step];
+  static const QRegularExpression leaves("^(cd|pushd|popd)\\b");
+  for (int i = 0; i < step; i++) // the names are those in the working folder
+    if (const Node &n = workflow.nodes()[i]; !n.off && workflow.script().statements[n.statement].text.contains(leaves))
+      return result;
+  const Statement &before = workflow.script().statements[node.statement];
+  /* cp and the like would pass the other names on */
+  if (node.off || node.kind != NodeKind::Described || !node.command.startsWith("mb") || (node.command == "mbdatalist" && !before.output.raw.isEmpty()))
+    return result;
+  const QHash<QString, QString> settings = settingsAt(workflow).at(step);
+  Tokens lists;
+  auto add = [&](const Pin &p) {
+    if (p.type != "datalist" || p.listed || !p.file.endsWith(".mb-1") || !known(p.file) || p.file.startsWith('~'))
+      return;
+    const QString name = "mbhub_runs/all_files/" + QFileInfo(selectionList(p.file)).fileName();
+    if (lists.add(p.file, name, false))
+      result.datalists << qMakePair(p.file, name);
+  };
+  for (const Pin &p : node.inputs)
+    add(p);
+  /* also inside of other options, as the track lines of a plot: -MNIdatalistp.mb-1 */
+  for (const Node &n : workflow.nodes())
+    for (const Pin &p : n.inputs) {
+      Tokens one;
+      one.add(p.file, "x", false);
+      if (p.type == "datalist" && std::any_of(before.words.begin(), before.words.end(), [&](const Word &w) {
+            const QString word = replaceSettings(w.pattern, settings);
+            return one.apply(word) != word;
+          }))
+        add(p);
+    }
+  bool changed = false;
+  Script script = workflow.script();
+  const QString text = rewriteStep(node, script.statements[node.statement], settings, lists, {}, &changed);
+  if (!changed)
+    return {};
+  script.statements[node.statement].text = text;
+  const Workflow other = Workflow::fromText(script.text(), *workflow.catalog());
+  if (other.nodes().size() != workflow.nodes().size() || other.nodes()[step].outputs.size() != node.outputs.size())
+    return {};
+  for (int k = 0; k < node.outputs.size(); k++) // named after the datalist: they would go elsewhere
+    if (!node.outputs[k].in_survey && other.nodes()[step].outputs[k].file != node.outputs[k].file)
+      return {};
+  result.text = text;
+  return result;
+}
+
+bool writeReadable(const ReadableStep &step, const QString &folder) {
+  bool needed = false;
+  int files = 0;
+  for (const QPair<QString, QString> &d : step.datalists) {
+    const QString from = QDir(folder).absoluteFilePath(d.first);
+    if (!QFileInfo(from).isFile())
+      return false;
+    needed = needed || filesNotRead(from, &files) > 0;
+  }
+  if (!needed)
+    return false;
+  for (const QPair<QString, QString> &d : step.datalists) {
+    const QString to = folder + '/' + d.second, beside = QFileInfo(to).path();
+    QDir().mkpath(beside);
+    const QByteArray text = withLinks(datalistText(readSurvey(QDir(folder).absoluteFilePath(d.first)), {}, beside), beside).toUtf8();
+    QSaveFile f(to);
+    if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit())
+      return false;
   }
   return true;
 }

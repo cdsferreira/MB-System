@@ -315,9 +315,14 @@ that stays in its folder. The state of the steps remains that for all files.
 that program. When it is closed and files were edited, the Hub offers to process these files, and
 to make the grid that the map shows again.
 .PP
-Older versions of MB-System do not read files with a blank in their path from a datalist. In its
-own lists for these versions the Hub reaches such folders through links in \fImbhub_runs/selection\fP.
-A blank in the name of a file itself is not helped by this; the Hub says so.
+Older versions of MB-System leave out files of a datalist that have a blank in their path. With
+such a version the Hub gives each program that would do so a list of the same files in
+\fImbhub_runs/all_files\fP (or \fImbhub_runs/selection\fP), which reaches these folders through links.
+The script and the names of the results stay as they are; the tab Output and the record say which
+steps ran so. Outside of the Hub such a version still leaves the files out. Not helped by this are a
+blank in the name of the file itself, steps whose results are named after the datalist, such as
+\fBmbbackangle\fP, and steps that are shell text or come after a \fBcd\fP. The message at the end of a
+run names the files that a step left out.
 .SS Survey map
 The panel \fBSurvey Map\fP shows the navigation of the files in the panel Survey Files, from their
 navigation files (.fnv), or those of the processed files where they are there. Files without one

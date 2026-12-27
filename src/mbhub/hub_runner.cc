@@ -195,7 +195,7 @@ void Runner::readLines(const QString &text) {
   line_ = line_.mid(from).right(2000);
 }
 
-QString Runner::runScript(const Workflow &workflow, const QVector<int> &nodes, bool stop_at_error, const QString &token) {
+QString Runner::runScript(const Workflow &workflow, const QVector<int> &nodes, bool stop_at_error, const QString &token, const QHash<int, QString> &other_texts) {
   QString t = "exec 9>&1\n"; // for the reports, wherever the script sends its output
   auto mark = [&token](const QString &fields) { return "'\\033]mbhub;" + token + ";" + fields + "\\007'"; };
   /* the reports leave $? as it was; with set -e the restoring itself would end the script */
@@ -218,10 +218,15 @@ QString Runner::runScript(const Workflow &workflow, const QVector<int> &nodes, b
         t += s.text + "\n";
       continue;
     }
-    t += "__mbhub=$?; printf " + mark("start;" + QString::number(i)) + " >&9\n" + restore;
-    t += s.text + "\n";
+    t += "__mbhub=$?; printf " + mark("start;" + QString::number(i)) + " >&9\n";
     /* of a pipe, $? is only the end of its last program */
-    t += "__mbhub=$? __mbhub_pipe=${PIPESTATUS[*]}; printf " + mark("end;" + QString::number(i) + ";%s;%s;%s") +
+    const QString ended = "__mbhub=$? __mbhub_pipe=${PIPESTATUS[*]}\n";
+    if (other_texts.contains(i))
+      t += "read -r -u 8 __mbhub_go || exit 1\nif [ \"$__mbhub_go\" = other ]; then\n" + restore + other_texts[i] + "\n" + ended +
+           "else\n" + restore + s.text + "\n" + ended + "fi\n";
+    else
+      t += restore + s.text + "\n" + ended;
+    t += "printf " + mark("end;" + QString::number(i) + ";%s;%s;%s") +
          " \"$__mbhub\" \"$__mbhub_pipe\" \"$PWD\" >&9\n";
     /* the answer comes from endNode(), which knows more than the exit status */
     t += stop_at_error && !tidiesUp(workflow.nodes()[i])
@@ -299,7 +304,7 @@ bool Runner::start(const Workflow &workflow, const QVector<int> &chosen, const Q
   }
   token_ = QUuid::createUuid().toString(QUuid::Id128);
   script_ = std::make_unique<QTemporaryFile>(QDir::tempPath() + "/mbhub_XXXXXX.sh");
-  const QByteArray text = runScript(workflow, nodes, stop_at_error, token_).toUtf8();
+  const QByteArray text = runScript(workflow, nodes, stop_at_error, token_, other_texts_).toUtf8();
   if (!script_->open() || script_->write(text) != text.size() || !script_->flush()) {
     *error = "Cannot write a temporary file: " + script_->errorString();
     return false;
@@ -574,6 +579,13 @@ void Runner::report(const QStringList &f) {
     gave_up_ = crashed_ = behind_ = false;
     locked_ = 0;
     emit nodeStarted(current_);
+#ifdef Q_OS_UNIX
+    if (process_ && other_texts_.contains(current_)) { // bash waits for it
+      const char *answer = use_other_ && use_other_(current_) ? "other\n" : "go\n";
+      if (::write(go_[1], answer, strlen(answer)) < 0)
+        stop();
+    }
+#endif
   }
   else if (f.value(0) == "end" && f.value(1).toInt() == current_)
   {

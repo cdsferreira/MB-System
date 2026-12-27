@@ -25,10 +25,12 @@
 #ifndef HUB_RUNNER_H_
 #define HUB_RUNNER_H_
 
+#include <functional>
 #include <memory>
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QObject>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -81,8 +83,12 @@ public:
   void useStandardInput() { standard_input_ = true; }
   bool usesStandardInput() const { return standard_input_; }
 
+  /* For the next run: other texts for some of its steps, by their numbers. Right before such a step
+   * the function tells if the other text runs. */
+  void setOtherTexts(const QHash<int, QString> &texts, const std::function<bool(int)> &use) { other_texts_ = texts, use_other_ = use; }
+
   /* the script that start() gives to bash; for tests */
-  static QString runScript(const Workflow &workflow, const QVector<int> &nodes, bool stop_at_error, const QString &token);
+  static QString runScript(const Workflow &workflow, const QVector<int> &nodes, bool stop_at_error, const QString &token, const QHash<int, QString> &other_texts = {});
   /* programs of these nodes that are not found */
   static QStringList missingPrograms(const Workflow &workflow, const QVector<int> &nodes);
 
@@ -107,6 +113,8 @@ private:
   std::unique_ptr<QTemporaryFile> script_;
   std::unique_ptr<QTemporaryDir> stand_ins_;
   bool holds_plots_ = false;
+  QHash<int, QString> other_texts_;
+  std::function<bool(int)> use_other_;
   bool standard_input_ = false;
   QSocketNotifier *typed_ = nullptr;
   QProcess *process_ = nullptr;

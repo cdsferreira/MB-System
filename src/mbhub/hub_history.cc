@@ -38,6 +38,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QSysInfo>
 
 namespace hub {
@@ -133,6 +134,40 @@ int filesNotRead(const QString &datalist, int *files) {
     return 0;
   }
   return qMax(0, *files - int(p.readAllStandardOutput().count('\n')));
+}
+
+QString notReadText(const QString &datalist) {
+  int files = 0;
+  const int missed = filesNotRead(datalist, &files);
+  if (missed == 0)
+    return {};
+  QStringList names;
+  for (const QString &f : swathFiles(datalist))
+    if (QFileInfo(f).size() > 0 && QDir(QFileInfo(datalist).path()).relativeFilePath(f).contains(' '))
+      names << QFileInfo(f).fileName();
+  const int more = missed - 3;
+  return QString("left out %1 of %2 files (%3%4): this version of MB-System does not read files with a blank in their path from a datalist")
+      .arg(missed).arg(files).arg(names.mid(0, qMin(missed, 3)).join(", "), more > 0 ? QString(" and %1 more").arg(more) : QString());
+}
+
+bool readsBlanks() {
+  const QFileInfo program(QStandardPaths::findExecutable("mbdatalist"));
+  if (!program.exists())
+    return true;
+  static QString asked;
+  static bool reads = true;
+  const QString now = program.canonicalFilePath() + QString::number(program.lastModified().toMSecsSinceEpoch());
+  if (now == asked)
+    return reads;
+  QTemporaryDir dir;
+  QDir(dir.path()).mkdir("a b");
+  for (const QPair<QString, QByteArray> &f : {qMakePair(QString("a b/x.mb59"), QByteArray("x")), qMakePair(QString("datalist.mb-1"), QByteArray("a b/x.mb59 59\n"))})
+    if (QFile file(dir.filePath(f.first)); !file.open(QIODevice::WriteOnly) || file.write(f.second) != f.second.size())
+      return true;
+  int files = 0;
+  asked = now;
+  reads = filesNotRead(dir.filePath("datalist.mb-1"), &files) == 0;
+  return reads;
 }
 
 /*--------------------------------------------------------------------*/

@@ -33,6 +33,7 @@
 
 #include "hub_history.h"
 #include "hub_runner.h"
+#include "hub_selection.h"
 #include "hub_workflow.h"
 
 class QCheckBox;
@@ -178,6 +179,8 @@ private:
   std::unique_ptr<Workflow> other_; // what runs, if it is not the script itself
   QVector<int> places_;             // for each of its steps the one of the script, or -1; empty: the same
   QString about_;                   // which files it runs on
+  QHash<int, ReadableStep> readable_; // of the steps that run, if this version leaves out files
+  QSet<int> read_instead_;            // those that ran so
   QProcess *editor_ = nullptr;
   History history_;
   RunRecord record_;

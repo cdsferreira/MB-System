@@ -324,10 +324,14 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
     if (r.state == NodeState::Done)
       for (const Pin &p : w.nodes()[i].inputs)
         if (p.type == "datalist" && p.file.endsWith(".mb-1") && r.state == NodeState::Done) {
-          int files = 0;
-          if (const int missed = filesNotRead(QDir(folder_).filePath(p.file), &files)) {
+          QString list = p.file;
+          if (read_instead_.contains(i))
+            for (const QPair<QString, QString> &d : readable_[i].datalists)
+              if (d.first == p.file)
+                list = d.second;
+          if (const QString text = notReadText(QDir(folder_).filePath(list)); !text.isEmpty()) {
             r.state = NodeState::Warning;
-            r.message = QString("left out %1 of %2 files: this version of MB-System does not read files with a blank in their path from a datalist").arg(missed).arg(files);
+            r.message = text;
           }
         }
     output_->clearMark();
@@ -404,7 +408,13 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
       else
         showNotice("Finished for " + about_ + ".", false);
     }
+    QStringList left_out;
+    for (int i : run_steps_)
+      if (success && !stopped && results_[i].state == NodeState::Warning && results_[i].message.startsWith("left out") && results_[i].message.contains("blank"))
+        left_out << QString("step %1 ").arg(i + 1) + results_[i].message;
     checkFiles();
+    if (!left_out.isEmpty())
+      showNotice("Finished, but " + left_out.first() + '.' + (left_out.size() == 1 ? QString() : left_out.size() == 2 ? QString(" So did another step.") : QString(" So did %1 other steps.").arg(left_out.size() - 1)));
     if (other_ && places_.isEmpty()) // the last grid of the selection
       for (int i : run_steps_)
         for (const Pin &p : other_->nodes()[i].outputs)
@@ -1217,6 +1227,26 @@ bool HubWidget::start(const QVector<int> &chosen) {
   showNotice({}); // the tab stays: the running line is marked in both
   changed_only_ = false;
   runner_->setHoldsPlots(holds_plots_);
+  readable_.clear();
+  read_instead_.clear();
+  QHash<int, QString> other_texts;
+  if (!readsBlanks())
+    for (int i : steps)
+      if (const ReadableStep r = readableStep(w, i); !r.text.isEmpty()) {
+        readable_[i] = r;
+        other_texts[i] = r.text;
+      }
+  runner_->setOtherTexts(other_texts, [this](int i) {
+    if (!writeReadable(readable_[i], folder_))
+      return false;
+    read_instead_ << i;
+    const QString note = "Reads " + readable_[i].datalists.first().second + " instead of " + readable_[i].datalists.first().first +
+                         ", with the same files: this version of MB-System leaves out files with a blank in their path. Outside of the Hub it does so.";
+    output_->appendNote(note, kCheck);
+    if (record_.isOpen())
+      record_.note("(" + note + ")\n");
+    return true;
+  });
   const bool ok = runner_->start(w, steps, folder_, stop_at_error_->isChecked(), &error);
   if (ok) {
     output_->appendNote("Working folder: " + folder_);

@@ -302,6 +302,56 @@ static void runs(const QString &d) {
   wait();
   CHECK(h->notice().contains("blank in their name") && !QFile::exists(d + "/opened.txt"));
 
+  /* runs on all files with such a version: the lists are read through links, all else is as in the script */
+  const QByteArray cuts = "#!/bin/bash\nin=datalist.mb-1; out=grid\nfor a in \"$@\"; do case \"$a\" in --input=*) in=${a#*=};; -I*) in=${a#-I};; -O*) out=${a#-O};; esac; done\n"
+                          "files() { while read -r f rest; do if [ \"$rest\" = -1 ]; then (cd \"$(dirname \"$1\")\"; files \"$f\"); elif [ -f \"$(dirname \"$1\")/$f\" ]; then echo -n \"$(basename \"$f\") \"; fi; done < \"$1\"; }\n";
+  put(bin + "mbprocess", cuts + "files \"$in\" > processed.txt; echo $in > list.txt\n", true);
+  put(bin + "mbgrid", cuts + "files \"$in\" > $out.grd; [ ! -e fail ]\n", true);
+  put(bin + "mbbackangle", cuts + "files \"$in\" > angles.txt; echo t > $in\"_tot.aga\"; echo t > $in\"_tot.sga\"\n", true);
+  h->survey()->switchFiles({d + "/one/b.mb59"}, true);
+  QFile::remove(d + "/map.grd");
+  put(d + "/datalist.mb-1", "one/datalist.mb-1 -1\n");
+  put(d + "/new.txt", "one/a.mb59 59\ntwo/day 2/e.mb59 59\n");
+  put(bin + "mbm_grdplot", "#!/bin/bash\necho \"$@\" > plot.txt; echo x > plot.cmd\n", true);
+  put(d + "/blank.sh", "#!/bin/bash\ncp new.txt datalist.mb-1\nmbprocess\nmbgrid -Idatalist.mb-1 -Omap\nmbbackangle -Idatalist.mb-1\nmbgrid -Idatalist.mb-1 -Otwo | cat\ncp datalist.mb-1 copy.mb-1\nmbm_grdplot -Imap.grd -Oplot -MNIdatalist.mb-1\n");
+  w.open(d + "/blank.sh");
+  wait();
+  const QString script = h->workflow().text();
+  h->run(stepRange(0, 6));
+  wait();
+  SAME(get(d + "/processed.txt"), "a.mb59 e.mb59 "); // the list as step 1 made it
+  SAME(get(d + "/list.txt"), "mbhub_runs/all_files/datalist.mb-1\n");
+  SAME(get(d + "/map.grd"), "a.mb59 e.mb59 ");
+  SAME(get(d + "/angles.txt"), "a.mb59 "); // its results have the name of the datalist
+  SAME(get(d + "/copy.mb-1"), get(d + "/new.txt"));
+  CHECK(get(d + "/plot.txt").contains("-MNImbhub_runs/all_files/datalist.mb-1"));
+  CHECK(QFile::exists(d + "/datalist.mb-1_tot.aga") && h->workflow().text() == script);
+  CHECK(h->result(1).state == NodeState::Done && h->result(2).state == NodeState::Done);
+  CHECK(h->result(3).state == NodeState::Warning && h->result(3).message.startsWith("left out 1 of 2 files (e.mb59)"));
+  CHECK(h->notice().startsWith("Finished, but step 4 left out 1 of 2 files (e.mb59)"));
+
+  /* a blank in the name of the file; and an error in such a step ends the run */
+  put(d + "/new.txt", "one/a.mb59 59\ntwo/c d.mb59 59\ntwo/day 2/e.mb59 59\n");
+  h->run({0, 1, 2});
+  wait();
+  SAME(get(d + "/processed.txt"), "a.mb59 e.mb59 ");
+  CHECK(h->result(1).state == NodeState::Warning && h->notice().contains("left out 1 of 3 files (c d.mb59)"));
+  put(d + "/fail", "x");
+  QFile::remove(d + "/angles.txt");
+  h->run({1, 2, 3});
+  wait();
+  CHECK(h->result(2).state == NodeState::Failed && !QFile::exists(d + "/angles.txt"));
+  QFile::remove(d + "/fail");
+
+  /* a version that reads them: the script as it is */
+  put(bin + "mbdatalist", read + "for f in $(files \"${2:-$in}\"); do case $f in d.*) ;; *) echo $f;; esac; done\n#\n", true);
+  h->run({1});
+  wait();
+  SAME(get(d + "/list.txt"), "datalist.mb-1\n");
+  put(d + "/datalist.mb-1", "one/datalist.mb-1 -1\ntwo/c d.mb59 59\ntwo/day 2/e.mb59 59\n");
+  w.open(d + "/s.sh");
+  wait();
+
   /* closing the Hub leaves the editor open */
   put(bin + "mbeditviz-qt", "#!/bin/sh\nsleep 1\necho done > closed.txt\n", true);
   {

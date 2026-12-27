@@ -49,6 +49,16 @@ struct Selection {
 Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder);
 bool writeDatalists(const Selection &selection, const QString &folder, QString *error);
 
+/* The same step with other datalists, for versions of MB-System that leave out files with a blank in
+ * their path; the names of its results stay. No text: not possible, or it uses no datalist. */
+struct ReadableStep {
+  QString text;
+  QVector<QPair<QString, QString>> datalists; // in the script, and the one that is read
+};
+ReadableStep readableStep(const Workflow &workflow, int step);
+/* writes them as the ones of the script are now; false: not needed, or not possible */
+bool writeReadable(const ReadableStep &step, const QString &folder);
+
 /* map.grd -> map_selection.grd; without an ending: map -> map_selection */
 QString selectionName(const QString &file);
 /* the results of this file from runs on a selection that are there */
