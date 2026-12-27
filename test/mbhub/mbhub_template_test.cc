@@ -26,6 +26,9 @@
 #include <cstdlib>
 
 #include <QApplication>
+#include <QDir>
+#include <QDockWidget>
+#include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -37,8 +40,10 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include "hub_start.h"
 #include "hub_template_dialog.h"
 #include "hub_widget.h"
+#include "hub_window.h"
 
 static int failures = 0;
 #define CHECK(x)                                                                                                                 \
@@ -209,6 +214,110 @@ int main(int argc, char **argv) {
       if (l->item(i)->text() == "Backscatter mosaic")
         l->setCurrentRow(i);
     CHECK(!button("Delete...")->isEnabled());
+  }
+
+  /* the start page: what a folder holds, and what can start with it */
+  {
+    QTemporaryDir data;
+    const QString d = data.path();
+    auto put = [&d](const QString &name, const QByteArray &text = "x") {
+      QDir().mkpath(QFileInfo(d + '/' + name).path());
+      QFile f(d + '/' + name);
+      CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+    };
+    auto names = [](const QVector<hub::Offer> &l) {
+      QStringList n;
+      for (const hub::Offer &o : l)
+        n << o.form.name;
+      return n.join(' ');
+    };
+    auto offers = [&](const QString &folder) { return hub::findOffers(hub::lookAtFolder(d + '/' + folder), list); };
+    put("raw/a.all"), put("raw/b.all"), put("raw/c.kmall"), put("raw/a.wcd"), put("raw/notes.txt");
+    QVector<hub::Offer> o = offers("raw");
+    CHECK(names(o) == "bathymetry_all bathymetry_kmall" && o[0].values["SUFFIX"] == ".all" && o[0].about == "2 .all files");
+    CHECK(hub::describe(hub::lookAtFolder(d + "/raw")).first() == "2 .all files (Kongsberg)");
+    put("upper/A.ALL");
+    o = offers("upper");
+    CHECK(names(o) == "bathymetry_all" && o[0].values["SUFFIX"] == ".ALL");
+    put("sub/line.sgy");
+    CHECK(names(offers("sub")) == "subbottom_section" && offers("sub")[0].values["FILE"] == "line.sgy");
+    /* a sonar without a template */
+    put("other/a.s7k");
+    CHECK(offers("other").isEmpty() && hub::lookAtFolder(d + "/other").raw.size() == 1);
+    /* preprocessed files without a datalist: the script makes it, without what mbprocess made */
+    put("loose/a.mb59"), put("loose/ap.mb59"), put("loose/ship.mb59");
+    o = offers("loose");
+    CHECK(names(o) == "survey_overview backscatter_mosaic edit_and_regrid tides" && o[0].about == "2 .mb59 files");
+    QString error;
+    const QString text = hub::offeredScript(o[0], o[0].form.fill(o[0].values, &error));
+    CHECK(text.startsWith("#!/bin/bash\n# Lists the swath files\nmbm_makedatalist -S.mb59 -P -Odatalist.mb-1\nmbinfo --input=datalist.mb-1"));
+    /* a datalist, and the one of its processed files; those of grids do not count */
+    put("survey/one/a.mb59"), put("survey/datalist.mb-1", "one/a.mb59 59\n"), put("survey/map.grd"), put("survey/map.mb-1", "one/a.mb59 59\n");
+    CHECK(!names(offers("survey")).contains("export"));
+    put("survey/datalistp.mb-1", "$PROCESSED\ndatalist.mb-1 -1\n"), put("survey/more.all");
+    o = offers("survey");
+    CHECK(names(o) == "survey_overview backscatter_mosaic edit_and_regrid export_other_programs tides bathymetry_all");
+    CHECK(o[3].values["DATALIST"] == "datalistp.mb-1" && o[0].values["DATALIST"] == "datalist.mb-1" && o[0].first_step.isEmpty());
+    CHECK(hub::lookAtFolder(d + "/survey").below.value(0).suffix == "one");
+    /* a datalist of raw files is not for templates that need preprocessed ones */
+    put("list/a.all"), put("list/datalist.mb-1", "a.all 58\n");
+    CHECK(names(offers("list")) == "bathymetry_all survey_overview");
+    /* datalists that name themselves or files that are not there */
+    put("loop/datalist.mb-1", "datalist.mb-1 -1\n");
+    CHECK(offers("loop").isEmpty() && offers("not there").isEmpty() && !hub::lookAtFolder(d + "/not there").there);
+    CHECK(!hub::readTemplate("x", "#: fits: all\necho").problem().isEmpty());
+
+    /* the window */
+    qputenv("MBHUB_SETTINGS", (d + "/settings.ini").toLocal8Bit());
+    hub::HubWindow w;
+    w.show();
+    hub::StartPage *p = w.start();
+    auto look = [&] {
+      while (p->isLooking())
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+      QCoreApplication::processEvents();
+    };
+    auto shown = [&w](const char *dock) { return w.findChild<QDockWidget *>(dock)->isVisible(); };
+    CHECK(w.isAtStart() && !shown("survey") && !shown("map") && !w.hub()->isVisible());
+    w.showStart(d + "/raw");
+    look();
+    CHECK(p->offers().size() == 2);
+    QTimer::singleShot(100, [] {
+      auto *t = qobject_cast<hub::TemplateDialog *>(QApplication::activeModalWidget());
+      CHECK(t && !t->findChild<QListWidget *>()->isVisible());
+      if (t)
+        t->accept();
+    });
+    p->findChild<QPushButton *>("bathymetry_all")->click();
+    CHECK(!w.isAtStart() && shown("survey") && shown("map") && w.hub()->folder() == QDir::cleanPath(QFileInfo(d + "/raw").absoluteFilePath()));
+    CHECK(w.hub()->isModified() && w.hub()->workflow().text().contains("mbm_makedatalist -S.all -Odatalist_raw.mb-1"));
+    CHECK(w.hub()->saveScript(d + "/raw/map.sh", &error) && w.open(d + "/raw/map.sh"));
+    /* back, with the script in the list, and to the script again */
+    w.showStart();
+    look();
+    auto *recent = p->findChild<QListWidget *>();
+    CHECK(w.isAtStart() && recent->count() == 1 && recent->item(0)->text().startsWith("map.sh\n"));
+    emit p->backWanted();
+    CHECK(!w.isAtStart() && shown("map"));
+    /* a script that was taken away is not offered */
+    QFile::remove(d + "/raw/map.sh");
+    w.showStart(d);
+    CHECK(recent->count() == 0);
+    look();
+    CHECK(p->offers().isEmpty() && p->findChildren<QPushButton *>("below").size() == int(p->folder().below.size()) && p->folder().below.size() == 7);
+    /* what the new script would write over */
+    put("survey/bathymetry_edited.grd");
+    o = offers("survey");
+    hub::TemplateDialog form(o[2], d + "/survey");
+    QLabel *over = nullptr;
+    for (QLabel *l : form.findChildren<QLabel *>())
+      if (l->accessibleName() == "Files written over")
+        over = l;
+    CHECK(over && over->text().contains("bathymetry_edited.grd"));
+    for (QLineEdit *e : form.findChildren<QLineEdit *>())
+      if (e->accessibleName() == "MAP")
+        e->setText("another");
+    CHECK(over->text().isEmpty());
   }
 
   printf("%d failures\n", failures);

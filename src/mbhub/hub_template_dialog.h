@@ -27,6 +27,7 @@
 
 #include <QDialog>
 
+#include "hub_folder.h"
 #include "hub_template.h"
 
 class QLabel;
@@ -62,6 +63,8 @@ class TemplateDialog : public QDialog {
   Q_OBJECT
 public:
   explicit TemplateDialog(QWidget *parent = nullptr);
+  /* only this template, filled in for the files of a folder */
+  TemplateDialog(const Offer &offer, const QString &folder, QWidget *parent = nullptr);
   QString script() const { return script_; }
 
 public slots:
@@ -72,8 +75,13 @@ private:
   void reload(const QString &name); // and select this one
   void edit(const Template &start);
   void removeOwn();
+  void look(); // what the script would write over
 
   QVector<Template> templates_;
+  Offer offer_;
+  QString folder_; // empty: any template
+  QWidget *choice_;
+  QLabel *over_;
   QVector<QLineEdit *> fields_;
   QListWidget *list_;
   QLabel *about_, *problem_;

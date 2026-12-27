@@ -1,5 +1,6 @@
 #: title: Edit soundings by hand and update the map
 #: about: Opens the 3D editor for the files of a datalist. When its window is closed, the edits are applied and the map is made again. For files that are preprocessed already.
+#: fits: preprocessed
 #: ask: DATALIST | Datalist of the files to edit | datalist.mb-1
 #: ask: SPACING? | Cell size of the grid in meters (empty: chosen by mbgrid) | | number
 #: ask: MAP | Name of the map | bathymetry_edited

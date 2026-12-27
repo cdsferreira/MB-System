@@ -27,6 +27,7 @@
 #include <cstdlib>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -36,6 +37,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 
 #include "hub_history.h"
@@ -276,6 +278,67 @@ static void runs(const QString &d) {
   CHECK(!QFile::exists(d + "/map.grd") && h->workflow().text() == text && h->workflow().nodes().size() == 3);
   CHECK(h->notice().contains("Finished for the edited file"));
   CHECK(get(h->lastRecord()).contains("----- Step added, Process swath data") && get(h->lastRecord()).contains("----- Step 2, Grid"));
+
+  /* "always do this": the next time there is no question */
+  auto edit = [&](const QString &file) { // until the run that follows has ended
+    bool ended = false;
+    const auto c = QObject::connect(h->runner(), &Runner::finished, &w, [&ended] { ended = true; });
+    QElapsedTimer t;
+    t.start();
+    h->editFiles({file});
+    while (!ended && t.elapsed() < 10000)
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+    QObject::disconnect(c);
+    CHECK(ended);
+    wait();
+  };
+  auto *tick = new QTimer(&w);
+  QObject::connect(tick, &QTimer::timeout, tick, [tick] {
+    if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+      tick->deleteLater();
+      box->checkBox()->setChecked(true);
+      for (QAbstractButton *b : box->buttons())
+        if (b->text().remove('&') == "Process and Grid")
+          return b->click();
+    }
+  });
+  tick->start(20);
+  CHECK(h->afterEdit() == HubWidget::AfterEdit::Ask);
+  edit(d + "/one/a.mb59");
+  CHECK(h->afterEdit() == HubWidget::AfterEdit::ProcessAndGrid);
+  put(d + "/map_selection.grd", "old");
+  QFile::remove(d + "/processed.txt");
+  edit(d + "/one/a.mb59");
+  SAME(get(d + "/processed.txt"), "a.mb59 \n");
+  SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
+  /* with the grid of all files nothing is left to do for the first two steps */
+  h->setOnlyOn(false);
+  h->runAll();
+  wait();
+  CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done && h->result(2).state == NodeState::Done);
+  h->map()->showGrid(d + "/map.grd");
+  QThread::msleep(200); // more than the tolerance of the times
+  edit(d + "/one/a.mb59");
+  CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done);
+  /* but not if there is something else to process */
+  QThread::msleep(200);
+  put(d + "/one/b.mb59.esf", "e");
+  QThread::msleep(200);
+  edit(d + "/one/a.mb59");
+  CHECK(h->result(0).state == NodeState::Outdated && h->result(1).state == NodeState::Outdated);
+  QFile::remove(d + "/one/b.mb59.esf");
+  h->map()->showGrid(d + "/map_selection.grd");
+  h->setOnlyOn(true);
+
+  /* edits that come during a run wait for its end */
+  QFile::remove(d + "/processed.txt");
+  h->runZone(0, false);
+  CHECK(h->isRunning());
+  emit h->editorClosed({d + "/two/c d.mb59"});
+  wait();
+  wait();
+  CHECK(get(d + "/processed.txt").endsWith("\nc d.mb59 \n"));
+  h->setAfterEdit(HubWidget::AfterEdit::Ask);
 
   /* closed without edits: no question */
   put(d + "/noedit", "");

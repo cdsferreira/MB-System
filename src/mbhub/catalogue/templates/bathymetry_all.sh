@@ -1,5 +1,6 @@
 #: title: Bathymetry map (Kongsberg .all files)
 #: about: From raw files to a cleaned bathymetry map: lists the raw files, makes the platform file, preprocesses, flags the worst soundings, processes, grids and plots. Start it in the folder with the raw files.
+#: fits: .all .ALL
 #: ask: SUFFIX | Ending of the raw files | .all | suffix
 #: ask: SPACING? | Cell size of the grid in meters (empty: chosen by mbgrid) | | number
 #: ask: MAP | Name of the map | bathymetry

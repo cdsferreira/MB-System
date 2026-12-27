@@ -68,7 +68,7 @@ public:
 
   /* The state of each step: as it ended, None if this command has not run here, Outdated, with the
    * reason, if a file it reads or a step before it is newer. What cannot be judged keeps its state. */
-  QVector<NodeResult> judge(const Workflow &workflow) const;
+  QVector<NodeResult> judge(const Workflow &workflow, const QStringList &without = {}) const; // without: as if the edits of these swath files were not new
   /* the steps to run so that all results are up to date */
   static QVector<int> toRun(const Workflow &workflow, const QVector<NodeResult> &judged);
 

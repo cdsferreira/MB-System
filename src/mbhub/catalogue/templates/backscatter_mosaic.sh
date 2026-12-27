@@ -1,5 +1,6 @@
 #: title: Backscatter mosaic
 #: about: Corrects the sidescan for the change with the grazing angle, using the slopes of a topography grid, then processes, smooths, mosaics and plots it. For files that are preprocessed already; clean the bathymetry first.
+#: fits: preprocessed
 #: ask: DATALIST | Datalist of the files | datalist.mb-1
 #: ask: SPACING? | Cell size of the mosaic in meters (empty: chosen by mbmosaic) | | number
 #: ask: MAP | Name of the mosaic | backscatter

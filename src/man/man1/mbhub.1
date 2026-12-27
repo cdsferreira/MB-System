@@ -10,6 +10,8 @@ Version 5.0
 .br
 [\fB\-\-input\fP=\fIscript\fP {\fB\-I\fP\fIscript\fP}
 .br
+\fIfolder\fP
+.br
 \fB\-\-template\fP=\fIname\fP [\fB\-\-set\fP=\fINAME\fP=\fIvalue\fP ...]
 .br
 \fB\-\-list\-templates\fP
@@ -75,6 +77,7 @@ without a window.
 .TP
 .B \-\-input=script \-Iscript
 Opens this script. The name may also be given without the option.
+With a folder instead of a script the start page shows what is in it.
 .TP
 .B \-\-template=name
 Starts a new script from a template, see TEMPLATES. Not together with
@@ -126,6 +129,17 @@ Prints a description of the options, then exits.
 .SH INTERACTIVE CONTROLS
 The workflow is in the middle, the selected step at the right, and the script
 and the output of the run are at the bottom.
+.SS Start page
+A window without a script shows the start page; \fBFile > Start Page\fP brings it back.
+\fBChoose Data Folder\fP looks at what is in a folder: files as they come from the sonar,
+preprocessed files, a datalist. Below it are the templates that can start with these files. A click on one
+asks for the few values that it needs, with the names of the files filled in, and says which
+files the script would write over. The new script runs in that folder. If there are preprocessed files but no
+datalist, the script begins with a step that makes one. If the files are in folders inside, a click on a folder goes there. A
+folder can also be dropped on the window or given on the command line.
+.PP
+At the right are the scripts that were opened or saved last, also in \fBFile > Open Recent\fP.
+Those that are not there at the moment, for instance on a disk that is not connected, are left out.
 .SS Normal and advanced mode
 The two buttons at the top right, or \fBView > Advanced Mode\fP, choose how much the window shows.
 The normal mode, with which a new user starts, has the files, the map, the workflow and the
@@ -339,6 +353,9 @@ that stays in its folder. The state of the steps remains that for all files.
 \fBEdit in mbeditviz-qt\fP in the menu of the files and of the map opens the selected files in
 that program. When it is closed and files were edited, the Hub offers to process these files, and
 to make the grid that the map shows again.
+With \fBAlways do this\fP in that question the Hub goes on without asking from then on, so that
+closing the editor is enough for a new grid; \fBRun > After Editing\fP changes it. If a run is in progress, this waits
+for its end. Plots of the grid are not made again; they are then out of date and \fBRun\fP makes them.
 .PP
 Older versions of MB-System leave out files of a datalist that have a blank in their path. With
 such a version the Hub gives each program that would do so a list of the same files in
@@ -466,6 +483,7 @@ A template is a bash script with lines at its top that begin with "#:":
 .nf
 	#: title: Quick map
 	#: about: Grids a datalist and plots it.
+	#: fits: preprocessed
 	#: ask: LIST | Datalist | datalist.mb-1
 	#: ask: SIZE? | Cell size in meters | 50 | number
 	#!/bin/bash
@@ -473,6 +491,11 @@ A template is a bash script with lines at its top that begin with "#:":
 	mbm_grdplot -Imap.grd -G2 -Omap_plot
 	bash map_plot.cmd
 .fi
+.PP
+The line \fBfits\fP is for the start page and may be missing. It has the endings of the raw files
+that the template can start with, such as .all, or one of the words \fBdatalist\fP (any datalist),
+\fBpreprocessed\fP (one of preprocessed files) and \fBprocessed\fP (one of processed files). The start
+page fills in the values with the names DATALIST and FILE and the one with the check \fBsuffix\fP.
 .PP
 An \fBask\fP line has the name of the value, the question, the default and a
 check, which may be missing: \fBnumber\fP (above 0) or \fBsuffix\fP (begins with a

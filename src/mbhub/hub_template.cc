@@ -50,6 +50,8 @@ Template readTemplate(const QString &name, const QString &source) {
       t.title = value;
     else if (key == "about")
       t.about = value;
+    else if (key == "fits")
+      t.fits = value.split(' ', Qt::SkipEmptyParts);
     else if (key == "ask") {
       const QStringList part = value.split('|');
       TemplateField x;
@@ -74,9 +76,12 @@ Template readTemplate(const QString &name, const QString &source) {
 QString Template::problem() const {
   static const QRegularExpression name_rule("^[A-Za-z][A-Za-z0-9_]*$"), used("@([A-Z][A-Z0-9_]+)(:[a-z]+)?@");
   if (!unknown.isEmpty())
-    return "the line \"#: " + unknown.first() + "\" is not known; there are title, about and ask";
+    return "the line \"#: " + unknown.first() + "\" is not known; there are title, about, fits and ask";
   if (body.trimmed().isEmpty())
     return "it has no commands";
+  for (const QString &f : fits)
+    if (!f.startsWith('.') && f != "datalist" && f != "preprocessed" && f != "processed")
+      return "\"" + f + "\" in the line fits is not known; there are endings as .all, datalist, preprocessed and processed";
   QStringList keys;
   for (const TemplateField &f : fields) {
     if (!name_rule.match(f.key).hasMatch())

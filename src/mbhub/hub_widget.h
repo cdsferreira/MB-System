@@ -65,7 +65,8 @@ public:
   bool openScript(const QString &path, QString *error);
   /* the script and, beside it, the node positions */
   bool saveScript(const QString &path, QString *error);
-  void newScript(const QString &text = "#!/bin/bash\n"); // other text counts as not saved // empty, without a file
+  /* without a file; other text counts as not saved. folder: where it runs, else as before */
+  void newScript(const QString &text = "#!/bin/bash\n", const QString &folder = QString());
   bool isOpen() const { return open_; }
   const QString &path() const { return path_; } // empty: not saved yet
   bool isModified() const;
@@ -91,6 +92,10 @@ public:
   void editFiles(const QStringList &files);
   /* grid: also makes the grid that the map shows again */
   bool processFiles(const QStringList &files, bool grid);
+  /* what follows when mbeditviz-qt is closed and files were edited */
+  enum class AfterEdit { Ask, ProcessAndGrid, Process };
+  void setAfterEdit(AfterEdit what);
+  AfterEdit afterEdit() const { return after_edit_; }
   const NodeResult &result(int node) const { return results_[node]; }
 
   Canvas *canvas() const { return canvas_; }
@@ -159,6 +164,8 @@ signals:
   void mapWanted(); // to be shown
   void editorClosed(const QStringList &changed); // files with new edits
   void modeChanged();
+  void afterEditChanged();
+  void opened();  // another script
   void changed(); // another script, saved, edited, or a node moved
   void runChanged();
 
@@ -202,6 +209,11 @@ private:
   QHash<int, ReadableStep> readable_; // of the steps that run, if this version leaves out files
   QSet<int> read_instead_;            // those that ran so
   QProcess *editor_ = nullptr;
+  AfterEdit after_edit_ = AfterEdit::Ask;
+  QStringList edited_; // during a run: to process when it has ended
+  int covered_ = -1; // the step of the script that has nothing left to do when the edited files are processed
+  int processing_ = -1; // the step of the run that processes them
+  QString edited_in_;  // the working folder then
   History history_;
   RunRecord record_;
   bool keeps_ = false, holds_plots_ = false;

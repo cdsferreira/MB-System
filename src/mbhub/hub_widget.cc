@@ -162,6 +162,14 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(map_, &MapPanel::menuWanted, survey_, &SurveyPanel::showMenuFor);
   connect(survey_, &SurveyPanel::editWanted, this, &HubWidget::editFiles);
   connect(this, &HubWidget::editorClosed, this, &HubWidget::askProcess, Qt::QueuedConnection);
+  /* what was edited during a run */
+  connect(this, &HubWidget::runChanged, this, [this] {
+    if (isRunning() || edited_.isEmpty())
+      return;
+    const QStringList files = std::exchange(edited_, {});
+    if (edited_in_ == folder_)
+      askProcess(files);
+  }, Qt::QueuedConnection);
   connect(map_, &MapPanel::shown, this, [this] {
     survey_->refresh();
     showFiles();
@@ -418,6 +426,9 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
       QString error;
       if (!history_.add(w, i, step_start_, r, &error) && record_.isOpen()) // else it was said before
         output_->appendNote("Not remembered that this step ran. " + error, kCheck);
+      /* only the edits had made it out of date */
+      if (other_ && i == processing_ && covered_ >= 0 && r.state == NodeState::Done)
+        history_.add(*workflow_, covered_, step_start_, r, &error);
     }
     showFiles();
     survey_->refresh();
@@ -585,10 +596,10 @@ bool HubWidget::openScript(const QString &path, QString *error) {
   return true;
 }
 
-void HubWidget::newScript(const QString &text) {
+void HubWidget::newScript(const QString &text, const QString &folder) {
   if (isRunning())
     return;
-  showWorkflow(std::make_unique<Workflow>(Workflow::fromText(text, catalog_)), QString(), folder_);
+  showWorkflow(std::make_unique<Workflow>(Workflow::fromText(text, catalog_)), QString(), folder.isEmpty() ? folder_ : folder);
   survey_->restore({}); // all files on
   moved_ = !workflow_->nodes().isEmpty();
   if (moved_)
@@ -613,6 +624,7 @@ void HubWidget::showWorkflow(std::unique_ptr<Workflow> next, const QString &path
   setFolder(folder);
   showNode(-1);
   showNotice({});
+  emit opened();
   emit changed();
 }
 
@@ -1263,6 +1275,22 @@ bool HubWidget::processFiles(const QStringList &files, bool grid) {
   }
   other_ = std::make_unique<Workflow>(Workflow::fromText(edit.text, catalog_));
   places_ = edit.from;
+  covered_ = -1;
+  processing_ = at;
+  if (history_.isOpen()) {
+    const QVector<NodeResult> judged = history_.judge(*workflow_, files);
+    int found = 0;
+    for (int i = 0; i < judged.size(); i++) {
+      const Node &n = workflow_->nodes()[i];
+      if (n.off || n.command != "mbprocess")
+        continue;
+      found++;
+      if (n.arguments.size() <= 1 && judged[i].state == NodeState::Done)
+        covered_ = i;
+    }
+    if (found != 1)
+      covered_ = -1;
+  }
   about_ = files.size() == 1 ? QString("the edited file") : QString("the %1 edited files").arg(files.size());
   return start(step >= 0 ? QVector<int>{at, at + 1} : QVector<int>{at});
 }
@@ -1322,11 +1350,23 @@ void HubWidget::editFiles(const QStringList &files) {
 void HubWidget::askProcess(const QStringList &files) {
   const QString what = files.size() == 1 ? QString("One file was edited.") : QString("%1 files were edited.").arg(files.size());
   if (isRunning()) {
-    showNotice(what + " Process it when the run has ended.", false);
+    if (edited_in_ != folder_)
+      edited_.clear();
+    edited_in_ = folder_;
+    for (const QString &f : files)
+      if (!edited_.contains(f))
+        edited_ << f;
+    showNotice(what + (after_edit_ == AfterEdit::Ask ? " The Hub asks what to do when the run has ended." : " This goes on when the run has ended."), false);
     return;
   }
   bool selection = false;
   const bool grid = gridStep(&selection) >= 0;
+  if (after_edit_ != AfterEdit::Ask) {
+    const bool both = grid && after_edit_ == AfterEdit::ProcessAndGrid;
+    if (processFiles(files, both))
+      showNotice(what + (both ? " Processing and making the grid again." : " Processing.") + " The menu Run > After Editing changes this.", false);
+    return;
+  }
   QMessageBox box(QMessageBox::Question, "Edited Files", what + (files.size() == 1 ? " Process it now?" : " Process them now?"), QMessageBox::NoButton, this);
   if (grid)
     box.setInformativeText("The grid on the map, " + QFileInfo(map_->gridShown()).fileName() + ", can be made again as well.");
@@ -1334,9 +1374,22 @@ void HubWidget::askProcess(const QStringList &files) {
   QPushButton *process = box.addButton(grid ? "Process Only" : "Process", grid ? QMessageBox::ActionRole : QMessageBox::AcceptRole);
   box.addButton("Not Now", QMessageBox::RejectRole);
   box.setDefaultButton(both ? both : process);
+  auto *always = new QCheckBox("Always do this, without asking");
+  always->setToolTip("Run > After Editing changes it again");
+  box.setCheckBox(always);
   box.exec();
-  if (box.clickedButton() && (box.clickedButton() == both || box.clickedButton() == process))
-    processFiles(files, box.clickedButton() == both);
+  if (!box.clickedButton() || (box.clickedButton() != both && box.clickedButton() != process))
+    return;
+  if (always->isChecked()) // without a grid to make, "Process" is no choice against it
+    setAfterEdit(box.clickedButton() == both || !grid ? AfterEdit::ProcessAndGrid : AfterEdit::Process);
+  processFiles(files, box.clickedButton() == both);
+}
+
+void HubWidget::setAfterEdit(AfterEdit what) {
+  if (what == after_edit_)
+    return;
+  after_edit_ = what;
+  emit afterEditChanged();
 }
 
 bool HubWidget::start(const QVector<int> &chosen) {

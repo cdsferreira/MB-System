@@ -30,7 +30,10 @@
 #include <QLocale>
 #include <QCoreApplication>
 #include <QCloseEvent>
+#include <QActionGroup>
 #include <QDesktopServices>
+#include <QDir>
+#include <QStackedWidget>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -48,6 +51,7 @@
 #include "hub_map.h"
 #include "hub_options.h"
 #include "hub_results.h"
+#include "hub_start.h"
 #include "hub_survey.h"
 #include "hub_theme.h"
 #include "hub_template_dialog.h"
@@ -64,8 +68,10 @@ static std::unique_ptr<QSettings> settings() {
 
 constexpr int kPanels = 2; // another number when there are other panels: the places kept before do not count
 
-HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget) {
-  setCentralWidget(hub_);
+HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget), start_(new StartPage), pages_(new QStackedWidget) {
+  pages_->addWidget(hub_);
+  pages_->addWidget(start_);
+  setCentralWidget(pages_);
   setAcceptDrops(true);
   watchProgram(QCoreApplication::applicationFilePath());
   auto *again = new QTimer(this);
@@ -97,6 +103,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   resizeDocks({files_, map_}, {400, 400}, Qt::Vertical);
 
   QMenu *file = menuBar()->addMenu("&File");
+  QAction *to_start = file->addAction("Start &Page", QKeySequence("Ctrl+Shift+H"), this, [this] { showStart(); });
   file->addAction("&New Script", QKeySequence::New, this, [this] {
     if (mayLeave())
       hub_->newScript();
@@ -108,13 +115,18 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
     if (dialog.exec() == QDialog::Accepted)
       hub_->newScript(dialog.script());
   });
-  file->addAction("&Open Script...", QKeySequence::Open, this, [this] {
-    if (!mayLeave())
-      return;
-    const QString p = QFileDialog::getOpenFileName(this, "Open Script", QFileInfo(hub_->path()).path(),
-                                                   "Scripts (*.sh *.cmd *.bash *.txt);;All files (*)");
-    if (!p.isEmpty())
-      open(p);
+  file->addAction("&Open Script...", QKeySequence::Open, this, &HubWindow::askOpen);
+  QMenu *former = file->addMenu("Open &Recent");
+  connect(former, &QMenu::aboutToShow, this, [this, former] {
+    former->clear();
+    for (const QString &p : recent())
+      if (QFileInfo(p).isFile())
+        former->addAction(QFileInfo(p).fileName() + "  (" + QDir::toNativeSeparators(QFileInfo(p).path()) + ")", this, [this, p] {
+          if (mayLeave())
+            open(p);
+        });
+    if (former->isEmpty())
+      former->addAction("None yet")->setEnabled(false);
   });
   QAction *save_action = file->addAction("&Save", QKeySequence::Save, this, [this] { save(hub_->path()); });
   QAction *save_as = file->addAction("Save &As...", QKeySequence::SaveAs, this, &HubWindow::saveAs);
@@ -184,6 +196,27 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   connect(run, &QMenu::aboutToHide, this, [last] { last->setEnabled(true); }); // Qt needs it while the click is handled
   QAction *unlock = run->addAction("Remove Loc&ks...", hub_, &HubWidget::removeLocks);
 
+  /* files with new edits */
+  QMenu *after = run->addMenu("After &Editing");
+  auto *choice = new QActionGroup(this);
+  for (const auto &[what, text] : {std::pair(HubWidget::AfterEdit::Ask, "&Ask"), std::pair(HubWidget::AfterEdit::ProcessAndGrid, "Process and Make the &Grid Again"),
+                                   std::pair(HubWidget::AfterEdit::Process, "&Process Only")}) {
+    QAction *a = after->addAction(text, this, [this, what = what] { hub_->setAfterEdit(what); });
+    a->setCheckable(true);
+    a->setData(int(what));
+    choice->addAction(a);
+  }
+  auto show_after = [this, choice] {
+    for (QAction *a : choice->actions())
+      a->setChecked(a->data().toInt() == int(hub_->afterEdit()));
+  };
+  hub_->setAfterEdit(HubWidget::AfterEdit(qBound(0, settings()->value("afterEditing", 0).toInt(), 2)));
+  show_after();
+  connect(hub_, &HubWidget::afterEditChanged, this, [this, show_after] {
+    settings()->setValue("afterEditing", int(hub_->afterEdit()));
+    show_after();
+  });
+
   QMenu *view = menuBar()->addMenu("&View");
   view->addAction("&Fit to Window", QKeySequence("Ctrl+0"), this, [this] { hub_->canvas()->fitAll(); });
   QAction *arrange = view->addAction("&Arrange Nodes", QKeySequence("Ctrl+L"), this, [this] {
@@ -247,7 +280,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   connect(hub_, &HubWidget::modeChanged, this, [this, showMode] {
     showMode();
     settings()->setValue("advanced", !hub_->isSimple());
-    if (hub_->isSimple()) {
+    if (hub_->isSimple() && !isAtStart()) {
       files_->show();
       map_->show();
     }
@@ -258,8 +291,16 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   hub_->setSimple(!settings()->value("advanced").toBool());
   showMode();
 
-  auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, before, twice, as_text, earlier, later, off, remove] {
-    const bool open = hub_->isOpen(), running = hub_->isRunning();
+  auto *legend = new QLabel(theme::legend());
+  legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
+  statusBar()->addWidget(legend);
+  auto update = [this, save_action, save_as, as_template, survey, image, now, all, from, one, zone, onward, zones, keep, unlock, stop, undo, redo, add, before, twice, as_text, earlier, later, off, remove, to_start, advanced, survey_files, survey_map, legend] {
+    const bool at_start = isAtStart();
+    to_start->setEnabled(!at_start);
+    legend->setVisible(!at_start);
+    for (QAction *a : {advanced, survey_files, survey_map})
+      a->setEnabled(!at_start);
+    const bool open = hub_->isOpen() && !at_start, running = hub_->isRunning();
     for (QAction *a : {save_action, save_as, as_template, image})
       a->setEnabled(open);
     zones->setEnabled(open && !running);
@@ -271,23 +312,86 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
       a->setEnabled(open && !running);
     keep->setEnabled(!running);
     stop->setEnabled(running);
-    undo->setEnabled(!running && hub_->undoStack()->canUndo());
-    redo->setEnabled(!running && hub_->undoStack()->canRedo());
+    undo->setEnabled(!at_start && !running && hub_->undoStack()->canUndo());
+    redo->setEnabled(!at_start && !running && hub_->undoStack()->canRedo());
     undo->setText(("&Undo " + hub_->undoStack()->undoText()).trimmed());
     redo->setText(("&Redo " + hub_->undoStack()->redoText()).trimmed());
     updateTitle();
   };
   connect(hub_, &HubWidget::changed, this, update);
+  connect(pages_, &QStackedWidget::currentChanged, this, update);
   connect(hub_->undoStack(), &QUndoStack::indexChanged, this, update);
   connect(hub_, &HubWidget::runChanged, this, update);
   hub_->options()->setStyle(OptionStyle(qBound(0, settings()->value("optionNames", 2).toInt(), 2)));
   connect(hub_->options(), &OptionsPanel::styleChanged, this,
           [this] { settings()->setValue("optionNames", int(hub_->options()->style())); });
   update();
-  auto *legend = new QLabel(theme::legend());
-  legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
-  statusBar()->addWidget(legend);
   restoreState(settings()->value("panels").toByteArray(), kPanels);
+  connect(hub_, &HubWidget::opened, this, &HubWindow::showHub);
+  connect(start_, &StartPage::backWanted, this, &HubWindow::showHub);
+  connect(start_, &StartPage::offerWanted, this, &HubWindow::useOffer);
+  connect(start_, &StartPage::emptyWanted, this, [this] {
+    if (mayLeave())
+      hub_->newScript("#!/bin/bash\n", start_->folder().path);
+  });
+  connect(start_, &StartPage::scriptWanted, this, [this](const QString &path) {
+    if (path.isEmpty())
+      askOpen();
+    else if (mayLeave())
+      open(path);
+  }, Qt::QueuedConnection);
+  showStart();
+}
+
+bool HubWindow::isAtStart() const { return pages_->currentWidget() == start_; }
+
+/* the panels belong to a script */
+void HubWindow::showStart(const QString &folder) {
+  start_->setRecent(recent());
+  start_->setOpenScript(!hub_->isOpen() ? QString() : hub_->path().isEmpty() ? QString("the new script") : QFileInfo(hub_->path()).fileName());
+  if (!folder.isEmpty())
+    start_->setFolder(folder);
+  else
+    start_->refresh();
+  if (isAtStart())
+    return;
+  panels_ = saveState(kPanels);
+  files_->hide();
+  map_->hide();
+  pages_->setCurrentWidget(start_);
+}
+
+void HubWindow::showHub() {
+  if (!isAtStart())
+    return;
+  pages_->setCurrentWidget(hub_);
+  restoreState(panels_, kPanels);
+}
+
+void HubWindow::useOffer(int index) {
+  const Offer offer = start_->offers()[index];
+  const QString folder = start_->folder().path;
+  TemplateDialog dialog(offer, folder, this);
+  if (dialog.exec() == QDialog::Accepted && mayLeave())
+    hub_->newScript(dialog.script(), folder);
+}
+
+QStringList HubWindow::recent() const { return settings()->value("recentScripts").toStringList(); }
+
+void HubWindow::addRecent(const QString &path) {
+  const QString p = QFileInfo(path).absoluteFilePath();
+  QStringList l = recent();
+  l.removeAll(p);
+  l.prepend(p);
+  settings()->setValue("recentScripts", l.mid(0, 12));
+}
+
+void HubWindow::askOpen() {
+  if (!mayLeave())
+    return;
+  const QString p = QFileDialog::getOpenFileName(this, "Open Script", QFileInfo(hub_->path()).path(), "Scripts (*.sh *.cmd *.bash *.txt);;All files (*)");
+  if (!p.isEmpty())
+    open(p);
 }
 
 void HubWindow::updateTitle() {
@@ -298,8 +402,10 @@ void HubWindow::updateTitle() {
 
 bool HubWindow::open(const QString &path) {
   QString error;
-  if (hub_->openScript(path, &error))
+  if (hub_->openScript(path, &error)) {
+    addRecent(path);
     return true;
+  }
   QMessageBox::warning(this, "Open Script", error);
   return false;
 }
@@ -308,8 +414,10 @@ bool HubWindow::save(const QString &path) {
   if (path.isEmpty())
     return saveAs();
   QString error;
-  if (hub_->saveScript(path, &error))
+  if (hub_->saveScript(path, &error)) {
+    addRecent(path);
     return true;
+  }
   QMessageBox::warning(this, "Save", error);
   return false;
 }
@@ -373,7 +481,7 @@ void HubWindow::checkProgram() {
 
 void HubWindow::closeEvent(QCloseEvent *event) {
   if (mayLeave()) {
-    settings()->setValue("panels", saveState(kPanels));
+    settings()->setValue("panels", isAtStart() ? panels_ : saveState(kPanels));
     event->accept();
   }
   else
@@ -386,8 +494,11 @@ void HubWindow::dragEnterEvent(QDragEnterEvent *event) {
 }
 
 void HubWindow::dropEvent(QDropEvent *event) {
-  if (mayLeave())
-    open(event->mimeData()->urls().first().toLocalFile());
+  const QString path = event->mimeData()->urls().first().toLocalFile();
+  if (QFileInfo(path).isDir())
+    showStart(path);
+  else if (mayLeave())
+    open(path);
 }
 
 } // namespace hub

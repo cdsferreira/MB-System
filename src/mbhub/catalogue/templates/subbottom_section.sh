@@ -1,5 +1,6 @@
 #: title: Sub-bottom section
 #: about: Statistics, trace headers and a plotted section of one SEG-Y file. The section is drawn by shot number: where a file gives every trace the same number (some Parasound files do), it shows one trace only, and mbsegygrid needs --distance-plot.
+#: fits: .sgy .segy .seg .SGY .SEGY .SEG
 #: ask: FILE | SEG-Y file | line.sgy
 #: ask: NAME | Name of the section | section
 #!/bin/bash

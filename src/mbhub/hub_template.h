@@ -25,13 +25,16 @@
  *
  *   #: title: Name in the list
  *   #: about: What it does
+ *   #: fits: .all .ALL      files that it can start with, for the start page: endings, or datalist (any
+ *                           files), preprocessed or processed (a datalist of such files)
  *   #: ask: NAME | Question | default | number      NAME? may stay empty; number or suffix: checked
  *   #!/bin/bash
  *   mbgrid --input=@LIST@[[ --spacing=@SIZE@]]      [[ ]] is left out if a value in it is empty
  *
  * @LIST:processed@ is the datalist of the processed files, @SUFFIX:preprocessed@ the ending that
  * mbpreprocess gives. Own templates are files of the same kind in ownTemplateFolder(); one with the
- * name of a built-in template is used in its place. */
+ * name of a built-in template is used in its place. The start page fills in the fields with the check
+ * suffix, DATALIST and FILE. */
 #ifndef HUB_TEMPLATE_H_
 #define HUB_TEMPLATE_H_
 
@@ -53,6 +56,7 @@ struct Template {
   QString path;       // of an own template, else empty
   bool built_in = false; // there is a built-in template of this name
   QVector<TemplateField> fields;
+  QStringList fits;
   QStringList unknown; // header lines that are not known
   QString body;
   QString problem() const; // a mistake in the template itself, else empty

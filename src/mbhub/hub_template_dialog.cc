@@ -28,6 +28,9 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QLabel>
@@ -52,7 +55,7 @@ TemplateEditor::TemplateEditor(const Template &start, QWidget *parent) : QDialog
   text_->setAccessibleName("Template");
   text_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
   text_->setLineWrapMode(QPlainTextEdit::NoWrap);
-  auto *help = new QLabel("<b>#: title:</b> name in the list &nbsp; <b>#: about:</b> what it does<br>"
+  auto *help = new QLabel("<b>#: title:</b> name in the list &nbsp; <b>#: about:</b> what it does &nbsp; <b>#: fits: .all</b> &nbsp; for the start page<br>"
                           "<b>#: ask: SIZE | Cell size in meters | 50 | number</b> &nbsp; asks for a value; it replaces @SIZE@ in the script.<br>"
                           "SIZE? may stay empty; [[ --spacing=@SIZE@/@SIZE@/meters]] is then left out. The last part, number or suffix, is a check and may be missing.<br>"
                           "@LIST:processed@: the datalist of the processed files. @SUFFIX:preprocessed@: the ending that mbpreprocess gives.");
@@ -144,13 +147,21 @@ TemplateDialog::TemplateDialog(QWidget *parent) : QDialog(parent) {
   }
   right_ = new QVBoxLayout;
   right_->addWidget(about_);
+  over_ = new QLabel;
+  over_->setWordWrap(true);
+  over_->setTextFormat(Qt::PlainText);
+  over_->setAccessibleName("Files written over");
+  over_->hide();
+  right_->addWidget(over_);
   right_->addWidget(problem_);
   right_->addStretch(1);
   auto *row = new QHBoxLayout;
-  auto *left = new QVBoxLayout;
+  choice_ = new QWidget;
+  auto *left = new QVBoxLayout(choice_);
+  left->setContentsMargins(0, 0, 0, 0);
   left->addWidget(list_, 1);
   left->addLayout(own);
-  row->addLayout(left);
+  row->addWidget(choice_);
   row->addLayout(right_, 1);
   auto *column = new QVBoxLayout(this);
   column->addLayout(row, 1);
@@ -166,6 +177,48 @@ TemplateDialog::TemplateDialog(QWidget *parent) : QDialog(parent) {
       problem_->setText(ownTemplateFolder() + ": cannot open this folder.");
   });
   reload(QString());
+}
+
+TemplateDialog::TemplateDialog(const Offer &offer, const QString &folder, QWidget *parent) : TemplateDialog(parent) {
+  offer_ = offer;
+  folder_ = folder;
+  setWindowTitle(offer.form.title);
+  resize(560, 380);
+  choice_->hide();
+  templates_ = {offer.form};
+  {
+    const QSignalBlocker quiet(list_);
+    list_->clear();
+    list_->addItem(offer.form.title);
+    list_->setCurrentRow(0);
+  }
+  showTemplate(0);
+  about_->setText("For " + offer.about + " in " + QDir::toNativeSeparators(folder) + ".\n\n" + offer.form.about);
+  for (int i = 0; i < fields_.size(); i++) {
+    const QString key = offer.form.fields[i].key;
+    if (offer.values.contains(key))
+      fields_[i]->setText(offer.values[key]);
+    connect(fields_[i], &QLineEdit::textChanged, this, &TemplateDialog::look);
+  }
+  look();
+}
+
+void TemplateDialog::look() {
+  QHash<QString, QString> values;
+  for (int i = 0; i < fields_.size(); i++)
+    values[offer_.form.fields[i].key] = fields_[i]->text();
+  QString error;
+  static const QRegularExpression made("(?:-O|--output=)([^\\s'\"]+)");
+  QStringList there;
+  for (auto m = made.globalMatch(offeredScript(offer_, offer_.form.fill(values, &error))); m.hasNext();) {
+    const QString name = m.next().captured(1);
+    for (const QString &file : {name, name + ".grd"})
+      if (QFileInfo(folder_ + '/' + file).isFile() && !there.contains(file))
+        there << file;
+  }
+  over_->setText(there.isEmpty() ? QString() : "In the folder already, and written new when the script runs: " + there.join(", ") + ".");
+  over_->setStyleSheet("font-weight: bold");
+  over_->setVisible(!there.isEmpty());
 }
 
 void TemplateDialog::reload(const QString &name) {
@@ -236,7 +289,7 @@ void TemplateDialog::accept() {
   for (int i = 0; i < fields_.size(); i++)
     values[templates_[index].fields[i].key] = fields_[i]->text();
   QString error;
-  script_ = templates_[index].fill(values, &error);
+  script_ = offeredScript(offer_, templates_[index].fill(values, &error));
   problem_->setText(error);
   if (error.isEmpty())
     QDialog::accept();

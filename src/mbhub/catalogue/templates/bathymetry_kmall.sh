@@ -1,5 +1,6 @@
 #: title: Bathymetry map (Kongsberg .kmall files)
 #: about: From raw .kmall files to a cleaned bathymetry map. The sensor positions come from the files themselves, so no platform file is needed. Start it in the folder with the raw files.
+#: fits: .kmall
 #: ask: SPACING? | Cell size of the grid in meters (empty: chosen by mbgrid) | | number
 #: ask: MAP | Name of the map | bathymetry
 #!/bin/bash

@@ -355,7 +355,7 @@ QString History::staleFile(const Workflow &workflow, int node, const QString &ke
   return {};
 }
 
-QVector<NodeResult> History::judge(const Workflow &workflow) const {
+QVector<NodeResult> History::judge(const Workflow &workflow, const QStringList &without) const {
   const int size = int(workflow.nodes().size());
   QVector<NodeResult> judged(size);
   if (!isOpen())
@@ -377,6 +377,9 @@ QVector<NodeResult> History::judge(const Workflow &workflow) const {
     if (!w.isOrder())
       wired[w.to] << w.from;
   QHash<QString, qint64> seen;
+  for (const QString &f : without)
+    for (const char *beside : {".esf", ".par", ".inf", ".fbt", ".fnv"})
+      seen[f + beside] = -1;
   const QSet<QString> in_script(key.begin(), key.end());
   for (int i = 0; i < size; i++) {
     const Node &n = workflow.nodes()[i];

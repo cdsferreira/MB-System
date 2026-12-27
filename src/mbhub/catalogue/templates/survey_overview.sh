@@ -1,5 +1,6 @@
 #: title: Overview of a survey
 #: about: Statistics of the files of a datalist, a plot of the tracks and one of the depths. Changes nothing in the data.
+#: fits: datalist
 #: ask: DATALIST | Datalist of the files | datalist.mb-1
 #!/bin/bash
 mbinfo --input=@DATALIST@ > survey_statistics.txt

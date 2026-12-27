@@ -30,10 +30,12 @@
 #include <QMainWindow>
 
 class QDockWidget;
+class QStackedWidget;
 
 namespace hub {
 
 class HubWidget;
+class StartPage;
 
 class HubWindow : public QMainWindow {
   Q_OBJECT
@@ -41,6 +43,10 @@ public:
   explicit HubWindow(QWidget *parent = nullptr);
   bool open(const QString &path); // shows a message if it fails
   HubWidget *hub() const { return hub_; }
+  /* the page of a window without a script */
+  StartPage *start() const { return start_; }
+  bool isAtStart() const;
+  void showStart(const QString &folder = QString()); // with the files of this folder
   void watchProgram(const QString &path); // warns when this file is replaced; at first the program itself
   void checkProgram();
 
@@ -57,8 +63,16 @@ private:
   void useForAnotherSurvey();
   bool mayLeave(); // asks about unsaved positions
   void updateTitle();
+  void showHub();
+  void useOffer(int index);
+  void askOpen();
+  void addRecent(const QString &path);
+  QStringList recent() const;
 
   HubWidget *hub_;
+  StartPage *start_;
+  QStackedWidget *pages_;
+  QByteArray panels_; // as they were before the start page
   QDockWidget *map_;
   QDockWidget *files_; // the files of the survey, also on another screen
   QElapsedTimer looked_; // for changes of the files

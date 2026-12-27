@@ -50,7 +50,7 @@
 #include "mb_icons_qt.h"
 
 constexpr char usage_message[] =
-    "mbhub [--input=script | --template=name [--set=NAME=value ...]]\n"
+    "mbhub [--input=script | folder | --template=name [--set=NAME=value ...]]\n"
     "\t[--list-templates    print the templates and what they ask for]\n"
     "\t[--copy-template=name copy a template to your own folder, to change it there]\n"
     "\t[--dump              print the nodes, files and wires]\n"
@@ -157,6 +157,8 @@ int main(int argc, char **argv) {
     window.show();
     if (!script.isEmpty())
       window.hub()->newScript(script);
+    else if (QFileInfo(input).isDir())
+      window.showStart(input);
     else if (!input.isEmpty())
       window.open(input);
     return app.exec();

@@ -37,11 +37,11 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 set(CMAKE_AUTOMOC ON)
 
-add_library(mbhub-core STATIC hub_runner.cc hub_runner.h hub_script.cc hub_script.h hub_catalog.cc hub_catalog.h hub_workflow.cc hub_workflow.h hub_edit.cc hub_zones.cc hub_files.cc hub_files.h hub_selection.cc hub_selection.h hub_template.cc hub_template.h hub_history.cc hub_history.h)
+add_library(mbhub-core STATIC hub_runner.cc hub_runner.h hub_script.cc hub_script.h hub_catalog.cc hub_catalog.h hub_workflow.cc hub_workflow.h hub_edit.cc hub_zones.cc hub_files.cc hub_files.h hub_selection.cc hub_selection.h hub_template.cc hub_template.h hub_folder.cc hub_folder.h hub_history.cc hub_history.h)
 target_include_directories(mbhub-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mbhub-core PUBLIC Qt6::Core)
 
-add_library(mbhub-ui STATIC hub_add.cc hub_add.h hub_options.cc hub_options.h hub_output.cc hub_output.h hub_theme.cc hub_theme.h hub_results.cc hub_results.h hub_survey.cc hub_survey.h hub_tree.cc hub_tree.h hub_map.cc hub_map.h hub_canvas.cc hub_canvas.h hub_widget.cc hub_widget.h hub_window.cc hub_window.h hub_template_dialog.cc hub_template_dialog.h)
+add_library(mbhub-ui STATIC hub_add.cc hub_add.h hub_options.cc hub_options.h hub_output.cc hub_output.h hub_theme.cc hub_theme.h hub_results.cc hub_results.h hub_survey.cc hub_survey.h hub_tree.cc hub_tree.h hub_map.cc hub_map.h hub_canvas.cc hub_canvas.h hub_widget.cc hub_widget.h hub_window.cc hub_window.h hub_template_dialog.cc hub_template_dialog.h hub_start.cc hub_start.h)
 target_link_libraries(mbhub-ui PUBLIC mbhub-core Qt6::Widgets)
 
 add_executable(mbhub mbhub.cc)

@@ -1,5 +1,6 @@
 #: title: Export for other programs
 #: about: Writes the soundings as text (longitude, latitude, depth) and as a LAS point cloud, and a grid of them as a GeoTIFF image for a GIS.
+#: fits: processed
 #: ask: DATALIST | Datalist of the files | datalistp.mb-1
 #: ask: SPACING? | Cell size of the grid in meters (empty: chosen by mbgrid) | | number
 #: ask: NAME | Name of the files | export
