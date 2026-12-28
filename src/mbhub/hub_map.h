@@ -75,6 +75,9 @@ enum class MapColors { Grey, Haxby, Equalized };
  * before: an earlier version of the grid; gives what changed since, in blue, white and red.
  * steps: from an earlier layer of the same grid, else they are made if needed. */
 MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before = {}, const QVector<float> &steps = {});
+/* All of a grid of amplitude or sidescan in the greys of the map, about this many pixels wide or high; also if it
+ * is not in longitude and latitude. Waits for GMT. */
+bool greyPictures(const QString &grid, int pixels, const QString &temporary, const std::atomic<bool> &cancel, QImage *even, QImage *equalized, QString *error);
 
 enum class LineColors { One, State, Day, Depth, Flagged };
 struct MapLegend {

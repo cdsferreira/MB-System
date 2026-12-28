@@ -58,6 +58,7 @@ struct Thumbnail {
   QImage image;
   qreal aspect = 1; // width by height as it should be seen
   QString about;    // range and size; or why there is no picture
+  QImage equalized; // of amplitude and sidescan, as the choice Greys of the map
 };
 /* Draws it with GMT, Ghostscript or Qt and waits for that: not for the thread of the window. */
 Thumbnail makeThumbnail(const QStringList &paths, const QString &temporary, const std::atomic<bool> &cancel);
@@ -70,6 +71,7 @@ public:
   /* results: the state of each step */
   void refresh(const Workflow &workflow, const QVector<NodeResult> &results, const QString &folder);
   void selectNode(int node);            // marks what this step made
+  void setEqualized(bool on);           // the greys of amplitude and sidescan
   QSlider *sizeSlider() const { return size_; } // for a place outside of the panel
   bool isBusy() const { return waiting_ > 0; }
 
@@ -95,6 +97,7 @@ private:
   QString folder_;
   QHash<QString, Known> known_; // by the names and dates of the files
   int waiting_ = 0;
+  bool equalized_ = false;
   QTemporaryDir temporary_;
   std::atomic<bool> cancel_{false};
   QThreadPool pool_;

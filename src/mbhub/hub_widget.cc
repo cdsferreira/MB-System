@@ -338,6 +338,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   });
   connect(canvas_, &Canvas::nodeSelected, this, &HubWidget::showNode);
   connect(results_panel_, &ResultsPanel::nodeWanted, canvas_, &Canvas::pointAt);
+  connect(map_, &MapPanel::equalizedChanged, results_panel_, &ResultsPanel::setEqualized);
   connect(results_panel_, &ResultsPanel::filesChanged, this, &HubWidget::showFiles);
   connect(canvas_, &Canvas::pulsed, this, [this](qreal strength) {
     pulseLines(text_, strength);

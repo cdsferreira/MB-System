@@ -121,7 +121,7 @@ struct GridInfo {
   bool backscatter = false;                // as mbgrid and mbmosaic name it
 };
 
-bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool> &cancel, GridInfo *g, QString *error) {
+bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool> &cancel, GridInfo *g, QString *error, bool anywhere = false) {
   const QString t = QString::fromUtf8(gmt({"grdinfo", grid}, folder, cancel, error));
   auto number = [&t](const char *name) {
     const QRegularExpressionMatch m = QRegularExpression(QString("\\b%1: (\\S+)").arg(name)).match(t);
@@ -139,7 +139,7 @@ bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool
     *error = "not a grid that GMT can read";
     return false;
   }
-  if (!g->geographic && (g->west < -360 || g->east > 360 || g->south < -90 || g->north > 90)) {
+  if (!anywhere && !g->geographic && (g->west < -360 || g->east > 360 || g->south < -90 || g->north > 90)) {
     *error = "not in longitude and latitude";
     return false;
   }
@@ -442,6 +442,33 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
   }
   QFile::remove(part);
   return l;
+}
+
+bool greyPictures(const QString &grid, int pixels, const QString &temporary, const std::atomic<bool> &cancel, QImage *even, QImage *equalized, QString *error) {
+  GridInfo g, p;
+  if (!readInfo(grid, temporary, cancel, &g, error, true))
+    return false;
+  const QString small = temporary + '/' + QUuid::createUuid().toString(QUuid::Id128) + ".grd";
+  const double thin = double(qMax(g.columns, g.rows)) / pixels;
+  if (thin > 1)
+    gmt({"grdsample", grid, "-nn", QString("-I%1+n/%2+n").arg(qMax(2, int(g.columns / thin))).arg(qMax(2, int(g.rows / thin))), "-G" + small}, temporary, cancel, error);
+  const QString part = thin > 1 ? small : grid;
+  const QByteArray z = error->isEmpty() && readInfo(part, temporary, cancel, &p, error, true) ? gmt({"grd2xyz", part, "-ZTLf"}, temporary, cancel, error) : QByteArray();
+  QFile::remove(small);
+  if (error->isEmpty() && z.size() != qsizetype(p.columns) * p.rows * 4)
+    *error = "GMT gave another number of values";
+  if (!error->isEmpty())
+    return false;
+  MapLayer l;
+  l.columns = p.columns, l.rows = p.rows, l.low = g.low, l.high = g.high;
+  l.values.resize(z.size() / 4);
+  memcpy(l.values.data(), z.constData(), size_t(z.size()));
+  paintGreys(&l);
+  *even = l.image;
+  l.steps = stepsOf(grid, g, temporary, cancel, error);
+  paintGreys(&l);
+  *equalized = l.image;
+  return error->isEmpty();
 }
 
 /*--------------------------------------------------------------------*/
@@ -1146,6 +1173,7 @@ void MapPanel::setLineColors(LineColors colors) {
 void MapPanel::setEqualized(bool on) {
   greys_->setCurrentIndex(on);
   askLayers();
+  emit equalizedChanged(on);
 }
 
 void MapPanel::colorLines() {

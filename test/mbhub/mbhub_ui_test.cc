@@ -63,6 +63,7 @@
 #include "hub_map.h"
 #include "hub_options.h"
 #include "hub_output.h"
+#include "hub_results.h"
 #include "hub_theme.h"
 #include "hub_tree.h"
 #include "hub_widget.h"
@@ -531,6 +532,19 @@ int main(int argc, char **argv) {
           CHECK(grey(equal, 0) == 0 && grey(equal, 1) == 255 && qAbs(grey(equal, 0.5) - 127) < 3 && qAbs(grey(equal, 0.25) - 64) < 3);
           const QRectF part(0.4, 0.4, 0.2, 0.2); // the same greys if only a part is shown
           CHECK(qAbs(grey(layer(part, hub::MapColors::Equalized), 0.5) - 127) < 3 && grey(layer(part, hub::MapColors::Haxby), 0.5) == 4);
+          /* the thumbnails have the same greys, also in metres */
+          for (const char *metres : {"", "-R500000/501000/5500000/5501000"}) {
+            if (*metres) {
+              gmt.start("gmt", {"grdedit", amplitude, metres, "-fc", "-D+zAmplitude"});
+              CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+            }
+            const hub::Thumbnail t = hub::makeThumbnail({amplitude}, folder, go);
+            const int half = t.image.width() / 2, y = t.image.height() / 2;
+            CHECK(t.image.width() == 101 && qAbs(t.aspect - 1) < 0.01 && t.equalized.size() == t.image.size());
+            CHECK(t.image.pixelColor(0, y) == QColor(Qt::black) && t.image.pixelColor(t.image.width() - 1, y) == QColor(Qt::white) && t.image.pixelColor(half, y).red() == 4);
+            CHECK(qAbs(t.equalized.pixelColor(half, y).red() - 127) < 3);
+          }
+          CHECK(hub::makeThumbnail({folder + "/grid.grd"}, folder, go).equalized.isNull());
           /* the choice is there only for such grids */
           QComboBox *greys = nullptr;
           for (QComboBox *b : m->findChildren<QComboBox *>())

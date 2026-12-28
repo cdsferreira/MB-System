@@ -49,6 +49,7 @@
 #include <QVBoxLayout>
 
 #include "hub_canvas.h"
+#include "hub_map.h"
 #include "hub_selection.h"
 
 namespace hub {
@@ -128,6 +129,14 @@ Thumbnail ofGrid(const QString &path, const QString &temporary, const QString &m
   made.about = QString("%1: %2 to %3\n%4 x %5 cells of %6").arg(what.isEmpty() ? "Values" : what).arg(low, 0, 'g', 7).arg(high, 0, 'g', 7).arg(nx, 0, 'f', 0).arg(ny, 0, 'f', 0).arg(cell);
   if (!(low < high) || nx * ny > kTooManyCells) {
     made.about += nx * ny > kTooManyCells ? "\nNo thumbnail: too large" : std::isnan(low) ? "\nNo thumbnail: the grid is empty" : "\nNo thumbnail: all values are the same";
+    return made;
+  }
+  if (what == "Amplitude" || what == "Sidescan") {
+    QString why;
+    if (!greyPictures(path, kPixels, temporary, cancel, &made.image, &made.equalized, &why)) {
+      made.image = made.equalized = {};
+      made.about += "\nNo thumbnail: " + why;
+    }
     return made;
   }
   QString grid = path;
@@ -384,6 +393,11 @@ void ResultsPanel::resizeItems() {
     draw(list_->item(i));
 }
 
+void ResultsPanel::setEqualized(bool on) {
+  equalized_ = on;
+  resizeItems();
+}
+
 void ResultsPanel::draw(QListWidgetItem *item) {
   const Known &k = known_[item->data(kKey).toString()];
   const qreal scale = devicePixelRatioF();
@@ -398,10 +412,11 @@ void ResultsPanel::draw(QListWidgetItem *item) {
     const qreal a = qBound(0.05, k.thumbnail.aspect, 20.0);
     const QSizeF size = a > 1 ? QSizeF(s, s / a) : QSizeF(s * a, s);
     place = QRectF(QPointF((s - size.width()) / 2, (s - size.height()) / 2), size);
-    painter.fillRect(place, Qt::white);
+    const QImage &image = equalized_ && !k.thumbnail.equalized.isNull() ? k.thumbnail.equalized : k.thumbnail.image;
+    painter.fillRect(place, k.thumbnail.equalized.isNull() ? QColor(Qt::white) : QColor(222, 226, 230)); // empty cells are not the highest value
     if (item->data(kStale).toBool())
       painter.setOpacity(0.45);
-    painter.drawImage(place, k.thumbnail.image.scaled((size * scale).toSize().expandedTo(QSize(1, 1)), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    painter.drawImage(place, image.scaled((size * scale).toSize().expandedTo(QSize(1, 1)), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
     painter.setOpacity(1);
   }
   else {
