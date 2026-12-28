@@ -55,6 +55,7 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTextBlock>
+#include <QTimer>
 #include <QToolButton>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -1412,17 +1413,17 @@ static QStringList notToEdit(const SurveyItem &item, const QStringList &files) {
   return found;
 }
 
-void HubWidget::editFiles(const QStringList &files) {
-  const QString program = QStandardPaths::findExecutable("mbeditviz-qt");
+void HubWidget::editFiles(const QStringList &files, const QString &editor) {
+  const QString program = QStandardPaths::findExecutable(editor);
   QString error;
   Selection s;
   s.datalists << qMakePair(QString("mbhub_runs/selection/edit.mb-1"), listOf(files, survey_->survey(), folder_ + "/mbhub_runs/selection"));
   if (editor_)
-    error = "mbeditviz-qt is still open. Close it first.";
+    error = QFileInfo(editor_->program()).fileName() + " is still open. Close it first.";
   else if (isRunning())
     error = "Wait until the run has ended.";
   else if (program.isEmpty())
-    error = "mbeditviz-qt was not found on this computer.";
+    error = editor + " was not found on this computer.";
   else if (s.datalists.first().second.isEmpty())
     error = "These files are not there.";
   else if (const QStringList raw = notToEdit(survey_->survey(), files); !raw.isEmpty()) {
@@ -1433,26 +1434,29 @@ void HubWidget::editFiles(const QStringList &files) {
     showNotice(error);
     return;
   }
+  const auto first = std::find_if(files.begin(), files.end(), [](const QString &f) { return QFileInfo::exists(f); });
+  const QString one = editor == "mbvelocitytool-qt" && first != files.end() ? *first : QString(); // it reads no list
   auto times = [files] {
     QHash<QString, qint64> t;
     for (const QString &f : files)
-      for (const char *beside : {".esf", ".par"})
+      for (const char *beside : {".esf", ".par", ".nve", ".svp"})
         t[f] = qMax(t.value(f), QFileInfo(f + beside).lastModified().toMSecsSinceEpoch());
     return t;
   };
   const QHash<QString, qint64> before = times();
+  const QDateTime profile = QFileInfo(one + ".svp").lastModified();
   const QString folder = folder_;
   editor_ = new QProcess; // stays open if the Hub is closed
   editor_->setProcessChannelMode(QProcess::ForwardedChannels);
   editor_->setWorkingDirectory(folder);
-  connect(editor_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+  connect(editor_, &QProcess::errorOccurred, this, [this, editor](QProcess::ProcessError e) {
     if (e != QProcess::FailedToStart)
       return;
-    showNotice("mbeditviz-qt could not be started.");
+    showNotice(editor + " could not be started.");
     editor_->deleteLater();
     editor_ = nullptr;
   });
-  connect(editor_, &QProcess::finished, this, [this, files, times, before, folder] {
+  connect(editor_, &QProcess::finished, this, [this, files, times, before, folder, one, profile] {
     editor_->deleteLater();
     editor_ = nullptr;
     checkFiles();
@@ -1463,9 +1467,72 @@ void HubWidget::editFiles(const QStringList &files) {
         changed << f;
     if (changed.isEmpty() || folder != folder_)
       return;
-    emit editorClosed(changed);
+    if (!one.isEmpty() && files.size() > 1 && QFileInfo(one + ".svp").lastModified() != profile)
+      QTimer::singleShot(0, this, [this, one, files] { askProfile(one, files); });
+    else
+      emit editorClosed(changed);
   });
-  editor_->start(program, {"-I", "mbhub_runs/selection/edit.mb-1"});
+  if (one.isEmpty()) {
+    editor_->start(program, {"-I", "mbhub_runs/selection/edit.mb-1"});
+    return;
+  }
+  int format = 0;
+  std::function<void(const SurveyItem &)> look = [&](const SurveyItem &i) {
+    if (i.kind == SurveyItem::Kind::File && i.path == one)
+      format = i.format;
+    for (const SurveyItem &k : i.items)
+      look(k);
+  };
+  look(survey_->survey());
+  editor_->start(program, {"-F", QString::number(format), "-I", one});
+  if (files.size() > 1)
+    showNotice(QString("%1 opens one file, %2. If you save a profile there, the Hub asks whether to use it for the other %3 too.")
+                   .arg(editor, QFileInfo(one).fileName(), files.size() == 2 ? QString("file") : QString("%1 files").arg(files.size() - 1)), false);
+}
+
+/* as mbset does it for a datalist: the profile, and how mbvelocitytool-qt wants it used */
+void HubWidget::askProfile(const QString &from, const QStringList &files) {
+  const QString name = QFileInfo(from).fileName();
+  QStringList arguments{"-I", "mbhub_runs/selection/edit.mb-1"};
+  QFile par(from + ".par");
+  if (par.open(QIODevice::ReadOnly))
+    for (const QString &line : QString::fromUtf8(par.readAll()).split('\n'))
+      for (const char *key : {"SVPMODE", "ANGLEMODE", "SOUNDSPEEDREF"})
+        if (line.section(' ', 0, 0) == key)
+          arguments << QString("-P%1:%2").arg(key, line.section(' ', 1).trimmed());
+  Selection s;
+  s.datalists << qMakePair(arguments[1], listOf(files, survey_->survey(), folder_ + "/mbhub_runs/selection"));
+  QString error;
+  arguments << "-PSVPFILE:" + from + ".svp";
+  QMessageBox box(QMessageBox::Question, "Sound Speed", "Use the sound speed profile of " + name + " for the other " +
+                  (files.size() == 2 ? QString("file") : QString("%1 files").arg(files.size() - 1)) + " too?", QMessageBox::NoButton, this);
+  QPushButton *all = box.addButton("Use for All", QMessageBox::AcceptRole);
+  box.addButton("Only " + name, QMessageBox::RejectRole);
+  box.setDefaultButton(all);
+  box.exec();
+  if (box.clickedButton() == all && writeDatalists(s, folder_, &error)) {
+    auto *set = new QProcess(this);
+    set->setWorkingDirectory(folder_);
+    const QString folder = folder_;
+    auto end = [this, set, files, folder](bool ok) {
+      set->deleteLater();
+      checkFiles();
+      if (!ok)
+        showNotice("mbset could not set the profile for these files.");
+      else if (folder == folder_)
+        emit editorClosed(files);
+    };
+    connect(set, &QProcess::errorOccurred, this, [end](QProcess::ProcessError e) {
+      if (e == QProcess::FailedToStart)
+        end(false);
+    });
+    connect(set, &QProcess::finished, this, [end](int code, QProcess::ExitStatus status) { end(code == 0 && status == QProcess::NormalExit); });
+    set->start(QStandardPaths::findExecutable("mbset"), arguments);
+    return;
+  }
+  if (!error.isEmpty())
+    showNotice(error);
+  emit editorClosed({from});
 }
 
 void HubWidget::askProcess(const QStringList &files) {

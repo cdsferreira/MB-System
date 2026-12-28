@@ -426,6 +426,66 @@ static void runs(const QString &d) {
   h->map()->showGrid(d + "/map_selection.grd");
   h->setOnlyOn(true);
 
+  /* the other editors; mbvelocitytool-qt takes one file, and mbset gives its profile to the others */
+  {
+    put(bin + "mbedit-qt", read + "files \"$in\" > opened.txt; echo e > one/a.mb59.esf\n", true);
+    put(bin + "mbnavedit-qt", read + "files \"$in\" > opened.txt; echo n > one/a.mb59.nve\n", true);
+    put(bin + "mbvelocitytool-qt", "#!/bin/bash\necho \"$*\" > opened.txt; echo p > \"$4.svp\"; printf 'SVPMODE 1\\nANGLEMODE 1\\nSOUNDSPEEDREF 1\\n' > \"$4.par\"\n", true);
+    put(bin + "mbset", read + "files \"$2\" > set.txt; shift 2; echo \"$*\" >> set.txt\n", true);
+    const QStringList two = {d + "/one/a.mb59", d + "/two/c d.mb59"};
+    auto close = [&](const char *editor) { // until it is closed and the questions are answered
+      bool ended = false;
+      const auto c = QObject::connect(h, &HubWidget::editorClosed, h, [&ended] { ended = true; });
+      h->editFiles(two, editor);
+      QElapsedTimer t;
+      t.start();
+      while (!ended && t.elapsed() < 10000)
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+      QObject::disconnect(c);
+      CHECK(ended);
+      wait();
+    };
+    for (const char *editor : {"mbedit-qt", "mbnavedit-qt"}) {
+      QThread::msleep(200);
+      QFile::remove(d + "/processed.txt");
+      close(editor);
+      SAME(get(d + "/opened.txt"), "a.mb59 c d.mb59 ");
+      SAME(get(d + "/processed.txt"), "a.mb59 \n");
+    }
+    for (const bool all : {true, false}) {
+      QThread::msleep(200);
+      QFile::remove(d + "/processed.txt");
+      answer(all ? "Use for All" : "Only a.mb59");
+      close("mbvelocitytool-qt");
+      SAME(get(d + "/opened.txt"), "-F 59 -I " + d + "/one/a.mb59\n");
+      SAME(get(d + "/processed.txt"), all ? "a.mb59 c d.mb59 \n" : "a.mb59 \n");
+      SAME(get(d + "/set.txt"), all ? "a.mb59 c d.mb59 -PSVPMODE:1 -PANGLEMODE:1 -PSOUNDSPEEDREF:1 -PSVPFILE:" + d + "/one/a.mb59.svp\n" : "(not there)");
+      QFile::remove(d + "/set.txt");
+    }
+    h->editFiles({d + "/one/a.mb59"}, "mbnothing-qt");
+    SAME(h->notice(), "mbnothing-qt was not found on this computer.");
+    for (const char *f : {"/one/a.mb59.nve", "/one/a.mb59.svp", "/one/a.mb59.par"})
+      QFile::remove(d + f);
+  }
+  /* all four are in the menu */
+  {
+    QStringList entries;
+    auto *t = new QTimer(&w);
+    QObject::connect(t, &QTimer::timeout, t, [t, &entries] {
+      if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+        for (const QAction *a : menu->actions())
+          if (a->text().startsWith("Edit in "))
+            entries << a->text().mid(8);
+        t->deleteLater();
+        menu->close();
+      }
+    });
+    t->start(20);
+    h->survey()->selectFiles({d + "/one/a.mb59"});
+    h->survey()->showMenuFor(w.geometry().center());
+    SAME(entries.join(' '), "mbeditviz-qt mbedit-qt mbnavedit-qt mbvelocitytool-qt");
+  }
+
   /* the plots of the grid are made with it, other steps that read it are not run */
   put(bin + "mbm_grdplot", "#!/bin/bash\nfor a in \"$@\"; do case \"$a\" in -I*) in=${a#-I};; -O*) out=${a#-O};; esac; done\necho \"cat $in > $out.ps\" > $out.cmd\n", true);
   put(bin + "mbm_grdinfo", "#!/bin/bash\necho x >> info.txt\n", true);

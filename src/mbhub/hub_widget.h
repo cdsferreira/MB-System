@@ -93,11 +93,12 @@ public:
   bool isSimple() const { return simple_; }
   bool isRunning() const { return runner_->isRunning(); }
   QString runProgress() const; // how many steps are done, and the time since the start; empty: no run
-  /* Opens these swath files in mbeditviz-qt. When it is closed, processes what was changed, if wanted. */
-  void editFiles(const QStringList &files);
+  /* Opens these swath files in mbeditviz-qt, mbedit-qt, mbnavedit-qt or mbvelocitytool-qt, which takes
+   * only the first one. When it is closed, processes what was changed, if wanted. */
+  void editFiles(const QStringList &files, const QString &editor = "mbeditviz-qt");
   /* grid: also makes the grid that the map shows again */
   bool processFiles(const QStringList &files, bool grid);
-  /* what follows when mbeditviz-qt is closed and files were edited */
+  /* what follows when an editor is closed and files were edited */
   enum class AfterEdit { Ask, ProcessAndGrid, Process };
   void setAfterEdit(AfterEdit what);
   AfterEdit afterEdit() const { return after_edit_; }
@@ -185,6 +186,7 @@ private:
   Edit askNewNames(const Edit &edit, int node); // the edit, or with the later steps
   QJsonObject view() const; // of the survey, as it is kept beside the script
   void askProcess(const QStringList &files);
+  void askProfile(const QString &from, const QStringList &files); // the sound speed of one file for all of these
   void showFiles(); // the thumbnails, if they are in view
   void markLines(); // of the selected and the running step in the script
   void setRunningNode(int node); // -1: none

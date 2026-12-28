@@ -495,7 +495,17 @@ void SurveyPanel::showMenuFor(const QPoint &global) {
   const QString what = files.size() == 1 ? QString("File") : QString("%1 Files").arg(files.size());
   QMenu menu;
   menu.addAction("Zoom To", this, [this, files] { emit zoomWanted(files); });
-  menu.addAction("Edit in mbeditviz-qt", this, [this, files] { emit editWanted(files); });
+  menu.setToolTipsVisible(true);
+  menu.addSeparator();
+  const QPair<const char *, const char *> editors[] = {{"mbeditviz-qt", "Soundings of all selected files together, in 3D"},
+                                                       {"mbedit-qt", "Soundings ping by ping, one file after the other"},
+                                                       {"mbnavedit-qt", "Navigation, one file after the other"},
+                                                       {"mbvelocitytool-qt", "Sound speed profile, with the first of the selected files"}};
+  for (const auto &e : editors) {
+    const QString program = e.first;
+    menu.addAction("Edit in " + program, this, [this, files, program] { emit editWanted(files, program); })->setToolTip(e.second);
+  }
+  menu.addSeparator();
   menu.addAction(files.size() == 1 ? QString("Note...") : QString("Note on %1 Files...").arg(files.size()), this, [this, files] { askNote(files); });
   menu.addSeparator();
   menu.addAction("Switch " + what + " On", this, [this, files] { switchFiles(files, true); });

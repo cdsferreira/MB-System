@@ -367,8 +367,12 @@ A step is left out if it cannot be known which files it writes, for example a lo
 grid; the tab Output tells why. Such a run needs datalists that are there already, and a script
 that stays in its folder. The state of the steps remains that for all files.
 .PP
-\fBEdit in mbeditviz-qt\fP in the menu of the files and of the map opens the selected files in
-that program. When it is closed and files were edited, the Hub offers to process these files, and
+The menu of the files and of the map opens the selected files in an editor:
+\fBEdit in mbeditviz-qt\fP shows the soundings of all of them together in 3D,
+\fBEdit in mbedit-qt\fP edits soundings ping by ping and \fBEdit in mbnavedit-qt\fP the navigation, both one
+file after the other. \fBEdit in mbvelocitytool-qt\fP opens the first of the files, since that
+program works on one. If a sound speed profile is saved there, the Hub offers to use it, with
+\fBmbset\fP, for the other selected files too. One editor can be open at a time. When it is closed and files were edited, the Hub offers to process these files, and
 to make the grid that the map shows again, with the plots that the script makes of it.
 With \fBDo this without asking while this script is open\fP in that question closing the editor is
 enough for a new grid. The Hub asks again after another script was opened, the working folder was
@@ -588,7 +592,7 @@ Own templates.
 
 .SH SEE ALSO
 \fBmbsystem\fP(1), \fBmbpreprocess\fP(1), \fBmbprocess\fP(1), \fBmbgrid\fP(1), \fBmbdatalist\fP(1),
-\fBmbeditviz\-qt\fP(1)
+\fBmbedit\-qt\fP(1), \fBmbeditviz\-qt\fP(1), \fBmbnavedit\-qt\fP(1), \fBmbvelocitytool\-qt\fP(1), \fBmbset\fP(1)
 
 .SH BUGS
 Let us know.
