@@ -60,6 +60,8 @@ struct Option {
 
 /* what is wrong with a value, variables replaced already; empty if nothing is known against it */
 QString valueProblem(const Option &option, const QString &value);
+/* a cell size that is one number: "200" as "200/200/meters", which all versions of the programs read */
+QString completeValue(const Option &option, const QString &value);
 
 /* one argument of a command; together they give back the same arguments as the script */
 struct Argument {

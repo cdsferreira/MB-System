@@ -28,8 +28,10 @@
 #include <memory>
 
 #include <QElapsedTimer>
+#include <QJsonObject>
 #include <QPixmap>
 #include <QPointF>
+#include <QSet>
 #include <QThreadPool>
 #include <QVector>
 #include <QWidget>
@@ -85,6 +87,7 @@ public:
   /* the switch beside the button Run: all files, or only those that are on */
   void setOnlyOn(bool on);
   bool onlyOn() const { return only_on_; }
+  void keepView() const; // the files that are on and the grid, beside a script that was saved
   /* The normal mode hides what a first map does not need; it changes no result. */
   void setSimple(bool on);
   bool isSimple() const { return simple_; }
@@ -178,6 +181,8 @@ private:
   const Workflow &running() const { return other_ ? *other_ : *workflow_; }
   int placeOf(int step) const { return places_.isEmpty() ? step : places_.value(step, -1); }
   int gridStep(bool *selection) const; // that makes the grid on the map; -1: none
+  QVector<int> plotSteps(int grid) const;
+  QJsonObject view() const; // of the survey, as it is kept beside the script
   void askProcess(const QStringList &files);
   void showFiles(); // the thumbnails, if they are in view
   void markLines(); // of the selected and the running step in the script
@@ -228,6 +233,8 @@ private:
   QAction *use_all_, *use_on_;
   QPixmap clock_; // steps are out of date
   bool simple_ = false, only_on_ = false;
+  QSet<QString> off_before_;
+  QString view_folder_; // the working folder of the saved script
   QPushButton *locks_;
   QThreadPool lock_pool_;
   QHash<int, QStringList> kept_grids_; // by step of the run

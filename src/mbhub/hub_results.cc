@@ -228,6 +228,28 @@ Thumbnail makeThumbnail(const QStringList &paths, const QString &temporary, cons
   return failed(why);
 }
 
+/* true if one of the files in a grid was processed after the grid was made; mbgrid lists them beside it */
+static bool filesNewer(const QString &grid) {
+  const QFileInfo info(grid);
+  QFile list(info.path() + '/' + info.completeBaseName() + ".mb-1");
+  if (!list.open(QIODevice::ReadOnly))
+    return false;
+  while (!list.atEnd()) {
+    QString line = QString::fromUtf8(list.readLine()).trimmed();
+    const bool processed = line.startsWith("P:");
+    if (processed || line.startsWith("R:"))
+      line.remove(0, 2);
+    static const QRegularExpression numbers("\\s+-?\\d+(\\s+[\\d.eE+-]+)?$"); // format and weight
+    QFileInfo file(QDir(info.path()).filePath(line.remove(numbers)));
+    if (processed)
+      if (const QFileInfo p(file.path() + '/' + file.completeBaseName() + "p." + file.suffix()); p.isFile())
+        file = p;
+    if (file.isFile() && file.lastModified() > info.lastModified())
+      return true;
+  }
+  return false;
+}
+
 QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
   const QDir dir(folder);
   struct Found {
@@ -292,6 +314,18 @@ QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
     if (r.paths.isEmpty() || r.paths.first() == key)
       for (const QString &path : isGrid(QFileInfo(key).suffix().toLower()) || isPicture(QFileInfo(key).suffix().toLower()) ? selectionResults(key) : QStringList())
         results << ResultFile{{path}, r.node, true};
+  }
+  /* the states of the steps are those for all files: here the times of the files tell */
+  auto time = [](const ResultFile &r) { return QFileInfo(r.paths.first()).lastModified(); };
+  for (ResultFile &r : results)
+    r.old = r.selection && isGrid(QFileInfo(r.paths.first()).suffix().toLower()) && filesNewer(r.paths.first());
+  for (const ResultFile &grid : std::as_const(results)) {
+    if (!grid.selection || !isGrid(QFileInfo(grid.paths.first()).suffix().toLower()))
+      continue;
+    const QVector<int> after = workflow.dependents(grid.node);
+    for (ResultFile &r : results)
+      if (r.selection && after.contains(r.node) && (grid.old || time(r) < time(grid)))
+        r.old = true;
   }
   return results;
 }
@@ -411,7 +445,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
       item = new QListWidgetItem(list_);
     const NodeState state = f.node < results.size() ? results[f.node].state : NodeState::None;
     const bool follows = !f.selection && f.node < results.size() && results[f.node].follows;
-    const bool stale = !f.selection && (state == NodeState::Outdated || state == NodeState::Failed);
+    const bool stale = f.selection ? f.old : state == NodeState::Outdated || state == NodeState::Failed;
     const QString shown = plotKinds().contains(QFileInfo(f.paths.first()).suffix().toLower()) ? QFileInfo(f.paths.first()).completeBaseName() : QFileInfo(f.paths.first()).fileName();
     const QString label = shown + (stale ? "\nout of date" : QString(f.selection ? "\nstep %1, some files" : "\nstep %1").arg(f.node + 1));
     if (item->data(kKey).toString() == key && item->data(kNode).toInt() == f.node && item->data(kStale).toBool() == stale && item->data(kFollows).toBool() == follows && item->text() == label)

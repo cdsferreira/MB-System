@@ -1173,6 +1173,9 @@ void MapPanel::readLines() {
 void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> &earlier) {
   before_ = earlier;
   const QString before = gridShown();
+  const QString wanted = wanted_grid_;
+  if (!grids.isEmpty())
+    wanted_grid_.clear();
   const bool none = grid_->count() > 0 && grid_->currentIndex() == 0 && grid_->count() > 1; // chosen by hand
   QStringList now;
   for (int i = 1; i < grid_->count(); i++)
@@ -1185,6 +1188,8 @@ void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> 
     const int same = grid_->findData(before);
     grid_->setCurrentIndex(same > 0 ? same : none || grids.isEmpty() ? 0 : 1);
   }
+  if (const int i = wanted.isEmpty() ? -1 : grid_->findData(wanted); i > 0)
+    grid_->setCurrentIndex(i);
   open_->setEnabled(!gridShown().isEmpty());
   updateChanges();
   if (isVisible())
@@ -1192,6 +1197,7 @@ void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> 
 }
 
 void MapPanel::showGrid(const QString &grid) {
+  wanted_grid_.clear();
   if (const int i = grid_->findData(grid); i > 0)
     grid_->setCurrentIndex(i);
   open_->setEnabled(!gridShown().isEmpty());
@@ -1200,7 +1206,9 @@ void MapPanel::showGrid(const QString &grid) {
     askLayer(1);
 }
 
-QString MapPanel::gridShown() const { return grid_->currentData().toString(); }
+bool MapPanel::showsFirst() const { return wanted_grid_.isEmpty() && grid_->currentIndex() == (grid_->count() > 1 ? 1 : 0); }
+
+QString MapPanel::gridShown() const { return wanted_grid_.isEmpty() ? grid_->currentData().toString() : wanted_grid_; }
 
 bool MapPanel::setBackground(const QString &grid) {
   const bool there = QFileInfo(grid).isFile();

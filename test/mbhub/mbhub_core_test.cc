@@ -440,6 +440,9 @@ int main() {
       CHECK(commandText("p", {newArgument(o, "g", OptionStyle::Long)}) == "p -MITg");
     }
   CHECK(found == 1);
+  for (const auto &v : {qMakePair("200", "200/200/meters"), qMakePair(" 0.5! ", "0.5/0.5/meters!"), qMakePair("50/50/m!", "50/50/m!"), qMakePair("200m", "200m"), qMakePair("200/100", "200/100"), qMakePair("$SIZE", "$SIZE"), qMakePair("", "")})
+    CHECK(completeValue(*grid->option("spacing"), v.first) == v.second);
+  CHECK(completeValue(*grid->option("algorithm"), "2") == "2");
   CHECK(grid->option("spacing")->display(OptionStyle::Long) == "--spacing" && grid->option("spacing")->display(OptionStyle::Short) == "-E");
   CHECK(grid->option("cube-order")->display(OptionStyle::Short) == "--cube-order"); // it has no letter
 

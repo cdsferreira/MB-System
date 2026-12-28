@@ -376,6 +376,14 @@ QString valueProblem(const Option &option, const QString &given) {
   return '"' + value + "\" is not " + wanted + (option.value.contains(QRegularExpression("[/:,]")) ? " in the form " + option.value : "");
 }
 
+QString completeValue(const Option &option, const QString &value) {
+  static const QRegularExpression one("^\\s*((?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)\\s*(!?)\\s*$");
+  const QRegularExpressionMatch m = one.match(value);
+  if (!option.reads.contains("spacing") || !m.hasMatch())
+    return value;
+  return m.captured(1) + '/' + m.captured(1) + "/meters" + m.captured(2);
+}
+
 bool Catalog::load(const QString &directory, QString *error) {
   commands_.clear();
   const QDir dir(directory + "/options");

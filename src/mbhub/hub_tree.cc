@@ -440,7 +440,7 @@ void SurveyPanel::updateCounts() {
     if (c.locked)
       t << QString("%1 locked").arg(c.locked);
   }
-  count_->setText(t.join(", ") + (c.on < c.files ? ".\nChoose beside Run whether it uses all files or these. Save Datalist writes a list of them." : c.files ? "." : ""));
+  count_->setText(t.join(", ") + (c.on < c.files ? ".\nThe list beside Run tells whether it uses only these or all files. Save Datalist writes a list of them." : c.files ? "." : ""));
   on_->setEnabled(c.on < c.files);
   off_button_->setEnabled(c.on > 0);
   save_->setEnabled(c.on > 0);

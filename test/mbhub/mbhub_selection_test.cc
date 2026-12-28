@@ -249,8 +249,7 @@ static void runs(const QString &d) {
   CHECK(h->result(0).state == NodeState::Done && h->result(1).state == NodeState::Done);
 
   h->survey()->switchFiles({d + "/one/b.mb59"}, false);
-  CHECK(!h->onlyOn()); // all files until it is switched
-  h->setOnlyOn(true);
+  CHECK(h->onlyOn()); // who switches a file off wants a run without it
   h->runZone(0, false);
   wait();
   SAME(get(d + "/map.grd"), "a.mb59 b.mb59 c d.mb59 "); // as it was
@@ -272,6 +271,67 @@ static void runs(const QString &d) {
   wait();
   SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
   CHECK(get(d + "/processed.txt").endsWith("a.mb59 b.mb59 c d.mb59 \n") && !h->notice().contains("2 of 3"));
+
+  /* the choice of the files and the grid come back with the script; nothing of it asks to be saved */
+  {
+    QString error;
+    CHECK(h->saveScript(d + "/s.sh", &error));
+    h->map()->showGrid(d + "/map_selection.grd");
+    h->setOnlyOn(true);
+    CHECK(!h->isModified());
+    w.open(d + "/slow.sh");
+    wait();
+    CHECK(!h->onlyOn());
+    w.open(d + "/s.sh");
+    wait();
+    CHECK(h->onlyOn());
+    CHECK(!h->isModified());
+    SAME(h->map()->gridShown(), d + "/map_selection.grd");
+    h->setOnlyOn(false); // by hand, with a file off
+    h->map()->showGrid(d + "/map.grd");
+    h->survey()->switchFiles({d + "/one/a.mb59"}, false);
+    CHECK(h->onlyOn());
+    h->setOnlyOn(false);
+    h->survey()->switchFiles({d + "/one/a.mb59"}, true); // one more on is no wish for a part
+    CHECK(!h->onlyOn());
+    w.open(d + "/s.sh");
+    wait();
+    CHECK(!h->onlyOn());
+    SAME(h->map()->gridShown(), d + "/map.grd");
+  }
+
+  /* results of a part of the files are out of date if a file in them, or their grid, is newer */
+  {
+    const QString p = d + "/part";
+    put(p + "/x.mb59", "x");
+    put(p + "/xp.mb59", "x");
+    put(p + "/map_selection.mb-1", "P:x.mb59 59 1.000000\n");
+    put(p + "/map_selection.grd", "g");
+    put(p + "/plot_selection.ps", "p");
+    put(p + "/map.grd", "g");
+    const Workflow part = Workflow::fromText("mbgrid -Ix.mb-1 -Omap\nmbm_grdplot -Imap.grd -Oplot\nbash plot.cmd\n", *h->workflow().catalog());
+    auto age = [&](const QString &name, int seconds) {
+      QFile f(p + '/' + name);
+      CHECK(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addSecs(-seconds), QFileDevice::FileModificationTime));
+    };
+    auto old = [&] {
+      QStringList names;
+      for (const ResultFile &f : resultsOf(part, p))
+        if (f.old)
+          names << QFileInfo(f.paths.first()).fileName();
+      names.sort();
+      return names.join(' ');
+    };
+    age("xp.mb59", 30);
+    age("map_selection.grd", 20);
+    age("plot_selection.ps", 10);
+    SAME(old(), "");
+    age("plot_selection.ps", 25);
+    SAME(old(), "plot_selection.ps");
+    age("plot_selection.ps", 10);
+    age("xp.mb59", 5);
+    SAME(old(), "map_selection.grd plot_selection.ps");
+  }
 
   /* edit two, one gets edits: that one is processed, and the grid that the map shows is made */
   QFile::remove(d + "/map.grd");
@@ -338,6 +398,32 @@ static void runs(const QString &d) {
   edit(d + "/one/a.mb59");
   CHECK(h->result(0).state == NodeState::Outdated && h->result(1).state == NodeState::Outdated);
   QFile::remove(d + "/one/b.mb59.esf");
+  h->map()->showGrid(d + "/map_selection.grd");
+  h->setOnlyOn(true);
+
+  /* the plots of the grid are made with it, other steps that read it are not run */
+  put(bin + "mbm_grdplot", "#!/bin/bash\nfor a in \"$@\"; do case \"$a\" in -I*) in=${a#-I};; -O*) out=${a#-O};; esac; done\necho \"cat $in > $out.ps\" > $out.cmd\n", true);
+  put(bin + "mbm_grdinfo", "#!/bin/bash\necho x >> info.txt\n", true);
+  put(d + "/plots.sh", "#!/bin/bash\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap\nmbm_grdinfo -Imap.grd\nmbm_grdplot -Imap.grd -Oplot\nbash plot.cmd\n");
+  w.open(d + "/plots.sh");
+  wait();
+  for (const bool part : {false, true}) {
+    h->survey()->switchFiles({d + "/one/b.mb59"}, !part);
+    h->setOnlyOn(part);
+    h->runAll();
+    wait();
+    const QString end = part ? "_selection" : "";
+    QFile::remove(d + "/plot" + end + ".ps");
+    QFile::remove(d + "/info.txt");
+    h->map()->showGrid(d + "/map" + end + ".grd");
+    CHECK(h->processFiles({d + "/one/a.mb59"}, true));
+    wait();
+    SAME(get(d + "/plot" + end + ".ps"), get(d + "/map" + end + ".grd"));
+    SAME(get(d + "/map" + end + ".grd"), part ? "a.mb59 c d.mb59 " : "a.mb59 b.mb59 c d.mb59 ");
+    CHECK(!QFile::exists(d + "/info.txt"));
+  }
+  w.open(d + "/s.sh");
+  wait();
   h->map()->showGrid(d + "/map_selection.grd");
   h->setOnlyOn(true);
 

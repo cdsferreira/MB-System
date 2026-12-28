@@ -164,6 +164,8 @@ public:
   void setSwitchedOff(const QSet<QString> &off) { view_->setSwitchedOff(off); }
   QString gridShown() const; // empty: none
   void showGrid(const QString &grid); // one of them
+  void wantGrid(const QString &grid) { wanted_grid_ = grid; } // shown as soon as it is there
+  bool showsFirst() const; // as by itself
   /* that the script made, and where an earlier version of them is kept */
   void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {});
   void setLineColors(LineColors colors);
@@ -200,6 +202,7 @@ private:
 
   MapView *view_;
   QComboBox *grid_, *base_, *colors_;
+  QString wanted_grid_;
   QCheckBox *changes_;
   bool simple_ = false;
   SurveyItem survey_;

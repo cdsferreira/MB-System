@@ -50,6 +50,7 @@ struct ResultFile {
   QStringList paths; // that are there; the first one opens with a double-click
   int node = -1;     // the last step that wrote it
   bool selection = false; // of a run on a part of the files
+  bool old = false;       // of such a run: what it was made from is newer
 };
 QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder);
 

@@ -330,10 +330,13 @@ switches the selected files, or leaves only these on. \fBSave Datalist\fP writes
 of the files that are on, for example \fIdatalist_selection.mb-1\fP, and beside it \fIdatalist_selectionp.mb-1\fP,
 which stands for their processed files. With the second one \fBmbgrid\fP grids a part of a large
 survey. Give the grid another name than the datalist: \fBmbgrid -O\fP \fIname\fP writes over
-\fIname\fP.mb-1. What is off is kept in \fIscript\fP.mbhub.
+\fIname\fP.mb-1. What is off is kept in \fIscript\fP.mbhub,
+as are the switch beside \fBRun\fP and the grid on the map; for a script that was saved
+this is written without asking when it is closed.
 .SS Runs on a part of the files
 If files are off, a switch beside the button \fBRun\fP tells whether runs use all files or only
-those that are on. It is at all files when a script is opened. With only those that are on,
+those that are on. It goes to those that are on when a file is switched off, and can be set back
+to all files. With only those that are on,
 \fBRun\fP runs all steps, since what is out of date is known for all files only. For a run on a part of the files the
 Hub changes a copy of the steps; the script stays as it is:
 .IP "datalists" 15
@@ -342,7 +345,8 @@ make these datalists are left out.
 .IP "results" 15
 such as grids, plots and tables get names of their own: \fImap_selection.grd\fP for
 \fImap.grd\fP, and the steps after it read that file. The results of all files are
-not touched. The tab Results and the map show both.
+not touched. The tab Results and the map show both. One from a part of the files is
+marked as out of date if a file in it, or the grid it was made from, is newer.
 .IP "swath files" 15
 are processed in their usual places. A step that sets corrections in the parameter
 files, like \fBmbset\fP, still names the tables and grids of all files.
@@ -357,11 +361,11 @@ that stays in its folder. The state of the steps remains that for all files.
 .PP
 \fBEdit in mbeditviz-qt\fP in the menu of the files and of the map opens the selected files in
 that program. When it is closed and files were edited, the Hub offers to process these files, and
-to make the grid that the map shows again.
+to make the grid that the map shows again, with the plots that the script makes of it.
 With \fBDo this without asking while this script is open\fP in that question closing the editor is
 enough for a new grid. The Hub asks again after another script was opened, the working folder was
 changed or the Hub was closed; \fBRun > After Editing\fP changes it before. If a run is in progress, this waits
-for its end. Plots of the grid are not made again; they are then out of date and \fBRun\fP makes them.
+for its end. Other steps that use the grid are not run; they are then out of date and \fBRun\fP runs them.
 .PP
 Older versions of MB-System leave out files of a datalist that have a blank in their path. With
 such a version the Hub gives each program that would do so a list of the same files in
@@ -433,7 +437,8 @@ plots and pictures; the scripts are not changed.
 .SS Options
 The panel at the right lists all options of the selected step. \fBAdd Option\fP
 shows every option of the command, with its description, and searches in
-them; \fBRemove Option\fP removes the option that is selected in the list. The
+them. A cell size may be given as one number: 200 is written as 200/200/meters.
+\fBRemove Option\fP removes the option that is selected in the list. The
 names can be shown as long options, as letters or both.
 
 .SS Settings

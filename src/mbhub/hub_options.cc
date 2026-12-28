@@ -462,7 +462,7 @@ void OptionsPanel::add() {
     return;
   QVector<Argument> arguments = n->arguments;
   if (const Option *o = chosen())
-    addArgument(&arguments, newArgument(*o, value_->text(), style()));
+    addArgument(&arguments, newArgument(*o, completeValue(*o, value_->text()), style()));
   else {
     Argument a;
     a.value = readWord(quotedWord(value_->text()));
@@ -500,7 +500,7 @@ void OptionsPanel::changeValue(int index, const QString &text) {
   else {
     if (a.form == Argument::Flag)
       a.form = Argument::Attached;
-    a.value = readWord((o ? o->sub : QString()) + (text.isEmpty() ? QString() : quotedWord(text)));
+    a.value = readWord((o ? o->sub : QString()) + (text.isEmpty() ? QString() : quotedWord(o ? completeValue(*o, text) : text)));
   }
   emit argumentsEdited(node_, arguments);
 }

@@ -497,6 +497,7 @@ void HubWindow::checkProgram() {
 
 void HubWindow::closeEvent(QCloseEvent *event) {
   if (mayLeave()) {
+    hub_->keepView();
     settings()->setValue("panels", isAtStart() ? panels_ : saveState(kPanels));
     event->accept();
   }

@@ -317,7 +317,11 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(normal_, &QToolButton::clicked, this, [this] { setSimple(true); });
   connect(advanced_, &QToolButton::clicked, this, [this] { setSimple(false); });
   connect(details_, &QToolButton::toggled, this, &HubWidget::setDetails);
-  connect(survey_, &SurveyPanel::switched, this, &HubWidget::updateFilesSwitch);
+  connect(survey_, &SurveyPanel::switched, this, [this] { // who switches a file off wants a run without it
+    int files = 0;
+    const bool less = !off_before_.contains(survey_->off()) && filesOn(&files) < files;
+    setOnlyOn(only_on_ || less);
+  });
   connect(survey_, &SurveyPanel::surveyRead, this, &HubWidget::updateFilesSwitch);
   connect(survey_, &SurveyPanel::surveyRead, this, &HubWidget::findLocksLater); // the survey knows of more
   connect(locks_, &QPushButton::clicked, this, &HubWidget::removeLocks);
@@ -570,6 +574,7 @@ bool HubWidget::openScript(const QString &path, QString *error) {
     *error = path + ": " + f.errorString();
     return false;
   }
+  keepView(); // of the script before, which may be the same
   const QByteArray data = f.readAll();
   const QString text = QString::fromUtf8(data);
   if (text.toUtf8() != data) { // saving would change it
@@ -590,6 +595,12 @@ bool HubWidget::openScript(const QString &path, QString *error) {
   }
   showWorkflow(std::move(next), path, folder);
   survey_->restore(survey);
+  setOnlyOn(survey["only_on"].toBool());
+  if (const QString grid = survey["grid"].toString(); !grid.isEmpty()) {
+    map_->wantGrid(QDir::cleanPath(QDir(folder_).absoluteFilePath(grid)));
+    showFiles();
+  }
+  view_folder_ = folder_;
   if (simple_ && !layout.isOpen()) { // drawn for the first time
     foldZones(true);
     canvas_->fitAll();
@@ -604,6 +615,7 @@ bool HubWidget::openScript(const QString &path, QString *error) {
 void HubWidget::newScript(const QString &text, const QString &folder) {
   if (isRunning())
     return;
+  keepView(); // of the script before
   showWorkflow(std::make_unique<Workflow>(Workflow::fromText(text, catalog_)), QString(), folder.isEmpty() ? folder_ : folder);
   survey_->restore({}); // all files on
   moved_ = !workflow_->nodes().isEmpty();
@@ -612,6 +624,7 @@ void HubWidget::newScript(const QString &text, const QString &folder) {
 }
 
 void HubWidget::showWorkflow(std::unique_ptr<Workflow> next, const QString &path, const QString &folder) {
+  map_->wantGrid({});
   canvas_->setWorkflow(nullptr);
   options_->showNode(nullptr, -1);
   workflow_ = std::move(next);
@@ -634,11 +647,38 @@ void HubWidget::showWorkflow(std::unique_ptr<Workflow> next, const QString &path
   emit changed();
 }
 
+QJsonObject HubWidget::view() const {
+  QJsonObject o = survey_->state();
+  if (only_on_)
+    o["only_on"] = true;
+  if (!map_->showsFirst() && !map_->gridShown().isEmpty())
+    o["grid"] = QDir(folder_).relativeFilePath(map_->gridShown());
+  return o;
+}
+
+/* no change of the script: not asked for, and written only where the Hub has saved before */
+void HubWidget::keepView() const {
+  QFile f(layoutPath(path_));
+  if (path_.isEmpty() || folder_ != view_folder_ || !f.open(QIODevice::ReadOnly))
+    return;
+  QJsonObject layout = QJsonDocument::fromJson(f.readAll()).object();
+  f.close();
+  const QJsonObject now = view();
+  if (layout.isEmpty() || layout["survey"].toObject() == now)
+    return;
+  if (now.isEmpty())
+    layout.remove("survey");
+  else
+    layout["survey"] = now;
+  QString error; // nothing is lost without it
+  writeFile(f.fileName(), QJsonDocument(layout).toJson(), &error);
+}
+
 bool HubWidget::saveScript(const QString &path, QString *error) {
   QJsonObject layout = QJsonDocument::fromJson(workflow_->layoutJson()).object();
   if (folder_ != QFileInfo(path).absolutePath() && !(path_.isEmpty() && folder_ == QDir::homePath()))
     layout["folder"] = folder_;
-  if (const QJsonObject survey = survey_->state(); !survey.isEmpty())
+  if (const QJsonObject survey = view(); !survey.isEmpty())
     layout["survey"] = survey;
   const QFileInfo before(path_);
   const bool executable = !QFileInfo::exists(path) &&
@@ -651,6 +691,7 @@ bool HubWidget::saveScript(const QString &path, QString *error) {
   if (path_.isEmpty() && folder_ == QDir::homePath()) // a new script runs where it is saved
     setFolder(QFileInfo(path).absolutePath());
   path_ = path;
+  view_folder_ = folder_;
   moved_ = false;
   undo_->setClean();
   emit changed();
@@ -1086,7 +1127,7 @@ void HubWidget::setOnlyOn(bool on) {
 void HubWidget::updateFilesSwitch() {
   int files = 0;
   const int on = filesOn(&files);
-  if (files > 0 && on == files)
+  if (files > 0 && on == files && !survey_->survey().path.isEmpty()) // it was read
     only_on_ = false;
   use_all_->setText(QString("All %1 Files").arg(files));
   use_on_->setText(on == 1 ? QString("Only the File That Is On") : QString("Only the %1 Files That Are On").arg(on));
@@ -1094,6 +1135,7 @@ void HubWidget::updateFilesSwitch() {
   use_on_->setChecked(only_on_);
   files_use_->setText(only_on_ ? QString("%1 of %2 files   ").arg(on).arg(files) : QString("All %1 files   ").arg(files)); // room for the arrow
   files_use_->setVisible(on < files);
+  off_before_ = survey_->off();
 }
 
 void HubWidget::setSimple(bool on) {
@@ -1258,6 +1300,23 @@ int HubWidget::gridStep(bool *selection) const {
   return -1;
 }
 
+/* the steps that draw a grid: they plot it, or run the plot script of a step before them */
+QVector<int> HubWidget::plotSteps(int grid) const {
+  QVector<int> found;
+  for (int i : workflow_->dependents(grid)) {
+    const Node &n = workflow_->nodes()[i];
+    const bool plots = workOf(n) == Work::Show && n.description && !n.description->window &&
+                       std::any_of(n.outputs.begin(), n.outputs.end(), [](const Pin &p) { return p.type == "script" || p.type == "plot"; });
+    for (const Wire &w : workflow_->wires())
+      if (!w.isOrder() && w.to == i && (w.from == grid || found.contains(w.from)) &&
+          (plots || workflow_->nodes()[w.from].outputs[w.from_pin].type == "script")) {
+        found << i;
+        break;
+      }
+  }
+  return found;
+}
+
 bool HubWidget::processFiles(const QStringList &files, bool grid) {
   if (isRunning() || files.isEmpty())
     return false;
@@ -1265,8 +1324,15 @@ bool HubWidget::processFiles(const QStringList &files, bool grid) {
   Selection s;
   bool selection = false;
   int step = grid ? gridStep(&selection) : -1;
-  if (step >= 0 && selection)
-    s = selectFiles(*workflow_, {step}, survey_->survey(), survey_->off(), folder_);
+  QVector<int> plots = step >= 0 ? plotSteps(step) : QVector<int>();
+  if (step >= 0 && selection) {
+    s = selectFiles(*workflow_, QVector<int>{step} + plots, survey_->survey(), survey_->off(), folder_);
+    if (!s.ok()) {
+      plots.clear();
+      s = selectFiles(*workflow_, {step}, survey_->survey(), survey_->off(), folder_);
+    }
+    plots.removeIf([&s](int i) { return !s.steps.contains(i); });
+  }
   s.datalists << qMakePair(name, listOf(files, survey_->survey(), folder_ + "/mbhub_runs/selection"));
   if (!s.ok() || !writeDatalists(s, folder_, &s.error)) {
     showNotice("Not started. " + s.error);
@@ -1298,7 +1364,12 @@ bool HubWidget::processFiles(const QStringList &files, bool grid) {
       covered_ = -1;
   }
   about_ = files.size() == 1 ? QString("the edited file") : QString("the %1 edited files").arg(files.size());
-  return start(step >= 0 ? QVector<int>{at, at + 1} : QVector<int>{at});
+  QVector<int> steps{at};
+  if (step >= 0)
+    steps << at + 1;
+  for (int i : plots)
+    steps << i + 1; // after the added one
+  return start(steps);
 }
 
 /* the raw files among these that no program can edit yet: they have no statistics */
@@ -1390,7 +1461,8 @@ void HubWidget::askProcess(const QStringList &files) {
   }
   QMessageBox box(QMessageBox::Question, "Edited Files", what + (files.size() == 1 ? " Process it now?" : " Process them now?"), QMessageBox::NoButton, this);
   if (grid)
-    box.setInformativeText("The grid on the map, " + QFileInfo(map_->gridShown()).fileName() + ", can be made again as well.");
+    box.setInformativeText("The grid on the map, " + QFileInfo(map_->gridShown()).fileName() +
+                           (plotSteps(gridStep(&selection)).isEmpty() ? ", can be made again as well." : ", and its plots can be made again as well."));
   QPushButton *both = grid ? box.addButton("Process and Grid", QMessageBox::AcceptRole) : nullptr;
   QPushButton *process = box.addButton(grid ? "Process Only" : "Process", grid ? QMessageBox::ActionRole : QMessageBox::AcceptRole);
   box.addButton("Not Now", QMessageBox::RejectRole);
