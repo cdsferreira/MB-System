@@ -182,6 +182,7 @@ private:
   int placeOf(int step) const { return places_.isEmpty() ? step : places_.value(step, -1); }
   int gridStep(bool *selection) const; // that makes the grid on the map; -1: none
   QVector<int> plotSteps(int grid) const;
+  Edit askNewNames(const Edit &edit, int node); // the edit, or with the later steps
   QJsonObject view() const; // of the survey, as it is kept beside the script
   void askProcess(const QStringList &files);
   void showFiles(); // the thumbnails, if they are in view

@@ -141,6 +141,10 @@ public:
    * moves with it and stays in the script when the step is removed. */
   Edit withArguments(int node, const QVector<Argument> &arguments) const;
   Edit withSetting(int setting, const QString &value) const;
+  /* For a step whose results got other names, compared with the script before: the later steps that
+   * read them by their old names read them by the new ones. "changes" gets what is changed, one line
+   * a name; no text and no error: nothing to change. */
+  Edit withNewNames(const Workflow &before, int node, QStringList *changes) const;
   /* Options that the program does not have and values that it cannot read, by argument; also for a
    * value that comes from a setting. What is only known when the script runs is left out. */
   QHash<int, QString> problems(int node) const;

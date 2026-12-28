@@ -440,6 +440,11 @@ shows every option of the command, with its description, and searches in
 them. A cell size may be given as one number: 200 is written as 200/200/meters.
 \fBRemove Option\fP removes the option that is selected in the list. The
 names can be shown as long options, as letters or both.
+.PP
+If a change gives a result another name and later steps use the old one, the Hub lists these steps
+and offers to change the name there too, also in results that these steps name after it, such as
+\fImap_plot\fP for \fImap.grd\fP. It looks for the name in the text of the steps, up to a
+step that writes a file of the old name; names that come from a setting are left as they are.
 
 .SS Settings
 If no step is selected, the panel at the right lists the settings of the script

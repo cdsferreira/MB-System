@@ -24,9 +24,8 @@
 /* Changes of the steps of a workflow, made in the text of its script. */
 #include "hub_workflow.h"
 
-#include <algorithm>
-
 #include <QJsonArray>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -264,6 +263,78 @@ Edit Workflow::withSetting(int setting, const QString &value) const {
   if (value != s.value)
     list[s.statement].text = s.name + '=' + (value.isEmpty() ? QString() : quotedWord(value));
   return written(list, script_.tail, *this);
+}
+
+/* the name as a word of its own, or right behind an option: -Imap.grd, --input=map.grd, "map.grd" */
+static QString withNewName(const QString &text, const QString &old, const QString &name) {
+  const QRegularExpression use("(^|[\\s'\"=<>:,;(|&]|(?<=\\s)-[A-Za-z])((?:\\./)?)" + QRegularExpression::escape(old) + "(?![\\w.-])");
+  QString result;
+  qsizetype at = 0;
+  for (auto it = use.globalMatch(text); it.hasNext();) {
+    const QRegularExpressionMatch m = it.next();
+    result += text.mid(at, m.capturedStart() - at) + m.captured(1) + m.captured(2) + name;
+    at = m.capturedEnd();
+  }
+  return result + text.mid(at);
+}
+
+Edit Workflow::withNewNames(const Workflow &before, int node, QStringList *changes) const {
+  Edit e;
+  changes->clear();
+  if (before.nodes_.size() != nodes_.size())
+    return e;
+  Workflow now = *this;
+  QMap<QString, QString> renamed; // old and new name
+  auto root = [](const QString &file) { return file.left(file.lastIndexOf('/') + 1) + file.mid(file.lastIndexOf('/') + 1).section('.', 0, 0); };
+  auto compare = [&](int i) { // the outputs of a step are in the order of its description
+    const QVector<Pin> &a = before.nodes_[i].outputs, &b = now.nodes_[i].outputs;
+    static const QRegularExpression plain("^[\\w./+@%-]+$");
+    for (int p = 0; p < a.size(); p++) {
+      renamed.remove(a[p].file); // from here on it is the file of this step
+      if (a.size() == b.size() && a[p].type == b[p].type && a[p].file != b[p].file && plain.match(a[p].file).hasMatch() && plain.match(b[p].file).hasMatch())
+        renamed[a[p].file] = b[p].file;
+    }
+  };
+  compare(node);
+  /* by the text, not the wires: what a plain command or shell text reads is not known */
+  for (int i = node + 1; i < nodes_.size() && !renamed.isEmpty(); i++) {
+    if (nodes_[i].off)
+      continue;
+    QStringList names;
+    auto change = [&](const QString &old, const QString &name) {
+      QVector<Piece> list = pieces(now.script_);
+      Piece &p = list[now.nodes_[i].statement];
+      const QString text = withNewName(p.text, old, name);
+      if (text == p.text)
+        return false;
+      p.text = text;
+      const Edit one = written(list, now.script_.tail, now);
+      if (!one.ok())
+        return false;
+      const Workflow next = fromText(one.text, *catalog_);
+      if (next.nodes_.size() != nodes_.size())
+        return false;
+      now = next;
+      names << old + " to " + name;
+      return true;
+    };
+    for (auto it = renamed.cbegin(); it != renamed.cend(); ++it)
+      if (change(it.key(), it.value())) { // its results that are named after the file: map_plot of map.grd
+        const QString old = root(it.key()), name = root(it.value());
+        for (const Pin &p : before.nodes_[i].outputs)
+          if (old != name && p.given && !p.stem.contains('$') && p.stem.size() > old.size() && p.stem.startsWith(old) && QString("_-.").contains(p.stem[old.size()]))
+            change(p.stem, name + p.stem.mid(old.size()));
+      }
+    if (!names.isEmpty())
+      *changes << QString("Step %1, %2: %3").arg(i + 1).arg(nodes_[i].title, names.join(", "));
+    compare(i); // its own results may be named after what it reads
+  }
+  if (changes->isEmpty())
+    return e;
+  e.text = now.text();
+  for (int i = 0; i < nodes_.size(); i++)
+    e.from << i;
+  return e;
 }
 
 QVector<int> Workflow::usersOf(int setting) const {

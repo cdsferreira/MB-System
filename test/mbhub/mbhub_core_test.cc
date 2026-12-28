@@ -513,6 +513,39 @@ int main() {
   CHECK(v.nodes()[2].outputs[0].file == "$D.grd");
   CHECK(v.settings().size() == 2);
 
+  /* a result with another name: the later steps that read it */
+  auto follow = [&](const QString &text, int node, const QString &from, const QString &to, int count) {
+    const Workflow old = Workflow::fromText(text, cat);
+    const QStringList lines = text.split('\n');
+    QStringList changed = lines;
+    changed[node].replace(from, to);
+    QStringList changes;
+    const Edit e = Workflow::fromText(changed.join('\n'), cat).withNewNames(old, node, &changes);
+    if (changes.size() != count)
+      printf("%d changes instead of %d: %s\n", int(changes.size()), count, qPrintable(changes.join("; ")));
+    CHECK(e.ok() && changes.size() == count && e.text.isEmpty() == (count == 0));
+    return e.text;
+  };
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Oplot\nbash plot.cmd\n", 0, "map", "map_100m", 1) ==
+        "mbgrid -Omap_100m\nmbm_grdplot -Imap_100m.grd -G2 -Oplot\nbash plot.cmd\n");
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Oplot\nbash plot.cmd # draws\n", 1, "-Oplot", "-Opage", 1) ==
+        "mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Opage\nbash page.cmd # draws\n");
+  /* a plot that is named after the grid, but not one that only starts with the same letters */
+  CHECK(follow("mbgrid -Omap_200m\nmbm_grdplot -Imap_200m.grd -G2 -Omap_200m_plot\nbash map_200m_plot.cmd\n", 0, "200", "100", 2) ==
+        "mbgrid -Omap_100m\nmbm_grdplot -Imap_100m.grd -G2 -Omap_100m_plot\nbash map_100m_plot.cmd\n");
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Omaps\nbash maps.cmd\n", 0, "map", "new", 1) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2 -Omaps\nbash maps.cmd\n");
+  /* names made from the name that a step reads */
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2\nbash map.grd.cmd\n", 0, "map", "new", 2) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2\nbash new.grd.cmd\n");
+  /* only what reads this file, and only this name; a step before it stays */
+  CHECK(follow("mbm_grdplot -Imap.grd -Oa\nmbgrid -Omap\ngmt grdmath \"map.grd\" bigmap.grd MUL = map.grd2\nmbgrid -Omap2\nmbm_grdplot -Imap2.grd -Ob\n", 1, "-Omap", "-Onew", 1) ==
+        "mbm_grdplot -Imap.grd -Oa\nmbgrid -Onew\ngmt grdmath \"new.grd\" bigmap.grd MUL = map.grd2\nmbgrid -Omap2\nmbm_grdplot -Imap2.grd -Ob\n");
+  follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -Oplot\n", 0, "-Omap", "-Omap -C2", 0);
+  /* from the second mbgrid on it is another file */
+  CHECK(follow("mbgrid -Omap\nmbinfo -Ia.mb59\nmbgrid -Omap\nmbm_grdplot -Imap.grd -Oplot\n", 0, "map", "new", 0).isEmpty());
+  CHECK(follow("mbm_makedatalist -S.mb59 -Oa.mb-1\nmbdatalist --input=a.mb-1 --datalistp\nfor f in $(cat ./a.mb-1); do echo $f; done\n", 0, "a.mb-1", "b.mb-1", 2) ==
+        "mbm_makedatalist -S.mb59 -Ob.mb-1\nmbdatalist --input=b.mb-1 --datalistp\nfor f in $(cat ./b.mb-1); do echo $f; done\n");
+  follow("mbgrid -Omap\n#off# mbm_grdplot -Imap.grd -Oplot\n", 0, "map", "new", 0);
+
   /* positions follow the command when the script changes */
   Workflow a = Workflow::fromText("mbprocess\nmbgrid -Oa\n", cat);
   a.setPosition(0, {1, 2});

@@ -27,6 +27,8 @@
 #include <cstdlib>
 
 #include <QApplication>
+#include <QAbstractButton>
+#include <QMessageBox>
 #include <QTextBlock>
 #include <QScrollBar>
 #include <QSet>
@@ -681,8 +683,34 @@ int main(int argc, char **argv) {
     CHECK(hub->canvas()->selectedNode() == 6 && used->topLevelItemCount() == 7);
     CHECK(!button("Remove Option")->isEnabled());
     used->setCurrentItem(used->topLevelItem(5)); // the output: the plot loses its grid
+    /* the later steps still use the old name: asked, and one undo for all of it */
+    int asked = 0;
+    auto answer = [&](const char *text) {
+      auto *t = new QTimer(hub);
+      QObject::connect(t, &QTimer::timeout, t, [t, text, &asked] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+          for (QAbstractButton *b : box->buttons())
+            if (b->text() == text) {
+              CHECK(box->informativeText().contains("Step 10, ") && box->informativeText().contains(".grd to grid.grd"));
+              asked++;
+              t->deleteLater();
+              b->click();
+              return;
+            }
+      });
+      t->start(20);
+    };
+    const QString with_clip = hub->workflow().text();
+    answer("Change There Too");
     button("Remove Option")->click();
-    CHECK(hub->workflow().nodes()[6].outputs[0].file == "grid.grd" && !hub->workflow().nodes()[9].inputs[0].linked);
+    CHECK(asked == 1 && hub->workflow().nodes()[6].outputs[0].file == "grid.grd" && hub->workflow().nodes()[9].inputs[0].linked);
+    CHECK(hub->workflow().nodes()[9].inputs[0].file == "grid.grd");
+    hub->undo();
+    CHECK(hub->workflow().text() == with_clip);
+    used->setCurrentItem(used->topLevelItem(5));
+    answer("Only Here");
+    button("Remove Option")->click();
+    CHECK(asked == 2 && hub->workflow().nodes()[6].outputs[0].file == "grid.grd" && !hub->workflow().nodes()[9].inputs[0].linked);
     used->topLevelItem(0)->setText(1, "3"); // as typed into the value
     QApplication::processEvents();
     CHECK(hub->workflow().nodes()[6].title == "Grid amplitude");

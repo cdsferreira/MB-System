@@ -706,8 +706,30 @@ void HubWidget::editSetting(int setting, const QString &value) {
     options_->showNode(workflow_.get(), -1);
 }
 
+/* a result with another name: later steps would go on with the file of before, without an error */
+Edit HubWidget::askNewNames(const Edit &edit, int node) {
+  if (!edit.ok() || isRunning() || !open_ || edit.text == workflow_->text() || edit.from.size() != workflow_->nodes().size())
+    return edit;
+  for (int i = 0; i < edit.from.size(); i++)
+    if (edit.from[i] != i)
+      return edit;
+  QStringList changes;
+  const Edit more = Workflow::fromText(edit.text, catalog_).withNewNames(*workflow_, node, &changes);
+  if (changes.isEmpty() || !more.ok())
+    return edit;
+  QMessageBox box(QMessageBox::Question, "New Name", changes.size() == 1 ? "A later step still uses the old name. Change it there too?" : "Later steps still use the old name. Change it there too?",
+                  QMessageBox::NoButton, this);
+  box.setInformativeText(changes.mid(0, 12).join('\n') + (changes.size() > 12 ? QString("\nand %1 more").arg(changes.size() - 12) : QString()) +
+                         (changes.size() == 1 ? "\n\nElse it goes" : "\n\nElse they go") + " on with the file of the old name, if there is one.");
+  QPushButton *too = box.addButton("Change There Too", QMessageBox::AcceptRole);
+  box.addButton("Only Here", QMessageBox::RejectRole);
+  box.setDefaultButton(too);
+  box.exec();
+  return box.clickedButton() == too ? joinEdits(edit, more) : edit;
+}
+
 void HubWidget::editArguments(int node, const QVector<Argument> &arguments) {
-  const Edit e = workflow_->withArguments(node, arguments);
+  const Edit e = askNewNames(workflow_->withArguments(node, arguments), node);
   if (!apply(e, "Change of " + workflow_->nodes()[node].command, node)) {
     options_->showNode(workflow_.get(), node);
     options_->showError(e.error);
@@ -996,7 +1018,7 @@ bool HubWidget::moveSelected(int by) {
 
 bool HubWidget::replaceSelected(const QString &text) {
   const int node = oneStep();
-  return node >= 0 && apply(workflow_->replaceStep(node, text), "Editing a Step", node);
+  return node >= 0 && apply(askNewNames(workflow_->replaceStep(node, text), node), "Editing a Step", node);
 }
 
 void HubWidget::editSelected() {
