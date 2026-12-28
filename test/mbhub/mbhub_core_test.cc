@@ -534,6 +534,8 @@ int main() {
   CHECK(follow("mbgrid -Omap_200m\nmbm_grdplot -Imap_200m.grd -G2 -Omap_200m_plot\nbash map_200m_plot.cmd\n", 0, "200", "100", 2) ==
         "mbgrid -Omap_100m\nmbm_grdplot -Imap_100m.grd -G2 -Omap_100m_plot\nbash map_100m_plot.cmd\n");
   CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Omaps\nbash maps.cmd\n", 0, "map", "new", 1) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2 -Omaps\nbash maps.cmd\n");
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Omap\nbash map.cmd\n", 0, "map", "new", 2) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2 -Onew\nbash new.cmd\n");
+  CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2 -Oplot_map\nbash plot_map.cmd\n", 0, "map", "new", 2) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2 -Oplot_new\nbash plot_new.cmd\n");
   /* names made from the name that a step reads */
   CHECK(follow("mbgrid -Omap\nmbm_grdplot -Imap.grd -G2\nbash map.grd.cmd\n", 0, "map", "new", 2) == "mbgrid -Onew\nmbm_grdplot -Inew.grd -G2\nbash new.grd.cmd\n");
   /* only what reads this file, and only this name; a step before it stays */

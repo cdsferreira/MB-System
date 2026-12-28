@@ -319,11 +319,15 @@ Edit Workflow::withNewNames(const Workflow &before, int node, QStringList *chang
       return true;
     };
     for (auto it = renamed.cbegin(); it != renamed.cend(); ++it)
-      if (change(it.key(), it.value())) { // its results that are named after the file: map_plot of map.grd
+      if (change(it.key(), it.value())) { // its results that are named after the file: map_plot or map of map.grd
         const QString old = root(it.key()), name = root(it.value());
         for (const Pin &p : before.nodes_[i].outputs)
-          if (old != name && p.given && !p.stem.contains('$') && p.stem.size() > old.size() && p.stem.startsWith(old) && QString("_-.").contains(p.stem[old.size()]))
-            change(p.stem, name + p.stem.mid(old.size()));
+          if (old != name && p.given && !p.stem.contains('$')) {
+            QString stem = p.stem;
+            stem.replace(QRegularExpression("(?<![^_./-])" + QRegularExpression::escape(old) + "(?![^_.-])"), name);
+            if (stem != p.stem)
+              change(p.stem, stem);
+          }
       }
     if (!names.isEmpty())
       *changes << QString("Step %1, %2: %3").arg(i + 1).arg(nodes_[i].title, names.join(", "));

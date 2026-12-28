@@ -30,6 +30,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QFontDatabase>
 #include <QFormLayout>
@@ -68,6 +70,7 @@ TemplateEditor::TemplateEditor(const Template &start, QWidget *parent) : QDialog
   problem_->setStyleSheet("color: #b00020");
   auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
   auto *row = new QFormLayout;
+  row->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   row->addRow("File name:", name_);
   auto *where = new QLabel("Saved in " + QDir::toNativeSeparators(ownTemplateFolder()));
   where->setWordWrap(true);
@@ -145,7 +148,14 @@ TemplateDialog::TemplateDialog(QWidget *parent) : QDialog(parent) {
     b->setAutoDefault(false);
     own->addWidget(b);
   }
-  right_ = new QVBoxLayout;
+  auto *page = new QWidget;
+  scroll_ = new QScrollArea;
+  scroll_->setWidget(page);
+  scroll_->setWidgetResizable(true);
+  scroll_->setFrameShape(QFrame::NoFrame);
+  scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  right_ = new QVBoxLayout(page);
+  right_->setContentsMargins(4, 0, 8, 0);
   right_->addWidget(about_);
   over_ = new QLabel;
   over_->setWordWrap(true);
@@ -153,8 +163,10 @@ TemplateDialog::TemplateDialog(QWidget *parent) : QDialog(parent) {
   over_->setAccessibleName("Files written over");
   over_->hide();
   right_->addWidget(over_);
-  right_->addWidget(problem_);
   right_->addStretch(1);
+  auto *beside = new QVBoxLayout;
+  beside->addWidget(scroll_, 1);
+  beside->addWidget(problem_); // always in view
   auto *row = new QHBoxLayout;
   choice_ = new QWidget;
   auto *left = new QVBoxLayout(choice_);
@@ -162,7 +174,7 @@ TemplateDialog::TemplateDialog(QWidget *parent) : QDialog(parent) {
   left->addWidget(list_, 1);
   left->addLayout(own);
   row->addWidget(choice_);
-  row->addLayout(right_, 1);
+  row->addLayout(beside, 1);
   auto *column = new QVBoxLayout(this);
   column->addLayout(row, 1);
   column->addWidget(buttons);
@@ -203,6 +215,23 @@ TemplateDialog::TemplateDialog(const Offer &offer, const QString &folder, QWidge
   look();
 }
 
+void TemplateDialog::showEvent(QShowEvent *event) {
+  QDialog::showEvent(event);
+  makeRoom();
+}
+
+void TemplateDialog::makeRoom() {
+  if (!isVisible())
+    return;
+  layout()->activate();
+  const QWidget *page = scroll_->widget();
+  const int width = scroll_->viewport()->width();
+  const int needed = qMax(page->minimumSizeHint().height(), page->hasHeightForWidth() ? page->heightForWidth(width) : page->sizeHint().height());
+  const int more = needed - scroll_->viewport()->height();
+  if (more > 0)
+    resize(this->width(), qMin(height() + more, screen()->availableGeometry().height() * 9 / 10));
+}
+
 void TemplateDialog::look() {
   QHash<QString, QString> values;
   for (int i = 0; i < fields_.size(); i++)
@@ -219,6 +248,7 @@ void TemplateDialog::look() {
   over_->setText(there.isEmpty() ? QString() : "In the folder already, and written new when the script runs: " + there.join(", ") + ".");
   over_->setStyleSheet("font-weight: bold");
   over_->setVisible(!there.isEmpty());
+  makeRoom();
 }
 
 void TemplateDialog::reload(const QString &name) {
@@ -272,6 +302,7 @@ void TemplateDialog::showTemplate(int index) {
   auto *form = new QFormLayout(form_);
   form->setContentsMargins(0, 12, 0, 12);
   form->setRowWrapPolicy(QFormLayout::WrapAllRows);
+  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); // on macOS they stay short else
   for (const TemplateField &f : t.fields) {
     auto *line = new QLineEdit(f.value);
     line->setAccessibleName(f.key);
@@ -279,6 +310,7 @@ void TemplateDialog::showTemplate(int index) {
     fields_ << line;
   }
   right_->insertWidget(1, form_);
+  makeRoom();
 }
 
 void TemplateDialog::accept() {

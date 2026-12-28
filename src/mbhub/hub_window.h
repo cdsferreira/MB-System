@@ -66,6 +66,7 @@ private:
   void showHub();
   void useOffer(int index);
   void askOpen();
+  void about();
   void addRecent(const QString &path);
   QStringList recent() const;
 

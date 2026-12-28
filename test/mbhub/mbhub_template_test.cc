@@ -26,6 +26,8 @@
 #include <cstdlib>
 
 #include <QApplication>
+#include <QAction>
+#include <QMessageBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileInfo>
@@ -340,6 +342,56 @@ int main(int argc, char **argv) {
       if (e->accessibleName() == "MAP")
         e->setText("another");
     CHECK(over->text().isEmpty());
+    /* the boxes keep their height: when this message comes, and in a small window */
+    form.show();
+    auto whole = [&](int line) {
+      for (int i = 0; i < 5; i++)
+        app.processEvents();
+      int boxes = 0;
+      for (QLineEdit *e : form.findChildren<QLineEdit *>())
+        if (e->isVisible()) {
+          boxes++;
+          if (e->height() < e->sizeHint().height() || e->width() < 200) {
+            printf("line %d: %s is %d x %d\n", line, qPrintable(e->accessibleName()), e->width(), e->height());
+            failures++;
+          }
+        }
+      CHECK(boxes >= 2);
+    };
+    whole(__LINE__);
+    form.resize(form.width(), form.minimumSizeHint().height());
+    whole(__LINE__);
+    for (QLineEdit *e : form.findChildren<QLineEdit *>())
+      if (e->accessibleName() == "MAP")
+        e->setText("bathymetry_edited");
+    CHECK(over->isVisible());
+    whole(__LINE__);
+    CHECK(over->height() >= over->heightForWidth(over->width()) && over->visibleRegion().boundingRect().height() == over->height());
+    /* any template from the list */
+    hub::TemplateDialog all;
+    all.show();
+    for (QListWidget *l : all.findChildren<QListWidget *>())
+      for (int i = 0; i < l->count(); i++) {
+        l->setCurrentRow(i);
+        app.processEvents();
+        for (QLineEdit *e : all.findChildren<QLineEdit *>())
+          CHECK(!e->isVisible() || e->height() >= e->sizeHint().height());
+      }
+    /* who made it */
+    QTimer about;
+    bool seen = false;
+    QObject::connect(&about, &QTimer::timeout, [&seen] {
+      if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+        const QString t = box->informativeText();
+        seen = t.contains("Christian dos Santos Ferreira") && t.contains("David W. Caress") && t.contains("Dale N. Chayes");
+        box->close();
+      }
+    });
+    about.start(20);
+    for (QAction *a : w.findChildren<QAction *>())
+      if (a->menuRole() == QAction::AboutRole)
+        a->trigger();
+    CHECK(seen);
   }
 
   printf("%d failures\n", failures);

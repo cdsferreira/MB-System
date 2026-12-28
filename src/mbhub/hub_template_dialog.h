@@ -35,6 +35,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
 class QVBoxLayout;
 
 namespace hub {
@@ -70,7 +71,11 @@ public:
 public slots:
   void accept() override; // stays open, with a message, if a value cannot be used
 
+protected:
+  void showEvent(QShowEvent *event) override;
+
 private:
+  void makeRoom(); // for all of the form, as far as the screen has it
   void showTemplate(int index);
   void reload(const QString &name); // and select this one
   void edit(const Template &start);
@@ -87,7 +92,8 @@ private:
   QLabel *about_, *problem_;
   QPushButton *edit_, *remove_, *create_;
   QWidget *form_ = nullptr;
-  QVBoxLayout *right_;
+  QScrollArea *scroll_;
+  QVBoxLayout *right_; // in it: the boxes keep their height in a small window
   QString script_;
 };
 

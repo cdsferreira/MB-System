@@ -57,6 +57,7 @@
 #include "hub_template_dialog.h"
 #include "hub_tree.h"
 #include "hub_widget.h"
+#include "mb_define.h"
 
 namespace hub {
 
@@ -282,6 +283,8 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
       map_->show();
     }
   });
+  QMenu *help = menuBar()->addMenu("&Help"); // macOS shows this entry in the menu of the program
+  help->addAction("&About MB-System Central Hub", this, &HubWindow::about)->setMenuRole(QAction::AboutRole);
   /* a person who has used the Hub before the modes keeps the window as it was */
   if (!settings()->contains("advanced"))
     settings()->setValue("advanced", settings()->contains("panels"));
@@ -414,6 +417,23 @@ void HubWindow::updateTitle() {
   setWindowTitle(!hub_->isOpen() ? "MB-System Central Hub"
                                  : (hub_->path().isEmpty() ? QString("New Script") : QFileInfo(hub_->path()).fileName()) + "[*] - MB-System Central Hub");
   setWindowModified(hub_->isModified());
+}
+
+void HubWindow::about() {
+  QMessageBox box(QMessageBox::NoIcon, "About MB-System Central Hub", "MB-System Central Hub", QMessageBox::Ok, this);
+  box.setTextFormat(Qt::RichText);
+  box.setTextInteractionFlags(Qt::TextBrowserInteraction); // the link
+  box.setInformativeText(QString("<p>Shows, builds and runs MB-System scripts as workflows.</p>"
+                                 "<p>MB-System %1, %2</p>"
+                                 "<p>Created by</p>"
+                                 "<p><b>Christian dos Santos Ferreira</b><br>MARUM, University of Bremen, Germany</p>"
+                                 "<p><b>David W. Caress</b><br>Monterey Bay Aquarium Research Institute, USA</p>"
+                                 "<p><b>Dale N. Chayes</b><br>Center for Coastal and Ocean Mapping, University of New Hampshire, USA</p>"
+                                 "<p>MB-System was created by Caress and Chayes in 1992 at the Lamont-Doherty Earth Observatory.</p>"
+                                 "<p>Free software under the GNU General Public License, version 3.<br>"
+                                 "<a href=\"https://github.com/dwcaress/MB-System\">github.com/dwcaress/MB-System</a></p>")
+                                 .arg(MB_VERSION, MB_VERSION_DATE));
+  box.exec();
 }
 
 bool HubWindow::open(const QString &path) {
