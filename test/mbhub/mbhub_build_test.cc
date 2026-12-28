@@ -130,6 +130,26 @@ int main(int argc, char **argv) {
     hub->undo();
     c->selectNode(0);
     CHECK(text() == "#!/bin/bash\nmbm_makedatalist -S.all\n");
+    /* a typed line is added as it is; it is connected only by the files that it names */
+    {
+      const QString base = text(), first = "mbdatalist -I datalist.mb-1 -Z", typed = "mbbackangle -I datalist.mb-1 -A1 -Q", other = "mbgrid -E75/75m! -O a_map";
+      for (const QString &line : {first, typed, other}) {
+        c->selectNode(int(hub->workflow().nodes().size()) - 1);
+        answer(line);
+        hub->chooseStep();
+      }
+      CHECK(text() == base + first + "\n" + typed + "\n" + other + "\n" && hub->workflow().wires().size() > 0);
+      hub->undo();
+      hub->undo();
+      c->selectNode(int(hub->workflow().nodes().size()) - 1);
+      answer(typed);
+      hub->chooseStepBefore();
+      CHECK(text() == base + typed + "\n" + first + "\n");
+      hub->undo();
+      hub->undo();
+      c->selectNode(0);
+      CHECK(text() == base);
+    }
     /* the program was replaced while the window is open */
     {
       const QString program = dir.filePath("program");

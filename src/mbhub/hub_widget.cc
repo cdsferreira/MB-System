@@ -902,6 +902,10 @@ bool HubWidget::addStep(int after, const QString &text, int from, int from_pin, 
   return true;
 }
 
+bool HubWidget::addTyped(int after, const QString &text, const QPointF *at, bool before) {
+  return apply(before ? workflow_->insertBefore(after + 1, text) : workflow_->insertStep(after, text), "Adding a Step", after + 1, at);
+}
+
 bool HubWidget::addCommand(int after, const QString &command, int from, int from_pin, const QPointF *at) {
   return addStep(after, workflow_->newStep(command, options_->style()), from, from_pin, at);
 }
@@ -923,7 +927,7 @@ void HubWidget::chooseStepBefore() {
   if (!dialog.command().isEmpty())
     addCommandBefore(node, dialog.command());
   else
-    addStep(node - 1, dialog.text(), -1, -1, nullptr, true);
+    addTyped(node - 1, dialog.text(), nullptr, true);
 }
 
 void HubWidget::setWarning(const QString &text) {
@@ -948,8 +952,10 @@ void HubWidget::chooseStepAt(const QPointF *at, int from, int from_pin) {
   int after = from >= 0 ? from : selected >= 0 ? selected : last;
   if (!dialog.command().isEmpty())
     addCommand(after, dialog.command(), from, from_pin, at);
-  else
+  else if (from >= 0)
     addStep(after, dialog.text(), from, from_pin, at);
+  else
+    addTyped(after, dialog.text(), at);
 }
 
 bool HubWidget::connectSteps(int from, int from_pin, int to, int to_pin) {

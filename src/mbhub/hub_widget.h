@@ -112,6 +112,7 @@ public:
 
   /* Changes of the steps, each with undo. They return false and show why if not possible. */
   bool addStep(int after, const QString &text, int from = -1, int from_pin = -1, const QPointF *at = nullptr, bool before = false);
+  bool addTyped(int after, const QString &text, const QPointF *at = nullptr, bool before = false); // as it is: only the files it names connect it
   bool addCommand(int after, const QString &command, int from = -1, int from_pin = -1, const QPointF *at = nullptr);
   bool addCommandBefore(int node, const QString &command);
   void setWarning(const QString &text); // stays above all else
