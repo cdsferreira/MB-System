@@ -138,9 +138,9 @@ static void scripts(const QString &d) {
   CHECK(last.notes.join(' ').contains("Step 1, mbdatalist, is left out: the Hub makes the list itself"));
   SAME(changed("mbm_makedatalist -S.all -P -Oraw.mb-1\nmbpreprocess --input=raw.mb-1\nmbm_makedatalist -S.mb59 -P\nmbdatalist --input=datalist.mb-1 --make-ancilliary --datalistp\n"
                "mbdatalist -VNZ\nmbdatalist -Iraw.mb-1 > datalist.mb-1\nls *.mb59 > datalist.mb-1\ncp raw.mb-1 datalist.mb-1\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap"),
-       "mbpreprocess --input=mbhub_runs/selection/raw.mb-1\nmbdatalist --input=" + in + " --make-ancilliary\nmbdatalist --input=" + in + " -VN\nmbprocess --input=" + in +
+       "mbpreprocess --input=raw.mb-1\nmbdatalist --input=" + in + " --make-ancilliary\nmbdatalist --input=" + in + " -VN\nmbprocess --input=" + in +
            "\nmbgrid -I" + processed + " -Omap_selection");
-  CHECK(last.notes.size() == 5 && last.notes[1].contains("Step 3, mbm_makedatalist, is left out"));
+  CHECK(last.notes.size() == 6 && last.notes[1].contains("Step 2, mbpreprocess, uses all files") && last.notes[2].contains("Step 3, mbm_makedatalist, is left out"));
 
   /* names follow through plots, settings, pipes to files, folders and GMT */
   SAME(changed("N=map\nmbgrid -Idatalistp.mb-1 -O$N -M\nmbm_grdplot -I$N.grd -Oplot -MNIdatalistp.mb-1 -L\"$N of map\"\nbash plot.cmd\ngmt psconvert plot.ps -Tj\nps2pdf plot.ps\n"
@@ -175,6 +175,9 @@ static void scripts(const QString &d) {
     SAME(s.notes.value(1), "Step 2, mbclean, is left out: its files are up to date.");
     CHECK(selectFiles(w, {0, 1, 2, 3, 4}, survey, off, d, {0, 2, 3, 4}).steps == QVector<int>({1, 2, 3, 4}));
     CHECK(!selectFiles(w, {0, 1}, survey, off, d, {0, 1}).ok());
+    /* mbpreprocess interpolates over all files, those after it take the ones that are on */
+    SAME(changed("mbpreprocess --input=datalist.mb-1\nmbclean -Idatalist.mb-1"), "mbpreprocess --input=datalist.mb-1\nmbclean -I" + in);
+    CHECK(last.notes.size() == 1 && last.notes[0].endsWith("uses all files: what it writes for one depends on the others."));
   }
 
   /* left out: what cannot be told */

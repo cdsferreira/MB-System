@@ -360,6 +360,8 @@ files, like \fBmbset\fP, still names the tables and grids of all files.
 over the survey need all files: \fBmbbackangle\fP, \fBmbbackpattern\fP, \fBmbareaclean\fP,
 \fBmbgpstide\fP, \fBmbsvpbest\fP, \fBmbrolltimelag\fP, \fBmbm_rollerror\fP, \fBmbmakeplatform\fP
 and \fBmbnavadjust\fP run on all files.
+\fBmbpreprocess\fP does so too, since it interpolates the navigation and attitude from file
+to file.
 .PP
 A step is left out if it cannot be known which files it writes, for example a loop that names a
 grid; the tab Output tells why. Such a run needs datalists that are there already, and a script

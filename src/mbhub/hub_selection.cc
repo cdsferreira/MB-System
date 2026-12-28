@@ -443,7 +443,7 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
       continue;
     }
     if (whole[i]) {
-      result.notes << step + ", uses all files: its result is for the whole survey.";
+      result.notes << step + ", uses all files: " + (in_survey[i] ? "what it writes for one depends on the others." : "its result is for the whole survey.");
       result.steps << i;
       continue;
     }

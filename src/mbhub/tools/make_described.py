@@ -54,7 +54,7 @@ PAR = beside("Parameter files", "parameters", ".par", main=False)
 EDITS = beside("Edits", "edits", ".esf")
 EDITED = [".esf", ".par"]
 D = {}
-# their results are averages or solutions for a whole survey (mbmakeplatform, in OWN, as well)
+# their results are averages or solutions for a whole survey (in OWN mbmakeplatform and mbpreprocess as well)
 WHOLE_SURVEY = {"mbareaclean", "mbbackangle", "mbbackpattern", "mbgpstide", "mbm_rollerror", "mbnavadjust", "mbnavadjust-qt",
                 "mbnavadjustmerge", "mbrolltimelag", "mbsvpbest"}
 
