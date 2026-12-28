@@ -217,7 +217,8 @@ QString selectionList(const QString &datalist) {
   return "mbhub_runs/selection/" + QString(datalist).replace("../", "up/").replace(QRegularExpression("^[~/]+"), "").replace('/', '_');
 }
 
-Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder) {
+Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder,
+                      const QSet<int> &current) {
   Selection result;
   const QVector<Node> &nodes = workflow.nodes();
   const int count = int(nodes.size());
@@ -419,6 +420,15 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
         lists_files[i] = true;
     }
 
+  auto only_swath = [](const Node &n) { // and datalists, which the Hub writes for the run
+    return n.kind == NodeKind::Described && std::any_of(n.outputs.begin(), n.outputs.end(), [](const Pin &p) { return p.in_survey; }) &&
+           std::all_of(n.outputs.begin(), n.outputs.end(), [](const Pin &p) { return p.in_survey || p.type == "datalist"; });
+  };
+  /* a step before it, in this run, changes the swath files or makes something that it reads */
+  auto changes = [&](int i) {
+    return std::any_of(result.steps.begin(), result.steps.end(), [&](int j) { return in_survey[j]; }) ||
+           std::any_of(workflow.wires().begin(), workflow.wires().end(), [&](const Wire &w) { return !w.isOrder() && w.to == i && result.steps.contains(w.from); });
+  };
   for (int i : steps) {
     if (i < 0 || i >= count || nodes[i].off)
       continue;
@@ -426,6 +436,10 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
     const QString step = QString("Step %1, %2").arg(i + 1).arg(n.kind == NodeKind::Shell ? n.title : n.command);
     if (lists_files[i]) {
       result.notes << step + ", is left out: the Hub makes the list itself, with the files that are on.";
+      continue;
+    }
+    if (current.contains(i) && (whole[i] || only_swath(n)) && !changes(i)) {
+      result.notes << step + ", is left out: " + (whole[i] ? "its result for the whole survey is" : "its files are") + " up to date.";
       continue;
     }
     if (whole[i]) {

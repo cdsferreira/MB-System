@@ -164,6 +164,19 @@ static void scripts(const QString &d) {
            " -PAMPSSCORRTOPOFILE:topo.grd");
   CHECK(last.notes.size() == 1 && last.notes[0].contains("uses all files"));
 
+  /* up to date for all files: only the grid is made; a step that runs takes those after it with it */
+  {
+    const Workflow w = Workflow::fromText("mbmakeplatform --swath=datalist.mb-1 --output=p.plf\nmbclean -Idatalist.mb-1\nmbprocess -Idatalist.mb-1\n"
+                                          "mbbackangle -I datalist.mb-1\nmbgrid -Idatalistp.mb-1 -Omap", cat);
+    CHECK(selectFiles(w, {0, 1, 2, 3, 4}, survey, off, d).steps == QVector<int>({0, 1, 2, 3, 4}));
+    const Selection s = selectFiles(w, {0, 1, 2, 3, 4}, survey, off, d, {0, 1, 2, 3, 4});
+    CHECK(s.steps == QVector<int>({4}) && s.notes.size() == 4);
+    SAME(s.notes.value(0), "Step 1, mbmakeplatform, is left out: its result for the whole survey is up to date.");
+    SAME(s.notes.value(1), "Step 2, mbclean, is left out: its files are up to date.");
+    CHECK(selectFiles(w, {0, 1, 2, 3, 4}, survey, off, d, {0, 2, 3, 4}).steps == QVector<int>({1, 2, 3, 4}));
+    CHECK(!selectFiles(w, {0, 1}, survey, off, d, {0, 1}).ok());
+  }
+
   /* left out: what cannot be told */
   for (const char *step : {"for f in map.grd; do cp $f x.grd; done", "python draw.py map.grd", "rm datalist.mb-1", "gmt grdcut map.grd -G$(date).grd"}) {
     SAME(changed(QString("mbgrid -Idatalistp.mb-1 -Omap\n") + step), "mbgrid -I" + processed + " -Omap_selection");
@@ -264,6 +277,15 @@ static void runs(const QString &d) {
   for (const ResultFile &f : resultsOf(h->workflow(), d))
     selections += f.selection && f.paths == QStringList(d + "/map_selection.grd");
   CHECK(selections == 1);
+
+  /* Run leaves out what is up to date for all files, so that this stays so */
+  QFile::remove(d + "/map_selection.grd");
+  h->runNow();
+  wait();
+  SAME(get(d + "/map_selection.grd"), "a.mb59 c d.mb59 ");
+  SAME(get(d + "/processed.txt"), "a.mb59 b.mb59 c d.mb59 \na.mb59 c d.mb59 \n"); // not again
+  for (int i = 0; i < 3; i++)
+    CHECK(h->result(i).state == NodeState::Done);
 
   h->setOnlyOn(false);
   h->runSelected(); // none is selected

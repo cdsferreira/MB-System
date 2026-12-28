@@ -82,7 +82,7 @@ public:
   bool run(int first, int last) { return run(stepRange(first, last)); }
   bool run(const QVector<int> &steps); // in the order of the script; shows a message in the output if it cannot start
   /* Only on the files that are switched on in Survey Files. The results get names of their own. */
-  bool runOnSelection(const QVector<int> &steps);
+  bool runOnSelection(const QVector<int> &steps, bool needed = false); // needed: without swath files and averages that are up to date
   int filesOn(int *files) const; // and how many there are
   /* the switch beside the button Run: all files, or only those that are on */
   void setOnlyOn(bool on);
@@ -146,7 +146,7 @@ public slots:
   void runChangedSteps(); // what is out of date, was changed or has not run
   void runSelected(); // one or several
   void runZone(int zone, bool onward); // onward: and all steps after it
-  void runSteps(const QVector<int> &steps); // on the files chosen beside the button Run
+  void runSteps(const QVector<int> &steps, bool needed = false); // on the files chosen beside the button Run
   void askStartZone(); // at the first selected step, or of all if several are selected
   void endZoneHere();  // at the last selected step
   void foldZones(bool on); // all

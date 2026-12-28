@@ -1127,7 +1127,7 @@ int HubWidget::filesOn(int *files) const {
   return c.on;
 }
 
-void HubWidget::runSteps(const QVector<int> &steps) {
+void HubWidget::runSteps(const QVector<int> &steps, bool needed) {
   if (isRunning() || steps.isEmpty())
     return;
   int files = 0;
@@ -1137,7 +1137,7 @@ void HubWidget::runSteps(const QVector<int> &steps) {
   else if (on == 0)
     showNotice("Not started. No file is on in Survey Files.");
   else
-    runOnSelection(steps);
+    runOnSelection(steps, needed);
 }
 
 void HubWidget::setOnlyOn(bool on) {
@@ -1280,14 +1280,21 @@ bool HubWidget::run(const QVector<int> &chosen) {
   return start(chosen);
 }
 
-bool HubWidget::runOnSelection(const QVector<int> &chosen) {
+bool HubWidget::runOnSelection(const QVector<int> &chosen, bool needed) {
   if (isRunning())
     return false;
   int files = 0;
   const int on = filesOn(&files);
   QVector<int> steps = chosen;
   std::sort(steps.begin(), steps.end());
-  Selection s = selectFiles(*workflow_, steps, survey_->survey(), survey_->off(), folder_);
+  QSet<int> current;
+  if (needed && history_.isOpen()) {
+    checkFiles();
+    for (int i = 0; i < results_.size(); i++)
+      if (results_[i].state == NodeState::Done)
+        current << i;
+  }
+  Selection s = selectFiles(*workflow_, steps, survey_->survey(), survey_->off(), folder_, current);
   if (!s.ok() || !writeDatalists(s, folder_, &s.error)) {
     output_->clear();
     output_->appendNote("Not started. " + s.error, kBad);
@@ -1652,7 +1659,7 @@ void HubWidget::redo() {
 void HubWidget::runNow() {
   const QVector<int> all = stepRange(0, int(workflow_->nodes().size()) - 1);
   if (only_on_ || !history_.isOpen()) // what is out of date is known for all files, and from the records
-    runSteps(all);
+    runSteps(all, true);
   else
     runChangedSteps();
 }

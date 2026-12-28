@@ -37,7 +37,10 @@
 namespace hub {
 
 /* The same steps, but datalists of the files that are on, and results under names of their own:
- * map_selection.grd for map.grd. Steps that need all files of a survey stay as they are. */
+ * map_selection.grd for map.grd. Steps that need all files of a survey stay as they are.
+ * current: steps that are up to date for all files. Those that need all files or only change the
+ * swath files are left out then, if no step of the run changes what they read. Once more would make
+ * the steps after them out of date, and mbpreprocess gives other first pings without the file before. */
 struct Selection {
   QString text;       // with as many steps as before
   QVector<int> steps; // to run: without those whose results could replace the ones of all files
@@ -46,7 +49,8 @@ struct Selection {
   QString error; // not possible, and why
   bool ok() const { return error.isEmpty(); }
 };
-Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder);
+Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const SurveyItem &survey, const QSet<QString> &off, const QString &folder,
+                      const QSet<int> &current = {});
 bool writeDatalists(const Selection &selection, const QString &folder, QString *error);
 
 /* The same step with other datalists, for versions of MB-System that leave out files with a blank in
