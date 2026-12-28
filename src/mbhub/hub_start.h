@@ -46,6 +46,7 @@ public:
   explicit StartPage(QWidget *parent = nullptr);
   ~StartPage() override;
   void setFolder(const QString &folder); // looks at it in another thread
+  static QString firstFolder(); // where the choice of a folder begins
   void refresh();                        // looks again
   const DataFolder &folder() const { return folder_; }
   const QVector<Offer> &offers() const { return offers_; }

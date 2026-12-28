@@ -325,6 +325,7 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(change_folder_, &QPushButton::clicked, this, [this] {
     const QString f = QFileDialog::getExistingDirectory(this, "Working Folder", folder_);
     if (!f.isEmpty() && f != folder_) {
+      setAfterEdit(AfterEdit::Ask);
       setFolder(f);
       moved_ = true;
       emit changed();
@@ -625,6 +626,7 @@ void HubWidget::showWorkflow(std::unique_ptr<Workflow> next, const QString &path
   canvas_->showStart();
   tabs_->setCurrentWidget(simple_ && !details_->isChecked() ? static_cast<QWidget *>(results_panel_) : text_);
   only_on_ = false;
+  setAfterEdit(AfterEdit::Ask); // what was allowed for one survey is not for the next
   setFolder(folder);
   showNode(-1);
   showNotice({});
@@ -1393,8 +1395,8 @@ void HubWidget::askProcess(const QStringList &files) {
   QPushButton *process = box.addButton(grid ? "Process Only" : "Process", grid ? QMessageBox::ActionRole : QMessageBox::AcceptRole);
   box.addButton("Not Now", QMessageBox::RejectRole);
   box.setDefaultButton(both ? both : process);
-  auto *always = new QCheckBox("Always do this, without asking");
-  always->setToolTip("Run > After Editing changes it again");
+  auto *always = new QCheckBox("Do this without asking while this script is open");
+  always->setToolTip("Until you open another script, change the working folder or close the Hub.\nRun > After Editing changes it before.");
   box.setCheckBox(always);
   box.exec();
   if (!box.clickedButton() || (box.clickedButton() != both && box.clickedButton() != process))

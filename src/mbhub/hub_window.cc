@@ -210,12 +210,9 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
     for (QAction *a : choice->actions())
       a->setChecked(a->data().toInt() == int(hub_->afterEdit()));
   };
-  hub_->setAfterEdit(HubWidget::AfterEdit(qBound(0, settings()->value("afterEditing", 0).toInt(), 2)));
   show_after();
-  connect(hub_, &HubWidget::afterEditChanged, this, [this, show_after] {
-    settings()->setValue("afterEditing", int(hub_->afterEdit()));
-    show_after();
-  });
+  connect(hub_, &HubWidget::afterEditChanged, this, show_after); // not kept in the settings: each start asks
+  settings()->remove("afterEditing");
 
   QMenu *view = menuBar()->addMenu("&View");
   view->addAction("&Fit to Window", QKeySequence("Ctrl+0"), this, [this] { hub_->canvas()->fitAll(); });

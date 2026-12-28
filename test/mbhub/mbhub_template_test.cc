@@ -295,6 +295,12 @@ int main(int argc, char **argv) {
     };
     auto shown = [&w](const char *dock) { return w.findChild<QDockWidget *>(dock)->isVisible(); };
     CHECK(w.isAtStart() && !shown("survey") && !shown("map") && !w.hub()->isVisible());
+    {
+      const QString before = QDir::currentPath();
+      CHECK(QDir::setCurrent(d + "/raw") && QFileInfo(hub::StartPage::firstFolder()) == QFileInfo(d + "/raw"));
+      CHECK(QDir::setCurrent(QDir::rootPath()) && hub::StartPage::firstFolder() == QDir::homePath());
+      QDir::setCurrent(before);
+    }
     w.showStart(d + "/raw");
     look();
     CHECK(p->offers().size() == 2);

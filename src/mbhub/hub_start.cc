@@ -24,6 +24,7 @@
 #include "hub_start.h"
 
 #include <QCommandLinkButton>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -113,7 +114,7 @@ StartPage::StartPage(QWidget *parent) : QWidget(parent) {
   connect(open, &QPushButton::clicked, this, [this] { emit scriptWanted(QString()); });
   connect(empty, &QPushButton::clicked, this, &StartPage::emptyWanted);
   connect(choose, &QPushButton::clicked, this, [this] {
-    const QString f = QFileDialog::getExistingDirectory(this, "Data Folder", folder_.path.isEmpty() ? QDir::homePath() : folder_.path);
+    const QString f = QFileDialog::getExistingDirectory(this, "Data Folder", folder_.path.isEmpty() ? firstFolder() : folder_.path);
     if (!f.isEmpty())
       setFolder(f);
   });
@@ -124,6 +125,12 @@ StartPage::StartPage(QWidget *parent) : QWidget(parent) {
     if (isVisible())
       start(i);
   });
+}
+
+/* the folder that the program was started in; started from the desktop it has none of its own */
+QString StartPage::firstFolder() {
+  const QString here = QDir::currentPath();
+  return QDir(here).isRoot() || here.startsWith(QCoreApplication::applicationDirPath()) ? QDir::homePath() : here;
 }
 
 StartPage::~StartPage() {

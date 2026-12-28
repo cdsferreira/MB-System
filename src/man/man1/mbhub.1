@@ -131,7 +131,7 @@ The workflow is in the middle, the selected step at the right, and the script
 and the output of the run are at the bottom.
 .SS Start page
 A window without a script shows the start page; \fBFile > Start Page\fP brings it back.
-\fBChoose Data Folder\fP looks at what is in a folder: files as they come from the sonar,
+\fBChoose Data Folder\fP begins in the folder that the Hub was started in, and looks at what is in a folder: files as they come from the sonar,
 preprocessed files, a datalist. Below it are the templates that can start with these files. A click on one
 asks for the few values that it needs, with the names of the files filled in, and says which
 files the script would write over. The new script runs in that folder. If there are preprocessed files but no
@@ -358,8 +358,9 @@ that stays in its folder. The state of the steps remains that for all files.
 \fBEdit in mbeditviz-qt\fP in the menu of the files and of the map opens the selected files in
 that program. When it is closed and files were edited, the Hub offers to process these files, and
 to make the grid that the map shows again.
-With \fBAlways do this\fP in that question the Hub goes on without asking from then on, so that
-closing the editor is enough for a new grid; \fBRun > After Editing\fP changes it. If a run is in progress, this waits
+With \fBDo this without asking while this script is open\fP in that question closing the editor is
+enough for a new grid. The Hub asks again after another script was opened, the working folder was
+changed or the Hub was closed; \fBRun > After Editing\fP changes it before. If a run is in progress, this waits
 for its end. Plots of the grid are not made again; they are then out of date and \fBRun\fP makes them.
 .PP
 Older versions of MB-System leave out files of a datalist that have a blank in their path. With

@@ -290,7 +290,7 @@ static void runs(const QString &d) {
   CHECK(h->notice().contains("Finished for the edited file"));
   CHECK(get(h->lastRecord()).contains("----- Step added, Process swath data") && get(h->lastRecord()).contains("----- Step 2, Grid"));
 
-  /* "always do this": the next time there is no question */
+  /* "without asking": the next time there is no question, as long as this script is open */
   auto edit = [&](const QString &file) { // until the run that follows has ended
     bool ended = false;
     const auto c = QObject::connect(h->runner(), &Runner::finished, &w, [&ended] { ended = true; });
@@ -347,6 +347,7 @@ static void runs(const QString &d) {
     CHECK(line && line->isHidden() && h->runProgress().isEmpty());
     w.open(d + "/slow.sh");
     wait();
+    CHECK(h->afterEdit() == HubWidget::AfterEdit::Ask);
     QStringList seen;
     h->runAll();
     CHECK(h->isRunning() && line->isVisible() && line->text() == "Running... 0 steps of 3 done. Time elapsed: 00:00:00");
@@ -365,6 +366,7 @@ static void runs(const QString &d) {
   }
 
   /* edits that come during a run wait for its end */
+  h->setAfterEdit(HubWidget::AfterEdit::ProcessAndGrid);
   QFile::remove(d + "/processed.txt");
   h->runZone(0, false);
   CHECK(h->isRunning());
@@ -372,6 +374,11 @@ static void runs(const QString &d) {
   wait();
   wait();
   CHECK(get(d + "/processed.txt").endsWith("\nc d.mb59 \n"));
+  /* another window asks again */
+  {
+    HubWindow other;
+    CHECK(other.hub()->afterEdit() == HubWidget::AfterEdit::Ask);
+  }
   h->setAfterEdit(HubWidget::AfterEdit::Ask);
 
   /* a script that lists the raw files first: the panel goes on to the datalist made after it */
