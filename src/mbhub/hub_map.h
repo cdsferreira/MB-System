@@ -61,15 +61,20 @@ struct MapLayer {
   double low = 0, high = 0; // of the colours
   QString error;            // why there is none
   bool difference = false;  // values: new minus before; infinite: only one of the grids has one
+  bool backscatter = false; // a grid of amplitude or sidescan
+  QVector<float> steps;     // of the equalized colours: about as many cells of the grid are between each two
   bool contains(QPointF at) const { return area.contains(at) && columns > 0 && rows > 0; }
   float valueAt(QPointF at) const;
 };
-enum class MapColors { Grey, Haxby };
+/* Haxby and Equalized: a grid of backscatter goes from black, low, to white, high; with Equalized
+ * each grey has about as many cells as the others. */
+enum class MapColors { Grey, Haxby, Equalized };
 /* Cuts the area out of a grid in longitude and latitude with GMT and waits for that: not for the
  * thread of the window. low >= high: the colours cover the values in the area (Grey) or in the
- * whole grid (Haxby). An empty area: all of the grid.
- * before: an earlier version of the grid; gives what changed since, in blue, white and red. */
-MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before = {});
+ * whole grid (Haxby, Equalized). An empty area: all of the grid.
+ * before: an earlier version of the grid; gives what changed since, in blue, white and red.
+ * steps: from an earlier layer of the same grid, else they are made if needed. */
+MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before = {}, const QVector<float> &steps = {});
 
 enum class LineColors { One, State, Day, Depth, Flagged };
 struct MapLegend {
@@ -169,6 +174,7 @@ public:
   /* that the script made, and where an earlier version of them is kept */
   void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {});
   void setLineColors(LineColors colors);
+  void setEqualized(bool on); // the greys of amplitude and sidescan
   void showChanges(bool on); // of the grid, by the last run that made it
   void setSimple(bool on);
   bool setBackground(const QString &grid); // empty: none
@@ -180,6 +186,7 @@ public:
 signals:
   void backgroundChanged(const QString &grid);
   void lineColorsChanged(LineColors colors);
+  void equalizedChanged(bool on);
   void menuWanted(const QPoint &global);
   void shown();
 
@@ -201,7 +208,8 @@ private:
   QString earlier() const; // to compare with; empty: the grid itself is shown
 
   MapView *view_;
-  QComboBox *grid_, *base_, *colors_;
+  QComboBox *grid_, *base_, *colors_, *greys_;
+  QLabel *greys_label_;
   QString wanted_grid_;
   QCheckBox *changes_;
   bool simple_ = false;
@@ -216,6 +224,7 @@ private:
   struct Range {
     QString stamp;
     double low = 0, high = 0;
+    QVector<float> steps;
   } ranges_[2];
   int waiting_ = 0, lines_number_ = 0, without_ = 0;
   QString asked_[2]; // the layer that is shown or on its way

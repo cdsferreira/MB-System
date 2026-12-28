@@ -53,6 +53,7 @@
 #include <QLineEdit>
 #include <QTabWidget>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QPushButton>
 #include <QToolButton>
 #include <QUndoStack>
@@ -508,6 +509,47 @@ int main(int argc, char **argv) {
           m->showGrid(folder + (more > 0 ? "/grid_selection.grd" : "/grid.grd"));
           wait();
           CHECK(qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02 - more) < 0.01);
+        }
+        watchdog.start();
+        /* backscatter: black is the lowest and white the highest value of the whole grid, evenly or equalized */
+        {
+          const QString amplitude = folder + "/amplitude.grd";
+          gmt.start("gmt", {"grdmath", "-R0/1/0/1", "-I0.01", "-fg", "X", "6", "POW", "90", "MUL", "90", "SUB", "=", amplitude});
+          CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+          const std::atomic<bool> go{false};
+          auto layer = [&](const QRectF &area, hub::MapColors colors) { return hub::makeLayer(amplitude, area, QSize(300, 300), colors, 0, 0, folder, go); };
+          auto grey = [](const hub::MapLayer &l, double x) { // -1: a colour
+            const QColor c = l.image.pixelColor(qBound(0, int((x - l.area.left()) / l.area.width() * l.columns), l.columns - 1), l.rows / 2);
+            return c.red() == c.green() && c.green() == c.blue() ? c.red() : -1;
+          };
+          CHECK(grey(layer({}, hub::MapColors::Haxby), 0.5) == -1); // the kind is not known
+          gmt.start("gmt", {"grdedit", amplitude, "-D+zAmplitude"});
+          CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+          const hub::MapLayer even = layer({}, hub::MapColors::Haxby), equal = layer({}, hub::MapColors::Equalized);
+          CHECK(even.backscatter && even.steps.isEmpty() && even.low == -90 && even.high == 0 && equal.steps.size() == 256);
+          CHECK(grey(even, 0) == 0 && grey(even, 1) == 255 && grey(even, 0.5) == 4 && qAbs(grey(even, 0.89) - 127) < 3);
+          CHECK(grey(equal, 0) == 0 && grey(equal, 1) == 255 && qAbs(grey(equal, 0.5) - 127) < 3 && qAbs(grey(equal, 0.25) - 64) < 3);
+          const QRectF part(0.4, 0.4, 0.2, 0.2); // the same greys if only a part is shown
+          CHECK(qAbs(grey(layer(part, hub::MapColors::Equalized), 0.5) - 127) < 3 && grey(layer(part, hub::MapColors::Haxby), 0.5) == 4);
+          /* the choice is there only for such grids */
+          QComboBox *greys = nullptr;
+          for (QComboBox *b : m->findChildren<QComboBox *>())
+            if (b->accessibleName() == "Greys of the grid")
+              greys = b;
+          CHECK(greys && !greys->isVisible() && !v->layer(1).backscatter);
+          for (const char *name : {"+zSidescan", "+zz"}) {
+            gmt.start("gmt", {"grdedit", folder + "/grid.grd", "-D" + QString(name)});
+            CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+            w.hub()->checkFiles();
+            wait();
+            CHECK(greys->isVisible() == (name[2] == 'S') && v->layer(1).backscatter == greys->isVisible());
+            for (int i : {1, 0}) {
+              greys->setCurrentIndex(i);
+              emit greys->activated(i);
+              wait();
+              CHECK(v->layer(1).steps.isEmpty() == (i == 0 || name[2] != 'S'));
+            }
+          }
         }
         watchdog.start();
         /* what changed: the earlier version is a cell smaller at each side and 1 less in the east */

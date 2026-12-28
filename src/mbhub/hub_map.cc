@@ -118,6 +118,7 @@ struct GridInfo {
   double west = 0, east = 0, south = 0, north = 0, low = 0, high = 0, dx = 0, dy = 0;
   int columns = 0, rows = 0;
   bool geographic = false, pixels = false; // pixels: the values belong to cells, not to points
+  bool backscatter = false;                // as mbgrid and mbmosaic name it
 };
 
 bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool> &cancel, GridInfo *g, QString *error) {
@@ -133,6 +134,7 @@ bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool
   g->columns = int(number("n_columns")), g->rows = int(number("n_rows"));
   g->geographic = t.contains("[Geographic grid]");
   g->pixels = t.contains("Pixel node registration");
+  g->backscatter = QRegularExpression("\\bv_max: \\S+ name: (Amplitude|Sidescan)\\s*$", QRegularExpression::MultilineOption).match(t).hasMatch();
   if (!(g->east > g->west) || !(g->north > g->south) || g->columns < 2 || g->rows < 2 || !(g->dx > 0) || !(g->dy > 0)) {
     *error = "not a grid that GMT can read";
     return false;
@@ -174,6 +176,51 @@ void paintChanges(MapLayer *l) {
     for (int x = 0; x < l->columns; x++) {
       const float v = l->values[qsizetype(y) * l->columns + x];
       line[x] = std::isnan(v) ? 0 : std::isinf(v) ? kOnlyOne.rgb() : mixed(changeRamp(), (v - l->low) / (l->high - l->low)).rgb();
+    }
+  }
+}
+
+constexpr int kSteps = 256;
+
+/* values of the whole grid from low to high, with as many cells between each two; of a large grid, of a part of its cells */
+QVector<float> stepsOf(const QString &grid, const GridInfo &g, const QString &temporary, const std::atomic<bool> &cancel, QString *error) {
+  const QString small = temporary + '/' + QUuid::createUuid().toString(QUuid::Id128) + ".grd";
+  const double thin = std::sqrt(double(g.columns) * g.rows / 1e6);
+  if (thin > 1)
+    gmt({"grdsample", grid, "-nn", QString("-I%1+n/%2+n").arg(qMax(2, int(g.columns / thin))).arg(qMax(2, int(g.rows / thin))), "-G" + small}, temporary, cancel, error);
+  const QByteArray z = error->isEmpty() ? gmt({"grd2xyz", thin > 1 ? small : grid, "-ZTLf"}, temporary, cancel, error) : QByteArray();
+  QFile::remove(small);
+  QVector<float> all(z.size() / 4), steps;
+  memcpy(all.data(), z.constData(), size_t(all.size()) * 4);
+  all.erase(std::remove_if(all.begin(), all.end(), [](float v) { return !std::isfinite(v); }), all.end());
+  if (all.isEmpty())
+    return steps;
+  std::sort(all.begin(), all.end());
+  for (int i = 0; i < kSteps; i++)
+    steps << all[(all.size() - 1) * i / (kSteps - 1)];
+  steps.first() = float(g.low); // also if these cells were left out
+  steps.last() = float(g.high);
+  return steps;
+}
+
+/* 0 for the lowest and 1 for the highest value */
+double placeIn(const QVector<float> &steps, float v) {
+  if (v <= steps.first() || v >= steps.last()) // also if many cells have this value
+    return v >= steps.last();
+  const auto low = std::lower_bound(steps.begin(), steps.end(), v), high = std::upper_bound(low, steps.end(), v);
+  return qBound(0.0, (double(low - steps.begin()) + double(high - steps.begin()) - 1) / 2 / (steps.size() - 1), 1.0);
+}
+
+/* backscatter: no light, which would look like other values */
+void paintGreys(MapLayer *l) {
+  const double range = l->high > l->low ? l->high - l->low : 1;
+  l->image = QImage(l->columns, l->rows, QImage::Format_ARGB32_Premultiplied);
+  for (int y = 0; y < l->rows; y++) {
+    QRgb *line = reinterpret_cast<QRgb *>(l->image.scanLine(y));
+    for (int x = 0; x < l->columns; x++) {
+      const float v = l->values[qsizetype(y) * l->columns + x];
+      const int g = std::isnan(v) ? 0 : int(255 * (l->steps.isEmpty() ? qBound(0.0, (v - l->low) / range, 1.0) : placeIn(l->steps, v)) + 0.5);
+      line[x] = std::isnan(v) ? 0 : qRgb(g, g, g);
     }
   }
 }
@@ -292,11 +339,12 @@ float MapLayer::valueAt(QPointF at) const {
   return values[y * columns + x];
 }
 
-MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before) {
+MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before, const QVector<float> &steps) {
   MapLayer l;
   GridInfo g, b;
   if (!readInfo(grid, temporary, cancel, &g, &l.error))
     return l;
+  l.backscatter = g.backscatter;
   l.whole = QRectF(QPointF(g.west, g.south), QPointF(g.east, g.north));
   /* the same place may be 360 degrees away in the grid */
   double shift = 0;
@@ -380,10 +428,16 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
         return l;
       }
       if (!(low < high)) {
-        l.low = colors == MapColors::Haxby ? g.low : p.low;
-        l.high = colors == MapColors::Haxby ? g.high : p.high;
+        l.low = colors == MapColors::Grey ? p.low : g.low;
+        l.high = colors == MapColors::Grey ? p.high : g.high;
       }
-      paint(&l, colors);
+      if (g.backscatter && colors != MapColors::Grey) {
+        if (colors == MapColors::Equalized)
+          l.steps = steps.isEmpty() ? stepsOf(grid, g, temporary, cancel, &l.error) : steps;
+        paintGreys(&l);
+      }
+      else
+        paint(&l, colors);
     }
   }
   QFile::remove(part);
@@ -971,7 +1025,7 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   view_ = new MapView;
   grid_ = new QComboBox;
   grid_->setAccessibleName("Grid");
-  grid_->setToolTip("A grid that the script made, in the colours Haxby");
+  grid_->setToolTip("A grid that the script made: depths in the colours Haxby, amplitude and sidescan from black (low) to white (high)");
   grid_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   base_ = new QComboBox;
   base_->setAccessibleName("Background");
@@ -998,9 +1052,17 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   colors_->addItems({"one colour", "by state", "by day", "by depth", "by flagged beams"});
   changes_ = new QCheckBox("What the last run changed");
   changes_->setToolTip("The grid minus the one before the last run that made it: red is larger now, blue smaller");
+  greys_ = new QComboBox;
+  greys_->setAccessibleName("Greys of the grid");
+  greys_->addItems({"even", "equalized"});
+  greys_->setToolTip("Amplitude and sidescan, from black for the lowest to white for the highest value of the grid.\n"
+                     "even: the same step of grey for each dB. equalized: each grey for as many cells, which shows more where most values are.");
+  greys_label_ = new QLabel("Greys:");
   auto *second = new QHBoxLayout;
   second->addWidget(new QLabel("Lines:"));
   second->addWidget(colors_);
+  second->addWidget(greys_label_);
+  second->addWidget(greys_);
   second->addWidget(changes_);
   second->addStretch();
   auto *below = new QHBoxLayout;
@@ -1014,6 +1076,8 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   layout->addWidget(view_, 1);
   layout->addWidget(status_);
   layout->addLayout(below);
+  greys_label_->hide();
+  greys_->hide();
   setGrids({});
   setBackground({});
 
@@ -1033,6 +1097,10 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   connect(colors_, &QComboBox::activated, this, [this](int i) {
     colorLines();
     emit lineColorsChanged(LineColors(i));
+  });
+  connect(greys_, &QComboBox::activated, this, [this](int i) {
+    askLayer(1);
+    emit equalizedChanged(i == 1);
   });
   connect(changes_, &QCheckBox::toggled, this, [this] {
     updateChanges();
@@ -1073,6 +1141,11 @@ static void swathIn(const SurveyItem &item, QStringList *files) {
 void MapPanel::setLineColors(LineColors colors) {
   colors_->setCurrentIndex(int(colors));
   colorLines();
+}
+
+void MapPanel::setEqualized(bool on) {
+  greys_->setCurrentIndex(on);
+  askLayers();
 }
 
 void MapPanel::colorLines() {
@@ -1251,7 +1324,7 @@ void MapPanel::askLayer(int which) {
   const QString version = before.isEmpty() ? QString() : before + QString::number(QFileInfo(before).lastModified().toMSecsSinceEpoch());
   const QRectF s = view_->shownArea();
   const QString asked = grid.isEmpty() ? QString() : QString("%1 %2 %3 %4 %5 %6 %7 %8").arg(grid).arg(QFileInfo(grid).lastModified().toMSecsSinceEpoch())
-                                                         .arg(s.left(), 0, 'g', 12).arg(s.top(), 0, 'g', 12).arg(s.width(), 0, 'g', 12).arg(s.height(), 0, 'g', 12).arg(view_->width()).arg(view_->height()) + version;
+                                                         .arg(s.left(), 0, 'g', 12).arg(s.top(), 0, 'g', 12).arg(s.width(), 0, 'g', 12).arg(s.height(), 0, 'g', 12).arg(view_->width()).arg(view_->height()) + version + (which && greys_->currentIndex() ? " equalized" : "");
   if (asked == asked_[which] && !grid.isEmpty())
     return;
   asked_[which] = asked;
@@ -1264,7 +1337,7 @@ void MapPanel::askLayer(int which) {
   const QFileInfo info(grid);
   const QString stamp = grid + QString::number(info.lastModified().toMSecsSinceEpoch()) + version;
   if (ranges_[which].stamp != stamp)
-    ranges_[which] = {stamp, 0, 0};
+    ranges_[which] = {stamp, 0, 0, {}};
   QRectF area = view_->shownArea();
   if (!area.isEmpty()) // a little more, for the next move
     area.adjust(-area.width() * 0.25, -area.height() * 0.25, area.width() * 0.25, area.height() * 0.25);
@@ -1273,11 +1346,12 @@ void MapPanel::askLayer(int which) {
   const QSize pixels = view_->size() * 1.5 * view_->devicePixelRatioF();
   const Range range = ranges_[which];
   const QString temporary = temporary_->path();
+  const MapColors colors = !which ? MapColors::Grey : greys_->currentIndex() ? MapColors::Equalized : MapColors::Haxby;
   waiting_++;
-  pool_.start([this, which, number, grid, before, area, pixels, range, temporary] {
+  pool_.start([this, which, number, grid, before, area, pixels, range, temporary, colors] {
     MapLayer l;
     if (!cancel_ && number == numbers_[which]) // else a newer one follows
-      l = makeLayer(grid, area, pixels, which ? MapColors::Haxby : MapColors::Grey, range.low, range.high, temporary, cancel_, before);
+      l = makeLayer(grid, area, pixels, colors, range.low, range.high, temporary, cancel_, before, range.steps);
     if (cancel_)
       return;
     QMetaObject::invokeMethod(this, [this, which, number, l] {
@@ -1287,6 +1361,8 @@ void MapPanel::askLayer(int which) {
       if (l.error.isEmpty()) {
         ranges_[which].low = l.low;
         ranges_[which].high = l.high;
+        if (!l.steps.isEmpty())
+          ranges_[which].steps = l.steps;
       }
       view_->setLayer(which, l);
       tell();
@@ -1295,6 +1371,9 @@ void MapPanel::askLayer(int which) {
 }
 
 void MapPanel::tell() {
+  const bool greys = view_->layer(1).backscatter && !view_->layer(1).difference;
+  greys_label_->setVisible(greys);
+  greys_->setVisible(greys);
   QStringList t;
   if (without_ > 0)
     t << QString("%1 of %2 files have no navigation (.fnv); \"mbdatalist -I datalist.mb-1 -O\" makes it.").arg(without_).arg(files_.size());

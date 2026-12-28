@@ -416,7 +416,11 @@ are compared where both are, with the nearest cell. The colours reach to the siz
 changes do not exceed.
 .PP
 \fBGrid\fP is a grid that the script made, in the colours Haxby; it is read again when a run
-has written it. \fBBelow\fP is a grid that lies under it in quiet grey, for example a GEBCO
+has written it. Grids of amplitude and sidescan of \fBmbgrid\fP and \fBmbmosaic\fP are drawn from black, the
+lowest value of the grid, to white, the highest. For these \fBGreys\fP has two choices: \fIeven\fP takes the same
+step of grey for each step of the values, and \fIequalized\fP gives each grey about the same number of cells, which
+shows more where most of the values are. The name of the values in the grid file (Amplitude, Sidescan) tells the kind.
+\fBBelow\fP is a grid that lies under it in quiet grey, for example a GEBCO
 grid or one of an earlier survey. It is kept for all scripts. Both have to be in longitude and
 latitude, and need GMT. For a large area not every cell of a grid is shown.
 \fBOpen in 3D\fP opens the grid in \fBmbgrdviz-qt\fP.
