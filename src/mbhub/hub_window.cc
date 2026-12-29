@@ -271,9 +271,13 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   QAction *files = view->addAction("Show Fi&les");
   for (QAction *a : {order, files}) {
     a->setCheckable(true);
-    a->setChecked(true);
+    a->setChecked(a == files || settings()->value("showOrder").toBool());
   }
-  connect(order, &QAction::toggled, hub_->canvas(), &Canvas::setOrderWiresVisible);
+  hub_->canvas()->setOrderWiresVisible(order->isChecked());
+  connect(order, &QAction::toggled, this, [this](bool on) {
+    hub_->canvas()->setOrderWiresVisible(on);
+    settings()->setValue("showOrder", on);
+  });
   connect(files, &QAction::toggled, hub_->canvas(), &Canvas::setFileWiresVisible);
 
   view->addSeparator();
@@ -287,7 +291,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
     advanced->setChecked(!simple);
     for (QAction *a : {as_template, survey, image, twice, as_text, earlier, later, zones->menuAction(), zone, onward, last, arrange, fold, unfold})
       a->setVisible(!simple);
-    for (const auto &[a, usual] : {std::pair(keep, true), std::pair(plots, false), std::pair(follow, true), std::pair(top, false), std::pair(order, true), std::pair(files, true)})
+    for (const auto &[a, usual] : {std::pair(keep, true), std::pair(plots, false), std::pair(follow, true), std::pair(top, false), std::pair(order, false), std::pair(files, true)})
       a->setVisible(!simple || a->isChecked() != usual);
   };
   connect(hub_, &HubWidget::modeChanged, this, [this, showMode] {
@@ -307,7 +311,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   showMode();
 
   auto *legend = new QLabel(theme::legend());
-  legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file,\nthe red dashed line shows the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
+  legend->setToolTip("The kinds of work. Lines between steps have the colour of the step that writes the file.\nThe number of a step is its place in the running order. Pull from an output to an input to connect them.\nHollow pin: no step before it makes this file.");
   statusBar()->addWidget(legend);
   auto *progress = new QLabel;
   progress->setObjectName("progress");

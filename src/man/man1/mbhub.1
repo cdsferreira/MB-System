@@ -32,11 +32,12 @@ Version 5.0
 
 .SH DESCRIPTION
 \fBmbhub\fP opens a bash script and draws every command in it as a node.
-Red dashed lines show the order in which the commands run, coloured lines the
-files that one command writes and a later one reads. The colour of a node
+Lines show the files that one command writes and a later one reads, and the number of a node
+its place in the order in which the commands run. \fBView > Show Running Order\fP, in the advanced
+mode, adds red dashed lines from each command to the next. The colour of a node
 shows the kind of work: dark blue for preparing files, blue for processing,
 light blue for editing, green for grids and mosaics, yellow for plots, lists
-and exports, and grey for other commands. A coloured line has the colour of
+and exports, and grey for other commands. A line has the colour of
 the command that writes the file. Commands can be added,
 connected, changed, removed and run in the window. The script stays the
 document: what is saved is an ordinary bash script that runs without
@@ -244,7 +245,7 @@ What Follows\fP also all steps after it (see \fBZones\fP below).
 .TP
 .B View
 Fits the workflow to the window, arranges the nodes, and shows or hides the
-two kinds of lines. With \fBFollow Running Step\fP the drawing moves when a step
+lines of the files and those of the running order, which are hidden at first. With \fBFollow Running Step\fP the drawing moves when a step
 starts that is not in view; its size does not change. The running step has a
 blue light around it that slowly gets brighter and darker, and its lines are
 marked in the script and in the output; the script view follows as well. The

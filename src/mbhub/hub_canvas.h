@@ -77,7 +77,7 @@ public:
   void setFollowsRun(bool on);
   bool followsRun() const { return follow_; }
   void setFileWiresVisible(bool on);
-  void setOrderWiresVisible(bool on);
+  void setOrderWiresVisible(bool on); // off at first: the numbers of the steps tell the order
   /* the whole drawing, also without a window on the screen */
   QImage image(qreal scale = 2.0);
 
@@ -141,7 +141,7 @@ private:
   bool zones_run_ = false;
   int held_zone_ = -1; // moved with the mouse
   QPointF held_at_;
-  bool file_wires_ = true, order_wires_ = true;
+  bool file_wires_ = true, order_wires_ = false;
   bool placing_ = false, follow_ = true;
   bool picking_ = false; // a click that only changes what is selected
   int running_ = -1;

@@ -57,6 +57,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QToolButton>
 #include <QUndoStack>
 
@@ -698,6 +699,27 @@ int main(int argc, char **argv) {
       const QRectF still = v->shownArea();
       emit p->zoomWanted({folder + "/c.mb59"});
       CHECK(v->shownArea() == still);
+      /* the lines of the running order are hidden at first, and the choice is kept */
+      {
+        auto red = [&] {
+          const QImage image = w.hub()->canvas()->grab().toImage();
+          for (int y = 0; y < image.height(); y++)
+            for (int k = 0; k < image.width(); k++)
+              if (image.pixelColor(k, y).rgb() == hub::theme::kOrder.rgb())
+                return true;
+          return false;
+        };
+        w.hub()->canvas()->fitAll();
+        CHECK(!w.hub()->workflow().nodes().isEmpty() && !red());
+        for (QAction *a : w.findChildren<QAction *>())
+          if (a->text().remove('&') == "Show Running Order")
+            for (bool on : {true, false}) {
+              CHECK(a->isChecked() != on);
+              a->trigger();
+              CHECK(red() == on);
+              CHECK(QSettings(qEnvironmentVariable("MBHUB_SETTINGS"), QSettings::IniFormat).value("showOrder").toBool() == on);
+            }
+      }
       for (QAction *x : w.findChildren<QAction *>())
         if (x->text() == "Survey &Map")
           x->trigger();

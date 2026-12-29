@@ -254,7 +254,7 @@ public:
     /* running order: in at the top, out at the bottom */
     p->setPen(Qt::NoPen);
     p->setBrush(theme::kOrder);
-    for (const qreal y : {qreal(0), height_})
+    for (const qreal y : canvas_->order_wires_ ? QVector<qreal>{0, height_} : QVector<qreal>())
       p->drawPolygon(QPolygonF({QPointF(kWidth / 2 - 6, y - 3), QPointF(kWidth / 2 + 6, y - 3), QPointF(kWidth / 2, y + 5)}));
     /* larger in a small drawing, where the words cannot be read */
     if (isOutdated()) {
@@ -1000,6 +1000,8 @@ void Canvas::setOrderWiresVisible(bool on) {
   for (WireItem *w : wires_)
     if (w->wire().isOrder())
       w->show(on);
+  for (NodeItem *n : nodes_) // their marks for it
+    n->update();
 }
 
 QImage Canvas::image(qreal scale) {
