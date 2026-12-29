@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QAbstractButton>
 #include <QMessageBox>
@@ -668,7 +669,17 @@ int main(int argc, char **argv) {
         QString error;
         CHECK(p->setNote({folder + "/b.mb59"}, "check this", &error) && error.isEmpty());
         CHECK(p->tree()->topLevelItem(0)->child(1)->text(2) == "check this");
-        m->setLineColors(hub::LineColors::State);
+        QHash<QString, QAction *> colors; // in the menu View
+        for (QAction *a : w.findChildren<QAction *>())
+          if (a->actionGroup() && a->text().startsWith("By "))
+            colors[a->text().remove('&')] = a;
+        CHECK(colors.size() == 4 && colors.contains("By State"));
+        for (int i = 1; i < 5; i++) {
+          const QStringList names = {"", "By State", "By Day", "By Depth", "By Flagged Beams"};
+          colors[names[i]]->trigger();
+          CHECK(int(m->lineColors()) == i && colors[names[i]]->isChecked());
+        }
+        colors["By State"]->trigger();
         wait();
         CHECK(!v->legend().isEmpty() && !v->grab().isNull());
         m->setLineColors(hub::LineColors::One);

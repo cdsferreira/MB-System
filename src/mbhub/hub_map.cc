@@ -1114,10 +1114,6 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   top->addWidget(grid_, 1);
   top->addWidget(new QLabel("Below:"));
   top->addWidget(base_, 1);
-  colors_ = new QComboBox;
-  colors_->setAccessibleName("Colours of the lines");
-  colors_->setToolTip("What the colour of a line tells: depth and flagged beams are from the statistics (.inf) of the files");
-  colors_->addItems({"one colour", "by state", "by day", "by depth", "by flagged beams"});
   compare_ = new QComboBox;
   compare_->setAccessibleName("Compare with");
   compare_->setToolTip("Shows the grid minus another one: red where the grid is larger, blue where it is smaller.\n"
@@ -1136,11 +1132,10 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   greys_->addItems({"even", "equalized"});
   greys_->setToolTip("Amplitude and sidescan, from black for the lowest to white for the highest value of the grid.\n"
                      "even: the same step of grey for each dB. equalized: each grey for as many cells, which shows more where most values are.");
-  greys_label_ = new QLabel("Greys:");
-  auto *second = new QHBoxLayout;
-  second->addWidget(new QLabel("Lines:"));
-  second->addWidget(colors_);
-  second->addWidget(greys_label_);
+  greys_row_ = new QWidget; // takes room only for such a grid
+  auto *second = new QHBoxLayout(greys_row_);
+  second->setContentsMargins(0, 0, 0, 0);
+  second->addWidget(new QLabel("Greys:"));
   second->addWidget(greys_);
   second->addStretch();
   auto *below = new QHBoxLayout;
@@ -1150,13 +1145,12 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(6, 6, 6, 6);
   layout->addLayout(top);
-  layout->addLayout(second);
+  layout->addWidget(greys_row_);
   layout->addWidget(compare_row_);
   layout->addWidget(view_, 1);
   layout->addWidget(status_);
   layout->addLayout(below);
-  greys_label_->hide();
-  greys_->hide();
+  greys_row_->hide();
   setGrids({});
   setBackground({});
 
@@ -1173,10 +1167,6 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
     open_->setEnabled(!gridShown().isEmpty());
     updateChoices();
     askLayer(1);
-  });
-  connect(colors_, &QComboBox::activated, this, [this](int i) {
-    colorLines();
-    emit lineColorsChanged(LineColors(i));
   });
   connect(greys_, &QComboBox::activated, this, [this](int i) {
     askLayer(1);
@@ -1222,8 +1212,9 @@ static void swathIn(const SurveyItem &item, QStringList *files) {
 }
 
 void MapPanel::setLineColors(LineColors colors) {
-  colors_->setCurrentIndex(int(colors));
+  line_colors_ = colors;
   colorLines();
+  emit lineColorsChanged(colors);
 }
 
 void MapPanel::setEqualized(bool on) {
@@ -1234,7 +1225,7 @@ void MapPanel::setEqualized(bool on) {
 
 void MapPanel::colorLines() {
   MapLegend legend;
-  const QHash<QString, LineLook> looks = lineLooks(survey_, LineColors(colors_->currentIndex()), &legend);
+  const QHash<QString, LineLook> looks = lineLooks(survey_, line_colors_, &legend);
   view_->setLooks(looks, legend);
 }
 
@@ -1548,8 +1539,7 @@ void MapPanel::askLayer(int which) {
 
 void MapPanel::tell() {
   const bool greys = view_->layer(1).backscatter && !view_->layer(1).difference;
-  greys_label_->setVisible(greys);
-  greys_->setVisible(greys);
+  greys_row_->setVisible(greys);
   QStringList t;
   if (!message_.isEmpty())
     t << message_;

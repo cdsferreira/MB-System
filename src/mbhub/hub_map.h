@@ -179,7 +179,8 @@ public:
   /* Where an earlier version of them is kept, and what to say of those that are not made by the script.
    * If one of these is on the map when the script makes a grid, that grid is shown. */
   void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {}, const QHash<QString, QString> &notes = {});
-  void setLineColors(LineColors colors);
+  void setLineColors(LineColors colors); // chosen in a menu of the window
+  LineColors lineColors() const { return line_colors_; }
   void setEqualized(bool on); // the greys of amplitude and sidescan
   void showChanges(bool on); // of the grid, by the last run that made it
   void compareWith(const QString &grid); // one of them; empty: none
@@ -220,8 +221,9 @@ private:
   QString other() const; // to compare with; empty: the grid itself is shown
 
   MapView *view_;
-  QComboBox *grid_, *base_, *colors_, *greys_, *compare_;
-  QLabel *greys_label_;
+  QComboBox *grid_, *base_, *greys_, *compare_;
+  QWidget *greys_row_;
+  LineColors line_colors_ = LineColors::One;
   QString wanted_grid_;
   QWidget *compare_row_;
   QPushButton *save_;

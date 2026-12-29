@@ -235,6 +235,19 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
   survey_map->setText("Survey &Map");
   survey_map->setShortcut(QKeySequence("Ctrl+Shift+M"));
   view->addAction(survey_map);
+  QMenu *lines = view->addMenu("&Colour of Survey Lines");
+  lines->setToolTipsVisible(true);
+  auto *line_colors = new QActionGroup(this);
+  const QStringList names = {"&One Colour", "By &State", "By &Day", "By D&epth", "By &Flagged Beams"};
+  for (int i = 0; i < names.size(); i++) {
+    QAction *a = lines->addAction(names[i]);
+    a->setCheckable(true);
+    a->setChecked(int(hub_->map()->lineColors()) == i);
+    if (i >= int(LineColors::Depth))
+      a->setToolTip("From the statistics (.inf) of the files");
+    line_colors->addAction(a);
+    connect(a, &QAction::triggered, this, [this, i] { hub_->map()->setLineColors(LineColors(i)); });
+  }
   QAction *follow = view->addAction("F&ollow Running Step");
   follow->setCheckable(true);
   follow->setChecked(settings()->value("followRun", true).toBool());
