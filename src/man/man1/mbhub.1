@@ -408,15 +408,17 @@ the file itself. If a few files have very many flagged beams, they share the las
 position below the map also gives the value for the line under the mouse. Lines that are off stay
 grey.
 .PP
-\fBWhat the last run changed\fP, in the advanced mode, shows the grid minus the one before the last run
-that made it: red where the values are larger now, blue where they are smaller, white where they are the same,
-grey where only one of the two grids has a value. The Hub keeps one earlier version of each grid
-up to 500 MB, in \fImbhub_runs/before\fP, also in the normal mode. If the grid got other bounds or cells, the values
+\fBCompare with\fP shows the grid minus another one: red where the values of the grid are larger, blue where
+they are smaller, white where they are the same, grey where only one of the two has a value. The other one is
+any grid of the list, also one of an earlier run, or \fIitself before the last run\fP that made it: the Hub keeps one
+earlier version of each grid up to 500 MB, in \fImbhub_runs/before\fP. If the two have other bounds or cells, they
 are compared where both are, with the nearest cell. The colours reach to the size that 98 % of the
-changes do not exceed.
+differences do not exceed. \fBSave Difference\fP writes the difference of the whole grids as a new grid, with
+the cells of the grid and only where both have values. It is listed with the other grids.
 .PP
 \fBGrid\fP is a grid that the script made, in the colours Haxby; it is read again when a run
-has written it. Grids of amplitude and sidescan of \fBmbgrid\fP and \fBmbmosaic\fP are drawn from black, the
+has written it. Grids of earlier runs that the script no longer makes follow after these, marked \fI(earlier run)\fP.
+If one of them is on the map when a run makes a grid, the map changes to that grid. Grids of amplitude and sidescan of \fBmbgrid\fP and \fBmbmosaic\fP are drawn from black, the
 lowest value of the grid, to white, the highest. For these \fBGreys\fP has two choices: \fIeven\fP takes the same
 step of grey for each step of the values, and \fIequalized\fP gives each grey about the same number of cells, which
 shows more where most of the values are. The name of the values in the grid file (Amplitude, Sidescan) tells the kind.
@@ -447,6 +449,12 @@ double-click opens the file in its default program (of several formats PNG first
 then JPEG, PDF and PostScript), and a grid in \fBmbgrdviz\-qt\fP if it is installed. The right mouse button offers
 every format. Pale thumbnails with a clock are out of date. Grids are drawn by GMT and PostScript by Ghostscript.
 Amplitude and sidescan have the greys that are chosen in the survey map.
+.PP
+Results that runs in the Hub made in this folder, but that no step of the script makes now, follow after the others and
+are marked \fIearlier run\fP: for example a grid whose step got another name for its output, or a result of
+another script of the folder. The mouse over them shows the command that made them. They stay as long as the file is there; at most
+100 are shown, the newest first. This needs the records of runs. In the menu of the right mouse button, \fBShow
+on Survey Map\fP puts a grid on the map.
 .PP
 Plots that the scripts would open during a run stay closed. \fBOpen Plots During Runs\fP in the
 Run menu opens them as in a terminal. This concerns \fBopen\fP, \fBxdg\-open\fP, \fBgio\fP, the usual

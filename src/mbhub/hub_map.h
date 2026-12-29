@@ -41,7 +41,6 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QRubberBand;
-class QCheckBox;
 class QTemporaryDir;
 
 namespace hub {
@@ -60,6 +59,7 @@ struct MapLayer {
   int columns = 0, rows = 0;
   double low = 0, high = 0; // of the colours
   QString error;            // why there is none
+  QString compared;         // the title of its colours if it is a difference
   bool difference = false;  // values: new minus before; infinite: only one of the grids has one
   bool backscatter = false; // a grid of amplitude or sidescan
   QVector<float> steps;     // of the equalized colours: about as many cells of the grid are between each two
@@ -75,6 +75,8 @@ enum class MapColors { Grey, Haxby, Equalized };
  * before: an earlier version of the grid; gives what changed since, in blue, white and red.
  * steps: from an earlier layer of the same grid, else they are made if needed. */
 MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before = {}, const QVector<float> &steps = {});
+/* Writes the grid minus the other one, where both have values, with the cells of the grid. Waits for GMT. */
+bool saveDifference(const QString &grid, const QString &other, const QString &file, const QString &temporary, const std::atomic<bool> &cancel, QString *error);
 /* All of a grid of amplitude or sidescan in the greys of the map, about this many pixels wide or high; also if it
  * is not in longitude and latitude. Waits for GMT. */
 bool greyPictures(const QString &grid, int pixels, const QString &temporary, const std::atomic<bool> &cancel, QImage *even, QImage *equalized, QString *error);
@@ -174,12 +176,14 @@ public:
   void showGrid(const QString &grid); // one of them
   void wantGrid(const QString &grid) { wanted_grid_ = grid; } // shown as soon as it is there
   bool showsFirst() const; // as by itself
-  /* that the script made, and where an earlier version of them is kept */
-  void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {});
+  /* Where an earlier version of them is kept, and what to say of those that are not made by the script.
+   * If one of these is on the map when the script makes a grid, that grid is shown. */
+  void setGrids(const QStringList &grids, const QHash<QString, QString> &before = {}, const QHash<QString, QString> &notes = {});
   void setLineColors(LineColors colors);
   void setEqualized(bool on); // the greys of amplitude and sidescan
   void showChanges(bool on); // of the grid, by the last run that made it
-  void setSimple(bool on);
+  void compareWith(const QString &grid); // one of them; empty: none
+  void saveDifferenceTo(const QString &file); // of what is compared
   bool setBackground(const QString &grid); // empty: none
   void zoomTo(const QStringList &files);   // also if their navigation is still to be read
   const QString &background() const { return background_; }
@@ -192,6 +196,7 @@ signals:
   void equalizedChanged(bool on);
   void menuWanted(const QPoint &global);
   void shown();
+  void differenceSaved(const QString &file, const QString &made);
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -205,19 +210,26 @@ private:
   void askLayers();
   void askLayer(int which);
   void tell();
+  void say(const QString &message);
   void chooseBackground();
   void colorLines();
-  void updateChanges();
-  QString earlier() const; // to compare with; empty: the grid itself is shown
+  void updateChoices();
+  bool choose(const QString &compared); // false: not there
+  void askDifference();
+  bool lastRun() const; // compares the grid with itself before
+  QString other() const; // to compare with; empty: the grid itself is shown
 
   MapView *view_;
-  QComboBox *grid_, *base_, *colors_, *greys_;
+  QComboBox *grid_, *base_, *colors_, *greys_, *compare_;
   QLabel *greys_label_;
   QString wanted_grid_;
-  QCheckBox *changes_;
-  bool simple_ = false;
+  QWidget *compare_row_;
+  QPushButton *save_;
+  QString message_; // about a difference; until something else is chosen
   SurveyItem survey_;
   QHash<QString, QString> before_; // earlier versions, by grid
+  QHash<QString, QString> notes_;
+  QHash<QString, qint64> times_; // of the grids that the script makes
   QPushButton *open_;
   QLabel *status_, *position_;
   QStringList files_, wanted_; // wanted_: to zoom to when the navigation is there

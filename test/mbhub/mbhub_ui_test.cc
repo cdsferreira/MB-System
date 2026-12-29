@@ -50,6 +50,7 @@
 #include <QTimeZone>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QLabel>
 #include <QLineEdit>
 #include <QTabWidget>
 #include <QCheckBox>
@@ -577,15 +578,64 @@ int main(int argc, char **argv) {
         const hub::MapLayer &l = v->layer(1);
         CHECK(l.error.isEmpty() && l.difference && qAbs(l.valueAt(QPointF(10.05, 50.02))) < 1e-3 && qAbs(l.valueAt(QPointF(10.2, 50.02)) - 1) < 1e-3);
         CHECK(std::isnan(l.valueAt(QPointF(9.8, 49.9))) && qAbs(l.high - 1) < 1e-3 && l.low == -l.high);
-        w.hub()->setSimple(true); // in use: stays in view
-        for (QCheckBox *b : m->findChildren<QCheckBox *>())
-          CHECK(b->isVisible());
+        QComboBox *compare = nullptr;
+        for (QComboBox *b : m->findChildren<QComboBox *>())
+          if (b->accessibleName() == "Compare with")
+            compare = b;
+        CHECK(compare && compare->isVisible() && l.compared == "New minus before");
+        for (bool simple : {true, false}) { // in both modes
+          w.hub()->setSimple(simple);
+          CHECK(compare->isVisible());
+        }
         m->showChanges(false);
-        for (QCheckBox *b : m->findChildren<QCheckBox *>())
-          CHECK(!b->isVisible());
-        w.hub()->setSimple(false);
         wait();
         CHECK(!l.difference && qAbs(v->layer(1).valueAt(QPointF(10.05, 50.02)) - 1056.02) < 0.01);
+
+        /* another grid: that of a run on a part of the files is 5 more */
+        const QString more = folder + "/grid_selection.grd", difference = folder + "/difference.grd";
+        m->compareWith(more);
+        wait();
+        CHECK(l.difference && l.compared == "Minus grid_selection" && qAbs(l.valueAt(QPointF(10.05, 50.02)) + 5) < 1e-3);
+        auto value = [&](const QString &grid, double x, double y) {
+          gmt.start("gmt", {"grdtrack", "-G" + grid, "-Z", "-nn"});
+          gmt.write(QString("%1 %2\n").arg(x).arg(y).toUtf8());
+          gmt.closeWriteChannel();
+          CHECK(gmt.waitForFinished(20000));
+          bool ok = false;
+          const double z = gmt.readAllStandardOutput().trimmed().toDouble(&ok);
+          return ok ? z : std::nan("");
+        };
+        m->saveDifferenceTo(difference);
+        wait();
+        w.hub()->checkFiles(); // the message stays
+        wait();
+        bool said = false;
+        for (const QLabel *b : m->findChildren<QLabel *>())
+          said = said || (b->isVisible() && b->text().contains("Saved difference.grd: grid.grd minus grid_selection.grd."));
+        CHECK(said);
+        CHECK(QFile::exists(difference) && !QFile::exists(difference + ".part") && qAbs(value(difference, 10.05, 50.02) + 5) < 1e-3);
+        const std::atomic<bool> go{false};
+        QString error;
+        /* where both are, and with the cells of the first */
+        CHECK(hub::saveDifference(folder + "/grid.grd", kept, difference, folder, go, &error) && error.isEmpty());
+        CHECK(qAbs(value(difference, 10.2, 50.02) - 1) < 1e-3 && qAbs(value(difference, 10.05, 50.02)) < 1e-3 && std::isnan(value(difference, 9.8, 49.9)));
+        /* never over a grid of the script, nor over one of the two */
+        const qint64 size = QFileInfo(more).size();
+        for (const QString &wrong : {folder + "/grid.grd", more}) {
+          m->saveDifferenceTo(wrong);
+          wait();
+        }
+        CHECK(qAbs(value(folder + "/grid.grd", 10.05, 50.02) - 1056.02) < 0.01 && QFileInfo(more).size() == size);
+        const QString far = folder + "/far.grd"; // somewhere else; and one in metres
+        gmt.start("gmt", {"grdmath", "-R0/1/0/1", "-I0.01", "-fg", "X", "=", far});
+        CHECK(gmt.waitForFinished(20000) && gmt.exitCode() == 0);
+        CHECK(!hub::saveDifference(folder + "/grid.grd", far, difference, folder, go, &error) && error == "the grids do not cover the same area");
+        error.clear();
+        CHECK(!hub::saveDifference(folder + "/grid.grd", folder + "/amplitude.grd", difference, folder, go, &error) && error == "only one of the grids is in longitude and latitude");
+        CHECK(!QFile::exists(difference + ".part"));
+        m->compareWith({});
+        wait();
+        CHECK(!l.difference);
       }
       watchdog.start();
       /* colours of the lines, and a note */

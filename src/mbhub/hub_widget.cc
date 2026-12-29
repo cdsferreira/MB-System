@@ -339,6 +339,17 @@ HubWidget::HubWidget(QWidget *parent) : QWidget(parent), workflow_(new Workflow)
   connect(canvas_, &Canvas::nodeSelected, this, &HubWidget::showNode);
   connect(results_panel_, &ResultsPanel::nodeWanted, canvas_, &Canvas::pointAt);
   connect(map_, &MapPanel::equalizedChanged, results_panel_, &ResultsPanel::setEqualized);
+  connect(results_panel_, &ResultsPanel::mapWanted, this, [this](const QString &grid) {
+    emit mapWanted();
+    showFiles();
+    map_->showGrid(grid);
+  });
+  connect(map_, &MapPanel::differenceSaved, this, [this](const QString &file, const QString &made) {
+    QString error;
+    if (history_.isOpen() && !history_.addDifference(file, made, &error))
+      output_->appendNote("Not remembered in the results. " + error, kCheck);
+    showFiles();
+  });
   connect(results_panel_, &ResultsPanel::filesChanged, this, &HubWidget::showFiles);
   connect(canvas_, &Canvas::pulsed, this, [this](qreal strength) {
     pulseLines(text_, strength);
@@ -1172,7 +1183,6 @@ void HubWidget::setSimple(bool on) {
   if (on != simple_) {
     simple_ = on;
     options_->setSimple(on);
-    map_->setSimple(on);
     details_->setVisible(on);
     setDetails(details_->isChecked());
     if (on) { // only drawn in another way: nothing to save
@@ -1831,23 +1841,24 @@ void HubWidget::findLocksLater() {
 }
 
 void HubWidget::showFiles() {
+  const QVector<EarlierResult> earlier = history_.isOpen() ? history_.results() : QVector<EarlierResult>();
   if (map_->isVisible()) {
     QStringList grids;
-    for (const ResultFile &f : resultsOf(*workflow_, folder_))
-      if (f.paths.first().endsWith(".grd") || f.paths.first().endsWith(".nc"))
-        grids << f.paths.first();
-    for (qsizetype i = grids.size() - 1; i >= 0; i--)
-      for (const QString &g : selectionResults(grids[i]))
-        if (!grids.contains(g))
-          grids.insert(i + 1, g);
+    QHash<QString, QString> notes;
+    for (const ResultFile &f : resultsOf(*workflow_, folder_, earlier))
+      if (const QString &g = f.paths.first(); (g.endsWith(".grd") || g.endsWith(".nc")) && !grids.contains(g)) {
+        grids << g;
+        if (f.node < 0)
+          notes[g] = f.note();
+      }
     QHash<QString, QString> before;
     for (const QString &g : grids)
       if (const QString kept = earlierGrid(g, folder_); QFileInfo(kept).size() > 0)
         before[g] = kept;
-    map_->setGrids(grids, before);
+    map_->setGrids(grids, before, notes);
   }
   if (tabs_->currentWidget() == results_panel_)
-    results_panel_->refresh(*workflow_, results_, folder_);
+    results_panel_->refresh(*workflow_, results_, folder_, earlier);
 }
 
 void HubWidget::removeLocks() {

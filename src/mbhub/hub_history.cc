@@ -47,6 +47,7 @@ namespace hub {
 namespace {
 
 constexpr qint64 kTolerance = 50;             // ms: clocks of file systems are coarse
+const char *const kDifference = "difference"; // in place of a program
 constexpr qsizetype kMostRuns = 20;           // of one command that are remembered
 constexpr qint64 kMostOutput = 5 * 1000 * 1000; // letters of one step in the record
 
@@ -179,6 +180,24 @@ bool readsBlanks() {
 
 /*--------------------------------------------------------------------*/
 
+QStringList resultNames(const Workflow &workflow, int node, bool *sure) {
+  const Node &n = workflow.nodes()[node];
+  QStringList names;
+  for (const Pin &p : n.outputs)
+    if (p.main && !p.file.isEmpty())
+      names << p.file;
+  *sure = true;
+  if (n.kind != NodeKind::Described) {
+    static const QRegularExpression between("[\\s'\"`;()<>|=&]+"), kinds("\\.(grd|nc|tiff?|ps|eps|pdf|png|jpe?g)$", QRegularExpression::CaseInsensitiveOption);
+    for (const QString &w : workflow.script().statements[n.statement].text.split(between, Qt::SkipEmptyParts))
+      if (w.contains(kinds) && !names.contains(w)) {
+        names << w;
+        *sure = false;
+      }
+  }
+  return names;
+}
+
 void History::open(const QString &folder) {
   close();
   folder_ = folder;
@@ -199,6 +218,8 @@ void History::open(const QString &folder) {
     r.program = v["program"].toString();
     for (const QJsonValue &w : v["writes"].toArray())
       r.writes << w.toString();
+    for (const QJsonValue &w : v[v["results"].isArray() ? "results" : "writes"].toArray())
+      r.results << w.toString();
     if (!r.times.isEmpty() && r.result.state != NodeState::None)
       runs_[v["command"].toString()] = r;
   }
@@ -252,6 +273,48 @@ bool History::add(const Workflow &workflow, int node, const QDateTime &start, co
   for (const Pin &p : workflow.nodes()[node].outputs)
     if (!p.file.isEmpty())
       r.writes << p.file;
+  bool sure;
+  r.results = resultNames(workflow, node, &sure);
+  return save(error);
+}
+
+bool History::addDifference(const QString &file, const QString &made, QString *error) {
+  Run r;
+  const qint64 now = QDateTime::currentMSecsSinceEpoch();
+  r.times << qMakePair(now, now);
+  r.result.state = NodeState::Done;
+  r.program = kDifference;
+  r.results << file;
+  r.result.message = made;
+  runs_[QString("# difference ") + file] = r; // no command has such a text
+  return save(error);
+}
+
+QVector<EarlierResult> History::results() const {
+  QVector<const QString *> keys;
+  for (auto it = runs_.constBegin(); it != runs_.constEnd(); ++it)
+    keys << &it.key();
+  auto ended = [this](const QString *k) { return runs_.constFind(*k)->times.last().second; };
+  std::sort(keys.begin(), keys.end(), [&](const QString *a, const QString *b) { return ended(a) != ended(b) ? ended(a) > ended(b) : *a < *b; });
+  QVector<EarlierResult> list;
+  QSet<QString> seen;
+  for (const QString *k : keys) {
+    const Run &r = *runs_.constFind(*k);
+    const bool difference = r.program == kDifference;
+    for (const QString &name : r.results) {
+      if (name.isEmpty() || !isRealName(name))
+        continue;
+      const QString file = QDir::cleanPath(QDir(folder_).absoluteFilePath(name.startsWith("~/") ? QDir::homePath() + name.mid(1) : name));
+      if (seen.contains(file) || file.startsWith(recordFolder(folder_) + '/') || !QFileInfo(file).isFile())
+        continue;
+      seen << file;
+      list << EarlierResult{file, difference ? r.result.message : k->section("\n#", 0, 0), difference};
+    }
+  }
+  return list;
+}
+
+bool History::save(QString *error) const {
   QJsonArray steps;
   for (auto it = runs_.constBegin(); it != runs_.constEnd(); ++it) {
     QJsonArray times;
@@ -259,7 +322,8 @@ bool History::add(const Workflow &workflow, int node, const QDateTime &start, co
       times << QJsonArray{double(t.first), double(t.second)};
     steps << QJsonObject{{"command", it.key()},          {"times", times},       {"state", stateName(it->result.state)},
                          {"exit", it->result.exit_code}, {"ms", double(it->result.milliseconds)}, {"message", it->result.message},
-                         {"program", it->program},        {"writes", QJsonArray::fromStringList(it->writes)}};
+                         {"program", it->program},        {"writes", QJsonArray::fromStringList(it->writes)},
+                         {"results", QJsonArray::fromStringList(it->results)}};
   }
   QDir().mkpath(recordFolder(folder_));
   QSaveFile f(recordFolder(folder_) + "/steps.json");

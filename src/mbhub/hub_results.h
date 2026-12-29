@@ -34,6 +34,7 @@
 #include <QThreadPool>
 #include <QWidget>
 
+#include "hub_history.h"
 #include "hub_runner.h"
 #include "hub_workflow.h"
 
@@ -48,11 +49,15 @@ namespace hub {
 /* a grid, a picture, or a plot in one or several formats (x.ps, x.jpg, x.pdf) */
 struct ResultFile {
   QStringList paths; // that are there; the first one opens with a double-click
-  int node = -1;     // the last step that wrote it
+  int node = -1;     // the last step that wrote it; -1: none of this script
   bool selection = false; // of a run on a part of the files
   bool old = false;       // of such a run: what it was made from is newer
+  QString made;           // without a step: the command, or the grids of a difference
+  bool difference = false;
+  QString note() const { return node >= 0 ? QString() : difference ? QString("difference") : QString("earlier run"); }
 };
-QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder);
+/* those of the steps, then those that only earlier runs made */
+QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder, const QVector<EarlierResult> &earlier = {});
 
 struct Thumbnail {
   QImage image;
@@ -69,7 +74,7 @@ public:
   explicit ResultsPanel(QWidget *parent = nullptr);
   ~ResultsPanel() override;
   /* results: the state of each step */
-  void refresh(const Workflow &workflow, const QVector<NodeResult> &results, const QString &folder);
+  void refresh(const Workflow &workflow, const QVector<NodeResult> &results, const QString &folder, const QVector<EarlierResult> &earlier = {});
   void selectNode(int node);            // marks what this step made
   void setEqualized(bool on);           // the greys of amplitude and sidescan
   QSlider *sizeSlider() const { return size_; } // for a place outside of the panel
@@ -77,6 +82,7 @@ public:
 
 signals:
   void nodeWanted(int node); // a thumbnail was clicked
+  void mapWanted(const QString &grid);
   void filesChanged();       // while a thumbnail was made: refresh() is needed
 
 private:

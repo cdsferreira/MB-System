@@ -56,6 +56,16 @@ QString notReadText(const QString &datalist);
 /* the installed version reads such files */
 bool readsBlanks();
 
+/* the files that a step shows as its results, as they are written in the script; sure: it writes them, else they are only named in it */
+QStringList resultNames(const Workflow &workflow, int node, bool *sure);
+
+/* a grid, picture or plot that a run made and that is still there */
+struct EarlierResult {
+  QString file;    // with its whole path
+  QString made;    // the command, or for a difference the two grids
+  bool difference; // that was saved from the map
+};
+
 /* Remembers each command that ran in a folder, and when. All scripts of a folder share it: a
  * command counts by its text, with the values of the settings. */
 class History {
@@ -65,6 +75,11 @@ public:
   bool isOpen() const { return !folder_.isEmpty(); }
   bool isEmpty() const { return runs_.isEmpty(); }
   bool add(const Workflow &workflow, int node, const QDateTime &start, const NodeResult &result, QString *error);
+
+  /* a difference of two grids, saved from the map */
+  bool addDifference(const QString &file, const QString &made, QString *error);
+  /* of all commands that ran in the folder, also of those that are in no script any more; the newest first */
+  QVector<EarlierResult> results() const;
 
   /* The state of each step: as it ended, None if this command has not run here, Outdated, with the
    * reason, if a file it reads or a step before it is newer. What cannot be judged keeps its state. */
@@ -78,7 +93,9 @@ private:
     NodeResult result;
     QString program;
     QStringList writes; // the names of its outputs
+    QStringList results; // those to be shown
   };
+  bool save(QString *error) const;
   static QStringList keys(const Workflow &workflow);
   QString staleFile(const Workflow &workflow, int node, const QString &key, const QVector<const Run *> &runs, QHash<QString, qint64> *seen) const;
 

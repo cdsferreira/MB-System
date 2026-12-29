@@ -27,7 +27,6 @@
 #include <cmath>
 #include <limits>
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -144,6 +143,22 @@ bool readInfo(const QString &grid, const QString &folder, const std::atomic<bool
     return false;
   }
   return true;
+}
+
+/* to the lines of the grid */
+double down(double v, double from, double step) { return from + std::floor((v - from) / step) * step; }
+double up(double v, double from, double step) { return from + std::ceil((v - from) / step) * step; }
+
+/* the part of an area of the grid g that the grid b covers as well */
+void keepCommon(const GridInfo &g, const GridInfo &b, double *west, double *east, double *south, double *north) {
+  const double x = g.dx * 0.01, y = g.dy * 0.01;
+  *west = qMax(*west, up(b.west - x, g.west, g.dx)), *east = qMin(*east, down(b.east + x, g.west, g.dx));
+  *south = qMax(*south, up(b.south - y, g.south, g.dy)), *north = qMin(*north, down(b.north + y, g.south, g.dy));
+}
+
+QString regionOf(double west, double east, double south, double north) {
+  auto exact = [](double v) { return QString::number(v, 'g', 15); };
+  return QString("-R%1/%2/%3/%4").arg(exact(west), exact(east), exact(south), exact(north));
 }
 
 /* the colours of the palette haxby of GMT, from low to high */
@@ -339,6 +354,37 @@ float MapLayer::valueAt(QPointF at) const {
   return values[y * columns + x];
 }
 
+bool saveDifference(const QString &grid, const QString &other, const QString &file, const QString &temporary, const std::atomic<bool> &cancel, QString *error) {
+  GridInfo g, b;
+  if (!readInfo(grid, temporary, cancel, &g, error, true) || !readInfo(other, temporary, cancel, &b, error, true))
+    return false;
+  if (g.geographic != b.geographic) {
+    *error = "only one of the grids is in longitude and latitude";
+    return false;
+  }
+  double west = g.west, east = g.east, south = g.south, north = g.north;
+  keepCommon(g, b, &west, &east, &south, &north);
+  if (!(east - west > g.dx * 0.5) || !(north - south > g.dy * 0.5)) {
+    *error = "the grids do not cover the same area";
+    return false;
+  }
+  const QString part = temporary + '/' + QUuid::createUuid().toString(QUuid::Id128), here = part + ".grd", there = part + ".other.grd", made = file + ".part";
+  gmt({"grdcut", grid, regionOf(west, east, south, north), "-G" + here}, temporary, cancel, error);
+  if (error->isEmpty())
+    gmt({"grdsample", other, "-R" + here, "-nn", "-G" + there}, temporary, cancel, error);
+  if (error->isEmpty())
+    gmt({"grdmath", here, there, "SUB", "=", made}, temporary, cancel, error);
+  if (error->isEmpty())
+    gmt({"grdedit", made, "-D+zDifference+r" + QFileInfo(grid).fileName() + " minus " + QFileInfo(other).fileName()}, temporary, cancel, error);
+  QFile::remove(here);
+  QFile::remove(there);
+  if (error->isEmpty() && ((QFileInfo::exists(file) && !QFile::remove(file)) || !QFile::rename(made, file)))
+    *error = "the file cannot be written";
+  if (!error->isEmpty())
+    QFile::remove(made);
+  return error->isEmpty();
+}
+
 MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors colors, double low, double high, const QString &temporary, const std::atomic<bool> &cancel, const QString &before, const QVector<float> &steps) {
   MapLayer l;
   GridInfo g, b;
@@ -355,23 +401,18 @@ MapLayer makeLayer(const QString &grid, QRectF area, QSize pixels, MapColors col
       if (qMin(g.east, area.right() + s) - qMax(g.west, area.left() + s) > qMin(g.east, area.right() + shift) - qMax(g.west, area.left() + shift) + 1e-9)
         shift = s;
   const double first = g.west, bottom = g.south;
-  auto down = [](double v, double from, double step) { return from + std::floor((v - from) / step) * step; };
-  auto up = [](double v, double from, double step) { return from + std::ceil((v - from) / step) * step; };
   double west = qMax(g.west, down(area.left() + shift, first, g.dx)), east = qMin(g.east, up(area.right() + shift, first, g.dx));
   double south = qMax(g.south, down(area.top(), bottom, g.dy)), north = qMin(g.north, up(area.bottom(), bottom, g.dy));
   if (!before.isEmpty()) { // only where both are
     if (!readInfo(before, temporary, cancel, &b, &l.error))
       return l;
-    const double x = g.dx * 0.01, y = g.dy * 0.01;
-    west = qMax(west, up(b.west - x, first, g.dx)), east = qMin(east, down(b.east + x, first, g.dx));
-    south = qMax(south, up(b.south - y, bottom, g.dy)), north = qMin(north, down(b.north + y, bottom, g.dy));
+    keepCommon(g, b, &west, &east, &south, &north);
   }
   if (!(east - west > g.dx * 0.5) || !(north - south > g.dy * 0.5)) {
     l.error = "it does not cover this area";
     return l;
   }
-  auto exact = [](double v) { return QString::number(v, 'g', 15); };
-  const QString region = QString("-R%1/%2/%3/%4").arg(exact(west), exact(east), exact(south), exact(north));
+  const QString region = regionOf(west, east, south, north);
   const QString part = temporary + '/' + QUuid::createUuid().toString(QUuid::Id128) + ".grd";
   /* not many more values than pixels */
   const double nx = (east - west) / g.dx, ny = (north - south) / g.dy;
@@ -981,7 +1022,7 @@ void MapView::paintEvent(QPaintEvent *) {
   if (layers_[1].difference && !layers_[1].image.isNull()) {
     const MapLayer &l = layers_[1];
     MapLegend changes;
-    changes.title = "New minus before";
+    changes.title = l.compared;
     changes.ramp = changeRamp();
     const int decimals = l.high < 1 ? 2 : l.high < 100 ? 1 : 0;
     changes.low = QString::number(l.low, 'f', decimals);
@@ -1077,8 +1118,19 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   colors_->setAccessibleName("Colours of the lines");
   colors_->setToolTip("What the colour of a line tells: depth and flagged beams are from the statistics (.inf) of the files");
   colors_->addItems({"one colour", "by state", "by day", "by depth", "by flagged beams"});
-  changes_ = new QCheckBox("What the last run changed");
-  changes_->setToolTip("The grid minus the one before the last run that made it: red is larger now, blue smaller");
+  compare_ = new QComboBox;
+  compare_->setAccessibleName("Compare with");
+  compare_->setToolTip("Shows the grid minus another one: red where the grid is larger, blue where it is smaller.\n"
+                       "The other one may be from an earlier run, or the same grid as it was before the last run that made it.");
+  compare_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  save_ = new QPushButton("Save Difference...");
+  save_->setToolTip("Writes the difference of the whole grids, with all their cells, as a new grid. It is then in Results too.");
+  compare_row_ = new QWidget;
+  auto *third = new QHBoxLayout(compare_row_);
+  third->setContentsMargins(0, 0, 0, 0);
+  third->addWidget(new QLabel("Compare with:"));
+  third->addWidget(compare_, 1);
+  third->addWidget(save_);
   greys_ = new QComboBox;
   greys_->setAccessibleName("Greys of the grid");
   greys_->addItems({"even", "equalized"});
@@ -1090,7 +1142,6 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   second->addWidget(colors_);
   second->addWidget(greys_label_);
   second->addWidget(greys_);
-  second->addWidget(changes_);
   second->addStretch();
   auto *below = new QHBoxLayout;
   below->addWidget(position_, 1);
@@ -1100,6 +1151,7 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   layout->setContentsMargins(6, 6, 6, 6);
   layout->addLayout(top);
   layout->addLayout(second);
+  layout->addWidget(compare_row_);
   layout->addWidget(view_, 1);
   layout->addWidget(status_);
   layout->addLayout(below);
@@ -1117,8 +1169,9 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
   connect(view_, &MapView::menuWanted, this, &MapPanel::menuWanted);
   connect(fit, &QToolButton::clicked, view_, &MapView::fit);
   connect(grid_, &QComboBox::activated, this, [this] {
+    message_.clear();
     open_->setEnabled(!gridShown().isEmpty());
-    updateChanges();
+    updateChoices();
     askLayer(1);
   });
   connect(colors_, &QComboBox::activated, this, [this](int i) {
@@ -1129,10 +1182,13 @@ MapPanel::MapPanel(QWidget *parent) : QWidget(parent), temporary_(new QTemporary
     askLayer(1);
     emit equalizedChanged(i == 1);
   });
-  connect(changes_, &QCheckBox::toggled, this, [this] {
-    updateChanges();
+  connect(compare_, &QComboBox::activated, this, [this] {
+    message_.clear();
+    updateChoices();
     askLayer(1);
+    tell();
   });
+  connect(save_, &QPushButton::clicked, this, &MapPanel::askDifference);
   connect(base_, &QComboBox::activated, this, &MapPanel::chooseBackground);
   connect(open_, &QPushButton::clicked, this, [this] {
     const QString program = QStandardPaths::findExecutable("mbgrdviz-qt");
@@ -1182,18 +1238,95 @@ void MapPanel::colorLines() {
   view_->setLooks(looks, legend);
 }
 
-QString MapPanel::earlier() const { return changes_->isChecked() ? before_.value(gridShown()) : QString(); }
+static const char *const kLastRun = "before"; // no path
 
-void MapPanel::showChanges(bool on) { changes_->setChecked(on); }
+bool MapPanel::lastRun() const { return compare_->currentData().toString() == kLastRun; }
 
-void MapPanel::setSimple(bool on) {
-  simple_ = on;
-  updateChanges();
+QString MapPanel::other() const { return lastRun() ? before_.value(gridShown()) : compare_->currentData().toString(); }
+
+bool MapPanel::choose(const QString &compared) {
+  const int i = compare_->findData(compared);
+  if (i < 0)
+    return false;
+  compare_->setCurrentIndex(i);
+  message_.clear();
+  updateChoices();
+  askLayer(1);
+  tell();
+  return true;
 }
 
-void MapPanel::updateChanges() {
-  changes_->setEnabled(changes_->isChecked() || before_.contains(gridShown()));
-  changes_->setVisible(!simple_ || changes_->isChecked()); // what is in use stays in view
+void MapPanel::showChanges(bool on) { choose(on ? QString(kLastRun) : QString()); }
+
+void MapPanel::compareWith(const QString &grid) { choose(grid); }
+
+/* what the grid can be compared with */
+void MapPanel::updateChoices() {
+  const QString grid = gridShown(), chosen = compare_->currentData().toString();
+  QVector<QPair<QString, QString>> list = {{"nothing", ""}, {"itself before the last run", kLastRun}};
+  for (int i = 1; i < grid_->count(); i++)
+    if (grid_->itemData(i).toString() != grid)
+      list << qMakePair(grid_->itemText(i), grid_->itemData(i).toString());
+  bool same = compare_->count() == list.size();
+  for (int i = 0; same && i < list.size(); i++)
+    same = compare_->itemText(i) == list[i].first && compare_->itemData(i).toString() == list[i].second;
+  if (!same) {
+    compare_->clear();
+    for (const auto &c : std::as_const(list)) {
+      compare_->addItem(c.first, c.second);
+      compare_->setItemData(compare_->count() - 1, c.second == kLastRun ? QString() : c.second, Qt::ToolTipRole);
+    }
+    compare_->setCurrentIndex(qMax(0, compare_->findData(chosen)));
+  }
+  compare_row_->setVisible(!grid.isEmpty() && (list.size() > 2 || before_.contains(grid) || compare_->currentIndex() > 0));
+  save_->setEnabled(!other().isEmpty());
+}
+
+void MapPanel::say(const QString &message) {
+  message_ = message;
+  tell();
+}
+
+void MapPanel::askDifference() {
+  const QString grid = gridShown(), compared = other();
+  if (compared.isEmpty())
+    return;
+  const QString name = QFileInfo(grid).completeBaseName() + (lastRun() ? QString("_changes") : "_minus_" + QFileInfo(compared).completeBaseName()) + ".grd";
+  const QString file = QFileDialog::getSaveFileName(this, "Save Difference", QFileInfo(grid).path() + '/' + name, "Grids (*.grd *.nc)");
+  if (!file.isEmpty())
+    saveDifferenceTo(QFileInfo(file).suffix().isEmpty() ? file + ".grd" : file);
+}
+
+void MapPanel::saveDifferenceTo(const QString &file) {
+  const QString grid = gridShown(), compared = other(), temporary = temporary_->path();
+  const QString path = QFileInfo(file).absoluteFilePath();
+  if (compared.isEmpty())
+    return;
+  if (grid_->findData(path) > 0 && !notes_.contains(path)) {
+    say(QFileInfo(path).fileName() + " is a grid that the script makes. Choose another name for the difference.");
+    return;
+  }
+  if (path == grid || path == compared) {
+    say("The difference cannot take the place of one of the two grids. Choose another name.");
+    return;
+  }
+  const QString made = QFileInfo(grid).fileName() + " minus " + (lastRun() ? "the one before its last run" : QFileInfo(compared).fileName());
+  say("Saving " + QFileInfo(path).fileName() + "...");
+  save_->setEnabled(false);
+  waiting_++;
+  pool_.start([this, grid, compared, path, temporary, made] {
+    QString error;
+    const bool ok = saveDifference(grid, compared, path, temporary, cancel_, &error);
+    if (cancel_)
+      return;
+    QMetaObject::invokeMethod(this, [this, ok, error, path, made] {
+      waiting_--;
+      updateChoices();
+      if (ok)
+        emit differenceSaved(path, made);
+      say(ok ? "Saved " + QFileInfo(path).fileName() + ": " + made + '.' : "The difference was not saved: " + error + '.');
+    }, Qt::QueuedConnection);
+  });
 }
 
 void MapPanel::setSurvey(const SurveyItem &survey, const QSet<QString> &off) {
@@ -1271,8 +1404,10 @@ void MapPanel::readLines() {
   });
 }
 
-void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> &earlier) {
+void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> &earlier, const QHash<QString, QString> &notes) {
   before_ = earlier;
+  const bool renamed = notes_ != notes;
+  notes_ = notes;
   const QString before = gridShown();
   const QString wanted = wanted_grid_;
   if (!grids.isEmpty())
@@ -1281,18 +1416,29 @@ void MapPanel::setGrids(const QStringList &grids, const QHash<QString, QString> 
   QStringList now;
   for (int i = 1; i < grid_->count(); i++)
     now << grid_->itemData(i).toString();
-  if (now != grids || grid_->count() == 0) {
+  QString fresh; // the script made it since
+  QHash<QString, qint64> times;
+  for (const QString &g : grids)
+    if (!notes.contains(g)) {
+      times[g] = QFileInfo(g).lastModified().toMSecsSinceEpoch();
+      if (fresh.isEmpty() && !now.isEmpty() && notes.contains(before) && times[g] != times_.value(g, now.contains(g) ? times[g] : 0))
+        fresh = g;
+    }
+  times_ = times;
+  if (now != grids || renamed || !fresh.isEmpty() || grid_->count() == 0) {
     grid_->clear();
     grid_->addItem("none");
-    for (const QString &g : grids)
-      grid_->addItem(QFileInfo(g).fileName(), g);
-    const int same = grid_->findData(before);
+    for (const QString &g : grids) {
+      grid_->addItem(QFileInfo(g).fileName() + (notes.contains(g) ? " (" + notes[g] + ')' : QString()), g);
+      grid_->setItemData(grid_->count() - 1, g, Qt::ToolTipRole);
+    }
+    const int same = grid_->findData(!none && !fresh.isEmpty() ? fresh : before);
     grid_->setCurrentIndex(same > 0 ? same : none || grids.isEmpty() ? 0 : 1);
   }
   if (const int i = wanted.isEmpty() ? -1 : grid_->findData(wanted); i > 0)
     grid_->setCurrentIndex(i);
   open_->setEnabled(!gridShown().isEmpty());
-  updateChanges();
+  updateChoices();
   if (isVisible())
     askLayer(1);
 }
@@ -1302,7 +1448,7 @@ void MapPanel::showGrid(const QString &grid) {
   if (const int i = grid_->findData(grid); i > 0)
     grid_->setCurrentIndex(i);
   open_->setEnabled(!gridShown().isEmpty());
-  updateChanges();
+  updateChoices();
   if (isVisible())
     askLayer(1);
 }
@@ -1348,7 +1494,7 @@ void MapPanel::askLayers() {
 }
 
 void MapPanel::askLayer(int which) {
-  const QString grid = which ? gridShown() : background_, before = which ? earlier() : QString();
+  const QString grid = which ? gridShown() : background_, before = which ? other() : QString();
   const QString version = before.isEmpty() ? QString() : before + QString::number(QFileInfo(before).lastModified().toMSecsSinceEpoch());
   const QRectF s = view_->shownArea();
   const QString asked = grid.isEmpty() ? QString() : QString("%1 %2 %3 %4 %5 %6 %7 %8").arg(grid).arg(QFileInfo(grid).lastModified().toMSecsSinceEpoch())
@@ -1375,11 +1521,13 @@ void MapPanel::askLayer(int which) {
   const Range range = ranges_[which];
   const QString temporary = temporary_->path();
   const MapColors colors = !which ? MapColors::Grey : greys_->currentIndex() ? MapColors::Equalized : MapColors::Haxby;
+  const QString compared = lastRun() ? "New minus before" : "Minus " + QFileInfo(before).completeBaseName();
   waiting_++;
-  pool_.start([this, which, number, grid, before, area, pixels, range, temporary, colors] {
+  pool_.start([this, which, number, compared, grid, before, area, pixels, range, temporary, colors] {
     MapLayer l;
     if (!cancel_ && number == numbers_[which]) // else a newer one follows
       l = makeLayer(grid, area, pixels, colors, range.low, range.high, temporary, cancel_, before, range.steps);
+    l.compared = compared;
     if (cancel_)
       return;
     QMetaObject::invokeMethod(this, [this, which, number, l] {
@@ -1403,16 +1551,18 @@ void MapPanel::tell() {
   greys_label_->setVisible(greys);
   greys_->setVisible(greys);
   QStringList t;
+  if (!message_.isEmpty())
+    t << message_;
   if (without_ > 0)
     t << QString("%1 of %2 files have no navigation (.fnv); \"mbdatalist -I datalist.mb-1 -O\" makes it.").arg(without_).arg(files_.size());
   for (int i : {1, 0})
     if (const QString e = view_->layer(i).error; !e.isEmpty())
       t << QFileInfo(i ? gridShown() : background_).fileName() + ": " + e + ".";
-  if (const MapLayer &l = view_->layer(1); changes_->isChecked() && !gridShown().isEmpty()) {
-    if (earlier().isEmpty())
+  if (const MapLayer &l = view_->layer(1); compare_->currentIndex() > 0 && !gridShown().isEmpty()) {
+    if (other().isEmpty())
       t << "No earlier version of this grid is kept yet: the grid itself is shown. The next run that makes it keeps one.";
     else if (l.difference && std::none_of(l.values.begin(), l.values.end(), [](float v) { return std::isinf(v) || (!std::isnan(v) && v != 0); }))
-      t << "The last run changed nothing in the part that is shown.";
+      t << (lastRun() ? "The last run changed nothing in the part that is shown." : "The two grids are the same in the part that is shown.");
   }
   status_->setText(t.join('\n'));
   status_->setVisible(!t.isEmpty());

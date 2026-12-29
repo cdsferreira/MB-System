@@ -56,12 +56,12 @@ namespace hub {
 
 namespace {
 
-constexpr int kMostResults = 500;
+constexpr int kMostResults = 500, kMostEarlier = 100;
 constexpr int kLimit = 60000;      // ms for one program
 constexpr int kPixels = 640;       // longer side of a thumbnail that is kept
 constexpr double kMostCells = 4e6; // a larger grid is thinned out first
 constexpr double kTooManyCells = 1e9;
-enum { kNode = Qt::UserRole, kKey, kPaths, kStale, kFollows };
+enum { kNode = Qt::UserRole, kKey, kPaths, kStale, kFollows, kMade };
 
 const QStringList &plotKinds() { // the first one that is there is opened: not every system shows PostScript
   static const QStringList kinds = {"png", "jpg", "jpeg", "pdf", "ps", "eps"};
@@ -259,7 +259,7 @@ static bool filesNewer(const QString &grid) {
   return false;
 }
 
-QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
+QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder, const QVector<EarlierResult> &earlier) {
   const QDir dir(folder);
   struct Found {
     int node;
@@ -287,25 +287,39 @@ QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
     const Node &n = workflow.nodes()[i];
     if (n.off)
       continue;
-    for (const Pin &p : n.outputs)
-      if (p.main)
-        add(p.file, i, true);
-    if (n.kind != NodeKind::Described) {
-      static const QRegularExpression between("[\\s'\"`;()<>|=&]+");
-      for (const QString &w : workflow.script().statements[n.statement].text.split(between, Qt::SkipEmptyParts))
-        add(w, i, false);
-    }
+    bool sure;
+    const QStringList names = resultNames(workflow, i, &sure);
+    for (const QString &name : names)
+      add(name, i, sure || std::any_of(n.outputs.begin(), n.outputs.end(), [&name](const Pin &p) { return p.main && p.file == name; }));
+  }
+  const qsizetype own = order.size();
+  QHash<QString, const EarlierResult *> made;
+  for (const EarlierResult &e : earlier) {
+    if (order.size() >= own + kMostEarlier)
+      break;
+    const qsizetype before = order.size();
+    add(e.file, -1, false);
+    if (order.size() > before)
+      made[order.last()] = &e;
   }
   QVector<ResultFile> results;
+  QSet<QString> shown; // a run on a part of the files is remembered with its own names
   for (const QString &key : order) {
     ResultFile r;
     r.node = found[key].node;
+    if (const EarlierResult *e = made.value(key)) {
+      r.made = e->made;
+      r.difference = e->difference;
+    }
     if (QFileInfo(key).isFile() && (isGrid(QFileInfo(key).suffix().toLower()) || isPicture(QFileInfo(key).suffix().toLower())))
       r.paths << key;
     else
       for (const QString &kind : plotKinds())
         if (QFileInfo(key + '.' + kind).isFile())
           r.paths << key + '.' + kind;
+    if (r.node < 0 && (r.paths.isEmpty() || shown.contains(r.paths.first())))
+      continue;
+    const qsizetype first = results.size();
     if (!r.paths.isEmpty())
       results << r;
     /* and those of runs on a part of the files */
@@ -323,13 +337,18 @@ QVector<ResultFile> resultsOf(const Workflow &workflow, const QString &folder) {
     if (r.paths.isEmpty() || r.paths.first() == key)
       for (const QString &path : isGrid(QFileInfo(key).suffix().toLower()) || isPicture(QFileInfo(key).suffix().toLower()) ? selectionResults(key) : QStringList())
         results << ResultFile{{path}, r.node, true};
+    for (qsizetype i = first; i < results.size(); i++) {
+      results[i].made = r.made;
+      for (const QString &path : std::as_const(results[i].paths))
+        shown << path;
+    }
   }
   /* the states of the steps are those for all files: here the times of the files tell */
   auto time = [](const ResultFile &r) { return QFileInfo(r.paths.first()).lastModified(); };
   for (ResultFile &r : results)
     r.old = r.selection && isGrid(QFileInfo(r.paths.first()).suffix().toLower()) && filesNewer(r.paths.first());
   for (const ResultFile &grid : std::as_const(results)) {
-    if (!grid.selection || !isGrid(QFileInfo(grid.paths.first()).suffix().toLower()))
+    if (!grid.selection || grid.node < 0 || !isGrid(QFileInfo(grid.paths.first()).suffix().toLower()))
       continue;
     const QVector<int> after = workflow.dependents(grid.node);
     for (ResultFile &r : results)
@@ -435,13 +454,17 @@ void ResultsPanel::draw(QListWidgetItem *item) {
   QStringList names;
   for (const QString &path : item->data(kPaths).toStringList())
     names << QString("%1, %2, %3").arg(QFileInfo(path).fileName(), QLocale().formattedDataSize(QFileInfo(path).size()), QFileInfo(path).lastModified().toString("yyyy-MM-dd HH:mm:ss"));
+  if (item->data(kNode).toInt() < 0) {
+    item->setToolTip(QString("%1\n%2Not made by a step of this script, but by: %3\nDouble-click: opens it.").arg(names.join('\n'), k.thumbnail.about.isEmpty() ? QString() : k.thumbnail.about + '\n', item->data(kMade).toString()));
+    return;
+  }
   item->setToolTip(QString("%1\n%2%3\nClick: shows step %4, which made it. Double-click: opens it.")
                        .arg(names.join('\n'), k.thumbnail.about.isEmpty() ? QString() : k.thumbnail.about + '\n', item->data(kStale).toBool() ? "Out of date: the step has to run again.\n" : "")
                        .arg(item->data(kNode).toInt() + 1).trimmed());
 }
 
-void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &results, const QString &folder) {
-  const QVector<ResultFile> files = resultsOf(workflow, folder);
+void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &results, const QString &folder, const QVector<EarlierResult> &earlier) {
+  const QVector<ResultFile> files = resultsOf(workflow, folder, earlier);
   folder_ = folder;
   const QSignalBlocker quiet(list_);
   bool changed = list_->count() != files.size();
@@ -458,12 +481,13 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
     QListWidgetItem *item = list_->item(i);
     if (!item)
       item = new QListWidgetItem(list_);
-    const NodeState state = f.node < results.size() ? results[f.node].state : NodeState::None;
-    const bool follows = !f.selection && f.node < results.size() && results[f.node].follows;
+    const bool own = f.node >= 0 && f.node < results.size();
+    const NodeState state = own ? results[f.node].state : NodeState::None;
+    const bool follows = !f.selection && own && results[f.node].follows;
     const bool stale = f.selection ? f.old : state == NodeState::Outdated || state == NodeState::Failed;
     const QString shown = plotKinds().contains(QFileInfo(f.paths.first()).suffix().toLower()) ? QFileInfo(f.paths.first()).completeBaseName() : QFileInfo(f.paths.first()).fileName();
-    const QString label = shown + (stale ? "\nout of date" : QString(f.selection ? "\nstep %1, some files" : "\nstep %1").arg(f.node + 1));
-    if (item->data(kKey).toString() == key && item->data(kNode).toInt() == f.node && item->data(kStale).toBool() == stale && item->data(kFollows).toBool() == follows && item->text() == label)
+    const QString label = shown + (stale ? "\nout of date" : f.node < 0 ? '\n' + f.note() + (f.selection ? ", some files" : "") : QString(f.selection ? "\nstep %1, some files" : "\nstep %1").arg(f.node + 1));
+    if (item->data(kKey).toString() == key && item->data(kNode).toInt() == f.node && item->data(kStale).toBool() == stale && item->data(kFollows).toBool() == follows && item->text() == label && item->data(kMade).toString() == f.made)
       continue;
     changed = true;
     item->setText(label);
@@ -472,6 +496,7 @@ void ResultsPanel::refresh(const Workflow &workflow, const QVector<NodeResult> &
     item->setData(kPaths, f.paths);
     item->setData(kStale, stale);
     item->setData(kFollows, follows);
+    item->setData(kMade, f.made);
     item->setSelected(before.contains(f.paths.first()));
     if (!known_.contains(key)) {
       known_[key] = {};
@@ -550,6 +575,8 @@ void ResultsPanel::showMenu(const QPoint &at) {
   for (const QString &p : paths)
     menu.addAction("Open " + QFileInfo(p).fileName(), this, [this, p] { open(p); });
   menu.addSeparator();
+  if (paths.first().endsWith(".grd") || paths.first().endsWith(".nc"))
+    menu.addAction("Show on Survey Map", this, [this, p = paths.first()] { emit mapWanted(p); });
   menu.addAction("Open Folder", this, [p = paths.first()] { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(p).path())); });
   menu.exec(list_->viewport()->mapToGlobal(at));
 }

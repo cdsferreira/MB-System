@@ -656,6 +656,61 @@ static void runs(const QString &d) {
   wait();
   CHECK(get(kept) == now);
 
+  /* the grid gets another name in the script: the earlier one stays in the lists, after those of the script */
+  {
+    const QString name = d + "/map.grd", next = d + "/again.grd";
+    auto listed = [&](const QString &file) {
+      History history;
+      history.open(d);
+      const QVector<ResultFile> all = resultsOf(h->workflow(), d, history.results());
+      QStringList found;
+      bool earlier = false;
+      for (const ResultFile &f : all) {
+        CHECK(f.node < 0 || !earlier); // these are last
+        earlier = earlier || f.node < 0;
+        if (f.paths.contains(file))
+          found << (f.node < 0 ? f.note() + ": " + f.made : QString::number(f.node));
+      }
+      return found.join(", ");
+    };
+    h->map()->showGrid(name);
+    SAME(listed(name), "2"); // once, as the result of its step
+    QString text = h->workflow().text();
+    const QString old = text;
+    put(d + "/renamed.sh", text.replace("-Omap\n", "-Oagain\n").replace("-Imap.grd", "-Iagain.grd").toUtf8());
+    w.open(d + "/renamed.sh");
+    wait();
+    h->map()->showGrid(name);
+    SAME(listed(name), "earlier run: mbgrid -Idatalist.mb-1 -Omap");
+    h->run({2});
+    wait();
+    SAME(listed(next), "2");
+    SAME(listed(name), "earlier run: mbgrid -Idatalist.mb-1 -Omap");
+    SAME(h->map()->gridShown(), next); // the new one takes the place of the earlier one
+    h->map()->showGrid(name); // and this one is still to be had
+    SAME(h->map()->gridShown(), name);
+    h->checkFiles(); // nothing is new
+    SAME(h->map()->gridShown(), name);
+    h->run({2}); // made again under the same name
+    wait();
+    SAME(h->map()->gridShown(), next);
+    /* a saved difference; and a file that is gone is not listed */
+    put(d + "/minus.grd", "x");
+    QString error;
+    History history;
+    history.open(d);
+    CHECK(history.addDifference(d + "/minus.grd", "again.grd minus map.grd", &error));
+    SAME(listed(d + "/minus.grd"), "difference: again.grd minus map.grd");
+    QFile::remove(d + "/minus.grd");
+    SAME(listed(d + "/minus.grd"), "");
+    w.open(d + "/blank.sh");
+    wait();
+    SAME(h->workflow().text(), old);
+    SAME(listed(name), "2");
+    SAME(listed(next), "earlier run: mbgrid -Idatalist.mb-1 -Oagain");
+    QFile::remove(next);
+  }
+
   /* a blank in the name of the file; and an error in such a step ends the run */
   put(d + "/new.txt", "one/a.mb59 59\ntwo/c d.mb59 59\ntwo/day 2/e.mb59 59\n");
   h->run({0, 1, 2});
