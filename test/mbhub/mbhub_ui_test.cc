@@ -72,9 +72,10 @@
 #include "hub_widget.h"
 #include "hub_window.h"
 
-static int failures = 0;
+static int failures = 0, reached = 0; // the line of the last check
 #define CHECK(x)                                                                                                                 \
   do {                                                                                                                           \
+    reached = __LINE__;                                                                                                          \
     if (!(x)) {                                                                                                                  \
       printf("line %d failed: %s\n", __LINE__, #x);                                                                              \
       failures++;                                                                                                                \
@@ -89,7 +90,7 @@ int main(int argc, char **argv) {
     qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
   QTimer watchdog; // started again when the test goes on to its next part
   QObject::connect(&watchdog, &QTimer::timeout, [] {
-    printf("no progress for 10 s\n");
+    printf("no progress for 10 s after line %d\n", reached);
     fflush(stdout);
     _Exit(2);
   });
@@ -265,16 +266,18 @@ int main(int argc, char **argv) {
       const QString text = h->workflow().text();
       h->runNow(); // an error opens what the programs print; the message names no button that is hidden
       CHECK(!h->isRunning() && h->notice().startsWith("Not started.") && !h->notice().contains("untick"));
-      h->run({0});
-      QEventLoop loop;
-      QObject::connect(h->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
-      loop.exec();
-      CHECK(h->result(0).state == hub::NodeState::Done && !tab("Output"));
-      write("bad.sh", "true\nfalse\n");
-      CHECK(w.open(dir.filePath("bad.sh")));
-      h->runNow();
-      loop.exec();
-      CHECK(h->result(1).state == hub::NodeState::Failed && tab("Output") && tabs->tabText(tabs->currentIndex()) == "Output");
+      if (hub::Runner::supported()) {
+        h->run({0});
+        QEventLoop loop;
+        QObject::connect(h->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+        loop.exec();
+        CHECK(h->result(0).state == hub::NodeState::Done && !tab("Output"));
+        write("bad.sh", "true\nfalse\n");
+        CHECK(w.open(dir.filePath("bad.sh")));
+        h->runNow();
+        loop.exec();
+        CHECK(h->result(1).state == hub::NodeState::Failed && tab("Output") && tabs->tabText(tabs->currentIndex()) == "Output");
+      }
       /* a switch in use stays in view */
       h->findChild<QCheckBox *>()->setChecked(false);
       h->canvas()->selectNode(0);
@@ -363,6 +366,8 @@ int main(int argc, char **argv) {
       CHECK(some.open(QIODevice::ReadOnly) && some.readAll() == "a.mb59 59\n../d.mb59 59\n");
       QFile second(folder + "/one/somep.mb-1");
       CHECK(second.open(QIODevice::ReadOnly) && second.readAll() == "$PROCESSED\nsome.mb-1 -1\n");
+      some.close(); // Windows does not replace a file that is open
+      second.close();
       CHECK(p->saveDatalist(folder + "/one/some.mb-1", &error)); // the same again
       put("one/xp.mb-1", "of the user\n");
       CHECK(!p->saveDatalist(folder + "/one/x.mb-1", &error) && error.contains("xp.mb-1"));
@@ -441,6 +446,7 @@ int main(int argc, char **argv) {
           if (p->isBusy() || m->isBusy())
             quiet.restart();
         }
+        watchdog.start(); // each map is a step forward; GMT can be slow to start
       };
       w.open(folder + "/try.cmd");
       w.hub()->setFolder(folder);
@@ -599,7 +605,10 @@ int main(int argc, char **argv) {
         wait();
         CHECK(l.difference && l.compared == "Minus grid_selection" && qAbs(l.valueAt(QPointF(10.05, 50.02)) + 5) < 1e-3);
         auto value = [&](const QString &grid, double x, double y) {
-          gmt.start("gmt", {"grdtrack", "-G" + grid, "-Z", "-nn"});
+          const QString before = gmt.workingDirectory();
+          gmt.setWorkingDirectory(QFileInfo(grid).path()); // grdtrack ends the path of a grid at a blank
+          gmt.start("gmt", {"grdtrack", "-G" + QFileInfo(grid).fileName(), "-Z", "-nn"});
+          gmt.setWorkingDirectory(before);
           gmt.write(QString("%1 %2\n").arg(x).arg(y).toUtf8());
           gmt.closeWriteChannel();
           CHECK(gmt.waitForFinished(20000));
@@ -900,22 +909,27 @@ int main(int argc, char **argv) {
     QEventLoop loop;
     QObject::connect(hub->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
     hub->canvas()->selectNode(1);
-    hub->runAll();
-    CHECK(hub->isRunning() && !runButton()->isEnabled() && button("Stop")->isEnabled());
-    CHECK(hub->result(3).state == hub::NodeState::Waiting && !hub->openScript(script, &error));
-    used->setCurrentItem(used->topLevelItem(0));
-    CHECK(!button("Remove Option")->isEnabled());
-    loop.exec();
-    CHECK(hub->result(1).state == hub::NodeState::Done && hub->result(2).state == hub::NodeState::Failed);
-    CHECK(hub->result(3).state == hub::NodeState::None && hub->output()->text().contains("steps.cmd"));
-    CHECK(button("Remove Option")->isEnabled());
-    button("Remove Option")->click();
-    CHECK(hub->workflow().text().contains("\nls\n") && hub->result(1).state == hub::NodeState::Outdated);
-    CHECK(hub->result(0).state == hub::NodeState::Done);
-    hub->canvas()->selectNode(1);
-    hub->runSelected();
-    loop.exec();
-    CHECK(hub->result(1).state == hub::NodeState::Done);
+    if (hub::Runner::supported()) {
+      hub->runAll();
+      CHECK(hub->isRunning() && !runButton()->isEnabled() && button("Stop")->isEnabled());
+      CHECK(hub->result(3).state == hub::NodeState::Waiting && !hub->openScript(script, &error));
+      used->setCurrentItem(used->topLevelItem(0));
+      CHECK(!button("Remove Option")->isEnabled());
+      loop.exec();
+      CHECK(hub->result(1).state == hub::NodeState::Done && hub->result(2).state == hub::NodeState::Failed);
+      CHECK(hub->result(3).state == hub::NodeState::None && hub->output()->text().contains("steps.cmd"));
+      CHECK(button("Remove Option")->isEnabled());
+      button("Remove Option")->click();
+      CHECK(hub->workflow().text().contains("\nls\n") && hub->result(1).state == hub::NodeState::Outdated);
+      CHECK(hub->result(0).state == hub::NodeState::Done);
+      hub->canvas()->selectNode(1);
+      hub->runSelected();
+      loop.exec();
+      CHECK(hub->result(1).state == hub::NodeState::Done);
+    } else { // scripts can be made and changed, but not run
+      hub->runAll();
+      CHECK(!hub->isRunning() && !runButton()->isEnabled() && !button("Stop")->isEnabled() && hub->result(0).state == hub::NodeState::None);
+    }
     if (argc > 4)
       CHECK((QApplication::processEvents(), host.grab().save(argv[4])));
 
@@ -948,10 +962,12 @@ int main(int argc, char **argv) {
       CHECK(c->selectedNodes() == QVector<int>({0, 1}) && !action("Run From Here")->isEnabled());
       CHECK(!hub->moveSelected(1) && hub->notice().contains("single step"));
       click(3, Qt::ShiftModifier);
-      action("Run 3 Steps")->trigger();
-      loop.exec();
-      CHECK(hub->result(0).state == hub::NodeState::Done && hub->result(1).state == hub::NodeState::Done);
-      CHECK(hub->result(2).state == hub::NodeState::None && hub->result(3).state == hub::NodeState::Done);
+      if (hub::Runner::supported()) {
+        action("Run 3 Steps")->trigger();
+        loop.exec();
+        CHECK(hub->result(0).state == hub::NodeState::Done && hub->result(1).state == hub::NodeState::Done);
+        CHECK(hub->result(2).state == hub::NodeState::None && hub->result(3).state == hub::NodeState::Done);
+      }
       CHECK(c->selectedNodes().size() == 3); // kept, to run them again
       c->selectNode(-1);
       CHECK(c->selectedNodes().isEmpty());
@@ -986,9 +1002,11 @@ int main(int argc, char **argv) {
     CHECK(!hub->isRunning() && hub->result(0).state == hub::NodeState::None && hub->result(1).state == hub::NodeState::Failed);
     CHECK(hub->notice().contains("Step 2, mbgrid") && hub->canvas()->selectedNode() == 1);
     hub->canvas()->selectNode(0);
-    hub->runSelected(); // the step before it is in order
-    loop.exec();
-    CHECK(hub->result(0).state == hub::NodeState::Done && hub->notice().isEmpty());
+    if (hub::Runner::supported()) {
+      hub->runSelected(); // the step before it is in order
+      loop.exec();
+      CHECK(hub->result(0).state == hub::NodeState::Done && hub->notice().isEmpty());
+    }
 
     /* the same for an input file that is not there */
     {
@@ -1106,7 +1124,7 @@ int main(int argc, char **argv) {
     }
 
     auto *closing = new hub::HubWidget; // closed in the middle of a run
-    CHECK(closing->openScript(steps, &error) && closing->run(0, 0));
+    CHECK(closing->openScript(steps, &error) && closing->run(0, 0) == hub::Runner::supported());
     delete closing;
     app.quit();
   });

@@ -43,7 +43,18 @@ target_link_libraries(mbhub-core PUBLIC Qt6::Core)
 
 add_library(mbhub-ui STATIC hub_add.cc hub_add.h hub_options.cc hub_options.h hub_output.cc hub_output.h hub_theme.cc hub_theme.h hub_results.cc hub_results.h hub_survey.cc hub_survey.h hub_tree.cc hub_tree.h hub_map.cc hub_map.h hub_canvas.cc hub_canvas.h hub_widget.cc hub_widget.h hub_window.cc hub_window.h hub_template_dialog.cc hub_template_dialog.h hub_start.cc hub_start.h)
 target_link_libraries(mbhub-ui PUBLIC mbhub-core Qt6::Widgets)
-target_include_directories(mbhub-ui PRIVATE ${CMAKE_SOURCE_DIR}/src/mbio) # the version in mb_define.h
+
+# The version for the About window is read from mb_define.h here: including that header would need
+# the XDR headers, and so more than Qt.
+set(MB_DEFINE ${CMAKE_SOURCE_DIR}/src/mbio/mb_define.h)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MB_DEFINE})
+foreach(name MB_VERSION MB_VERSION_DATE)
+  file(STRINGS ${MB_DEFINE} line REGEX "^#define ${name} \"")
+  if(NOT line MATCHES "^#define ${name} \"([^\"]+)\"")
+    message(FATAL_ERROR "mbhub: ${name} was not found in ${MB_DEFINE}")
+  endif()
+  set_property(SOURCE hub_window.cc APPEND PROPERTY COMPILE_DEFINITIONS "${name}=\"${CMAKE_MATCH_1}\"")
+endforeach()
 
 add_executable(mbhub mbhub.cc)
 target_link_libraries(mbhub PRIVATE mbhub-ui)

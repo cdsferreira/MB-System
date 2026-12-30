@@ -571,6 +571,7 @@ bool SurveyPanel::saveDatalist(const QString &path, QString *error) const {
     *error = path + " is written, but not " + second + ", which would use the processed files: another file has this name.";
     return false;
   }
+  there.close(); // Windows does not replace a file that is open
   return write(second, text);
 }
 

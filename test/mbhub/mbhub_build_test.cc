@@ -205,7 +205,10 @@ int main(int argc, char **argv) {
       CHECK((QApplication::processEvents(), window.grab().save(argv[2])));
     QString error;
     const QString path = argc > 1 ? QString(argv[1]) : dir.filePath("built.sh");
-    CHECK(hub->saveScript(path, &error) && QFileInfo(path).isExecutable() && !hub->isModified());
+    CHECK(hub->saveScript(path, &error) && !hub->isModified());
+#ifdef Q_OS_UNIX // Windows has no such permission
+    CHECK(QFileInfo(path).isExecutable());
+#endif
     CHECK(hub->folder() == QFileInfo(path).absolutePath());
 
     /* nodes pulled with the mouse beyond every edge of the drawing: the view must not scroll under the mouse */

@@ -87,6 +87,13 @@ static int openFiles() {
       n++;
     closedir(d);
   }
+#ifdef __linux__ // without the event handle that Qt opens for each thread: how many threads of the pools live is chance
+  if (DIR *d = opendir("/proc/self/task")) {
+    while (readdir(d))
+      n--;
+    closedir(d);
+  }
+#endif
   return n;
 }
 

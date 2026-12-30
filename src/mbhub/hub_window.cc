@@ -57,7 +57,6 @@
 #include "hub_template_dialog.h"
 #include "hub_tree.h"
 #include "hub_widget.h"
-#include "mb_define.h"
 
 namespace hub {
 
