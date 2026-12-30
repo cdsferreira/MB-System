@@ -688,19 +688,25 @@ QVector<LockFile> findLocks(const QString &folder, const QStringList &swath_file
   for (const QString &d : folders)
     for (const QString &name : QDir(d).entryList({"*.lck"}, QDir::Files))
       look(QDir::cleanPath(d + '/' + name), false);
-#ifdef Q_OS_UNIX
   if (!locks.isEmpty()) {
     QProcess ps;
+#ifdef Q_OS_WIN
+    ps.start("tasklist", {"/fo", "csv", "/nh"}); // "mbprocess.exe","4711",...
+#else
     ps.start("ps", {"-A", "-o", "comm="});
+#endif
     ps.waitForFinished(3000);
     QSet<QString> names;
     for (const QByteArray &line : ps.readAllStandardOutput().split('\n'))
+#ifdef Q_OS_WIN
+      names << QString::fromUtf8(line).section('"', 1, 1).toLower();
+#else
       names << QFileInfo(QString::fromUtf8(line).trimmed()).fileName().toLower();
+#endif
     for (LockFile &l : locks) // Linux gives 15 letters; mbeditviz-qt may call itself mbeditviz
       for (const QString &name : names)
         l.running = l.running || (!name.isEmpty() && !l.program.isEmpty() && name.startsWith(l.program.toLower().left(15)));
   }
-#endif
   return locks;
 }
 

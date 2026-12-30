@@ -32,6 +32,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 
@@ -473,10 +474,22 @@ Selection selectFiles(const Workflow &workflow, const QVector<int> &steps, const
   return result;
 }
 
+static bool linkFolder(const QString &target, const QString &link) {
+#ifdef Q_OS_WIN // a junction: symbolic links need special rights
+  if (QDir::cleanPath(QFileInfo(link).junctionTarget()) == target)
+    return true;
+  QProcess p;
+  p.setNativeArguments(QString("/d /c mklink /J \"%1\" \"%2\"").arg(QDir::toNativeSeparators(link), QDir::toNativeSeparators(target)));
+  p.start(qEnvironmentVariable("ComSpec", "cmd.exe"), QStringList());
+  return p.waitForFinished(5000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+#else
+  return QFileInfo(link).symLinkTarget() == target || QFile::link(target, link);
+#endif
+}
+
 /* For programs that end the path at a blank: the folders with one in links without, beside the list.
  * What they write there is in the folder itself. */
 static QString withLinks(const QString &text, const QString &folder) {
-#ifdef Q_OS_UNIX
   static const QRegularExpression entry("^((?:[PR]:)?)([^\\n]* [^\\n]*)/([^/ \\n]+(?: [-+.\\d ]*)?)$");
   QStringList lines = text.split('\n');
   for (QString &line : lines) {
@@ -485,14 +498,10 @@ static QString withLinks(const QString &text, const QString &folder) {
       continue;
     const QString target = QDir::cleanPath(QDir(folder).absoluteFilePath(m.captured(2)));
     const QString link = "folder_" + QString::fromLatin1(QCryptographicHash::hash(target.toUtf8(), QCryptographicHash::Md5).toHex().left(8));
-    if (QFileInfo(folder + '/' + link).symLinkTarget() == target || QFile::link(target, folder + '/' + link))
+    if (linkFolder(target, folder + '/' + link))
       line = m.captured(1) + link + '/' + m.captured(3);
   }
   return lines.join('\n');
-#else
-  Q_UNUSED(folder);
-  return text;
-#endif
 }
 
 bool writeDatalists(const Selection &selection, const QString &folder, QString *error) {

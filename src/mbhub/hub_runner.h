@@ -39,6 +39,7 @@
 #include "hub_workflow.h"
 
 class QSocketNotifier;
+class QTimer;
 
 namespace hub {
 
@@ -56,8 +57,12 @@ struct NodeResult {
  * functions work across nodes. Between the nodes the script reports through the terminal
  * which one starts and how it ended, so these reports come in order with the output. */
 /* Started by an icon, a program does not have the PATH of the terminal: adds its own folder if
- * MB-System is there, and on macOS the usual ones for GMT. */
+ * MB-System is there, on macOS the usual ones for GMT, and on Windows the programs that come with bash. */
 void completePath(const QString &own_folder);
+
+/* the bash that runs the scripts: on Windows the one that was installed with MB-System, or another in the
+ * PATH; empty if there is none */
+QString findBash(const QString &own_folder);
 
 /* first, first + 1, ..., last */
 QVector<int> stepRange(int first, int last);
@@ -68,8 +73,6 @@ public:
   explicit Runner(QObject *parent = nullptr);
   ~Runner() override; // stops a run
 
-  /* false on systems without pseudo terminals (Windows) */
-  static bool supported();
   bool isRunning() const { return process_ != nullptr; }
   /* Runs these nodes (in the order of the script) in the folder. The settings before them, and shell
    * text that changes the shell (cd, export, functions), run too. */
@@ -106,9 +109,22 @@ private:
   void endNode(int code, const QString &folder, bool script_ended = false, int crash_code = 0);
   void processEnded(int code, QProcess::ExitStatus status);
   void closeTerminal();
-  void passInput();
   void readLines(const QString &text); // looks for messages of failure
+  bool launch(const QString &bash, QString *error);
+  void answer(const char *word); // to bash, which waits for it
+#ifdef Q_OS_WIN
+  void endAll();
+  void *job_ = nullptr, *answers_ = nullptr;
+  QTimer *gather_ = nullptr; // of process_
+#else
+  void passInput();
   void signalAll(int signal);
+  QSocketNotifier *typed_ = nullptr;
+  QSocketNotifier *notifier_ = nullptr;
+  int terminal_ = -1;
+  int go_[2] = {-1, -1}; // a pipe: after each step bash waits for the word to go on
+  qint64 pid_ = 0;
+#endif
 
   std::unique_ptr<QTemporaryFile> script_;
   std::unique_ptr<QTemporaryDir> stand_ins_;
@@ -116,18 +132,13 @@ private:
   QHash<int, QString> other_texts_;
   std::function<bool(int)> use_other_;
   bool standard_input_ = false;
-  QSocketNotifier *typed_ = nullptr;
   QProcess *process_ = nullptr;
-  QSocketNotifier *notifier_ = nullptr;
-  int terminal_ = -1;
-  int go_[2] = {-1, -1}; // a pipe: after each step bash waits for the word to go on
   bool stop_at_error_ = false;
   QString line_, complaint_; // the last, unfinished line; the first message of failure of the step
   bool crashed_ = false;     // a program inside the step did,
   bool behind_ = false;      // or one that runs in the background
   int locked_ = 0;           // files that mbprocess left out
   bool gave_up_ = false;     // the message says that the program did not do its work
-  qint64 pid_ = 0;
   QByteArray bytes_; // the start of a character whose end has not come yet
   QString pending_, token_;
   QVector<Node> nodes_;

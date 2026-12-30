@@ -35,9 +35,17 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+#else
 #include <dirent.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
 #ifdef __APPLE__
 #include <mach/mach.h>
 #endif
@@ -68,6 +76,7 @@
 #include "hub_output.h"
 #include "hub_widget.h"
 #include "hub_window.h"
+#include "mbhub_stand_ins.h"
 
 using namespace hub;
 
@@ -81,6 +90,10 @@ static int failures = 0;
   } while (0)
 
 static int openFiles() {
+#ifdef _WIN32 // with events, threads and other things that also have to be closed
+  DWORD handles = 0;
+  return GetProcessHandleCount(GetCurrentProcess(), &handles) ? int(handles) : 0;
+#else
   int n = 0;
   if (DIR *d = opendir("/dev/fd")) {
     while (readdir(d))
@@ -95,6 +108,7 @@ static int openFiles() {
   }
 #endif
   return n;
+#endif
 }
 
 /* the memory in use now, in kB */
@@ -104,6 +118,10 @@ static long memoryInUse() {
   mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
   if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
     return long(info.phys_footprint / 1024);
+#elif defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS m;
+  if (GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof(m)))
+    return long(m.PagefileUsage / 1024);
 #else
   if (FILE *f = fopen("/proc/self/statm", "r")) {
     long size = 0, resident = 0;
@@ -382,6 +400,7 @@ static void damage(uint seed, int seconds, const QStringList &scripts) {
       CHECK(!error.isEmpty());
       continue;
     }
+    t.replace("\r\n", "\n"); // the only change: bash cannot read the line ends of Windows
     if (hub.workflow().text().toUtf8() != t) {
       printf("seed %u: the text is changed by reading it\n", seed);
       failures++;
@@ -500,12 +519,18 @@ static void flood(int megabytes) {
       while (hub.isRunning())
         QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS m = {};
+    GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof(m));
+    const long mb = long(m.PeakWorkingSetSize / 1000000);
+#else
     struct rusage u;
     getrusage(RUSAGE_SELF, &u);
 #ifdef Q_OS_MACOS
     const long mb = u.ru_maxrss / 1000000;
 #else
     const long mb = u.ru_maxrss / 1000;
+#endif
 #endif
     printf("flood %-60s %5lld ms, no reaction for %5lld ms, %6d letters kept, at most %ld MB\n", s.left(60).replace('\n', ' ').constData(), clock.elapsed(), stuck,
            int(hub.output()->text().size()), mb);
@@ -604,6 +629,10 @@ int main(int argc, char **argv) {
     return 1;
   }
   QApplication app(argc, argv);
+  if (!canRun()) {
+    printf("skipped: no bash\n");
+    return 77;
+  }
   QTemporaryDir settings; // not the settings of the person
   qputenv("MBHUB_SETTINGS", settings.filePath("settings.ini").toLocal8Bit());
   const QByteArray kind = argv[1];

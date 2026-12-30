@@ -47,10 +47,16 @@
 #include "hub_selection.h"
 #include "hub_tree.h"
 #include "hub_widget.h"
+#include "mbhub_stand_ins.h"
 #include "hub_window.h"
 
 using namespace hub;
 
+#ifdef Q_OS_WIN
+static const int kSeconds = 300; // starting a program takes much longer there
+#else
+static const int kSeconds = 60;
+#endif
 static int failures = 0;
 #define CHECK(x)                                                                                                                 \
   do {                                                                                                                           \
@@ -75,7 +81,7 @@ static void put(const QString &path, const QByteArray &text, bool program = fals
   CHECK(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
   f.close();
   if (program)
-    f.setPermissions(f.permissions() | QFile::ExeOwner);
+    CHECK(makeProgram(path));
 }
 static QString get(const QString &path) {
   QFile f(path);
@@ -212,7 +218,7 @@ static void runs(const QString &d) {
   put(bin + "mbdatalist", read + "for f in $(files \"${2:-$in}\"); do case $f in d.*) ;; *) echo $f;; esac; done\n", true); // reads all
   put(bin + "mbeditviz-qt", read + "files \"$in\" > opened.txt; [ -e noedit ] || echo e > one/a.mb59.esf\n", true);
   put(bin + "gmt", "#!/bin/sh\nexit 1\n", true);
-  qputenv("PATH", bin.toUtf8() + ":" + qgetenv("PATH"));
+  beforePath(bin);
   put(d + "/datalistp.mb-1", "$PROCESSED\ndatalist.mb-1 -1\n");
   put(d + "/slow.sh", "#!/bin/bash\ntrue\nsleep 1.4\ntrue\n");
   put(d + "/s.sh", "#!/bin/bash\n#zone# All\nmbprocess\nmbgrid -Idatalistp.mb-1 -Omap\nmbbackangle -Idatalist.mb-1\n");
@@ -759,13 +765,17 @@ static void runs(const QString &d) {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  if (!canRun()) {
+    printf("skipped: no bash\n");
+    return 77;
+  }
   QTimer watchdog;
   QObject::connect(&watchdog, &QTimer::timeout, [] {
-    printf("no end after 60 s\n");
+    printf("no end after %d s\n", kSeconds);
     fflush(stdout);
     _Exit(2);
   });
-  watchdog.start(60000);
+  watchdog.start(kSeconds * 1000);
   QTemporaryDir own_settings;
   if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
     qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());

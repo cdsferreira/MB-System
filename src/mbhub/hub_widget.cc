@@ -589,11 +589,13 @@ bool HubWidget::openScript(const QString &path, QString *error) {
   }
   keepView(); // of the script before, which may be the same
   const QByteArray data = f.readAll();
-  const QString text = QString::fromUtf8(data);
+  QString text = QString::fromUtf8(data);
   if (text.toUtf8() != data) { // saving would change it
     *error = path + ": not a UTF-8 text file";
     return false;
   }
+  const bool windows_lines = text.contains("\r\n"); // bash takes the \r as a part of the last word
+  text.replace("\r\n", "\n");
   auto next = std::make_unique<Workflow>(Workflow::fromText(text, catalog_));
   QString folder = QFileInfo(path).absolutePath();
   QJsonObject survey;
@@ -622,6 +624,8 @@ bool HubWidget::openScript(const QString &path, QString *error) {
   }
   if (!otherShell(text).isEmpty())
     showNotice(shellProblem(text));
+  else if (windows_lines)
+    showNotice("This script has the line ends of Windows, which bash cannot read. The Hub uses it, and saves it, with those that bash needs.");
   return true;
 }
 
@@ -1224,8 +1228,8 @@ void HubWidget::showZoneMenu(QPoint global, int zone) {
   const Zone z = workflow_->zones()[zone];
   const bool can = !isRunning();
   QMenu menu;
-  menu.addAction("Run This Zone", this, [this, zone] { runZone(zone, false); })->setEnabled(can && Runner::supported());
-  menu.addAction("Run This Zone and What Follows", this, [this, zone] { runZone(zone, true); })->setEnabled(can && Runner::supported());
+  menu.addAction("Run This Zone", this, [this, zone] { runZone(zone, false); })->setEnabled(can);
+  menu.addAction("Run This Zone and What Follows", this, [this, zone] { runZone(zone, true); })->setEnabled(can);
   menu.addSeparator();
   menu.addAction(z.folded ? "Unfold" : "Fold", this, [this, zone, z] { canvas_->setFolded(zone, !z.folded); });
   menu.addAction("Select Its Steps", this, [this, z] { canvas_->selectNodes(stepRange(z.first, z.last)); });
@@ -1244,15 +1248,15 @@ void HubWidget::showMenu(QPoint global, QPointF at, int node, int wire) {
   const bool can = !isRunning();
   const int several = int(canvas_->selectedNodes().size());
   if (node >= 0 && several > 1) {
-    menu.addAction(QString("Run %1 Steps").arg(several), this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
+    menu.addAction(QString("Run %1 Steps").arg(several), this, &HubWidget::runSelected)->setEnabled(can);
     menu.addAction(selectedAreOff() ? "Switch On" : "Switch Off", this, &HubWidget::switchSelected)->setEnabled(can);
     if (!simple_)
       menu.addAction("Zone of These Steps...", this, &HubWidget::askStartZone)->setEnabled(can);
     menu.addAction(QString("Delete %1 Steps").arg(several), this, &HubWidget::deleteSelected)->setEnabled(can);
   }
   else if (node >= 0) {
-    menu.addAction("Run This Step", this, &HubWidget::runSelected)->setEnabled(can && Runner::supported());
-    menu.addAction("Run From Here", this, &HubWidget::runFromSelected)->setEnabled(can && Runner::supported());
+    menu.addAction("Run This Step", this, &HubWidget::runSelected)->setEnabled(can);
+    menu.addAction("Run From Here", this, &HubWidget::runFromSelected)->setEnabled(can);
     menu.addSeparator();
     menu.addAction("Add Step Before...", this, &HubWidget::chooseStepBefore)->setEnabled(can);
     menu.addAction("Add Step After...", this, &HubWidget::chooseStep)->setEnabled(can);
@@ -1909,7 +1913,7 @@ void HubWidget::runSelected() {
 void HubWidget::stop() { runner_->stop(); }
 
 void HubWidget::updateRunButtons() {
-  const bool running = isRunning(), can = Runner::supported() && !running && !workflow_->nodes().isEmpty();
+  const bool running = isRunning(), can = !running && !workflow_->nodes().isEmpty();
   const bool selected = canvas_->selectedNode() >= 0;
   run_->setEnabled(can);
   run_all_->setEnabled(can);

@@ -577,11 +577,17 @@ To run one zone of a script again:
 A script is opened if it is UTF-8 text. Loops, conditions, pipes and other
 shell constructions are kept and run, but shown as one text step each.
 Programs that ask for input get it from the line below the output.
+A script with the line ends of Windows, which \fBbash\fP cannot read, is used
+and saved with those that it needs.
 Scripts are run with \fBbash\fP. If the first line of a script names another
 program, such as \fBcsh\fP, a message says so when it is opened, and it is not
 run unless "Stop at the first error" is off. Scripts for \fBsh\fP and
 \fBdash\fP run as well.
-On Windows scripts can be made and changed, but not run.
+On Windows scripts run with the \fBbash\fP that the installer of MB-System brings
+(or another one of MSYS2 in the PATH, not the one that Windows itself has for
+Linux systems). There is no terminal there: a program may show its output in
+blocks, some of it only when it ends, and stopping a run ends its programs at
+once.
 \fBmbhub\fP runs scripts with the rights of the user: run only scripts that you
 trust.
 

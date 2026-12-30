@@ -71,7 +71,9 @@
 #include "hub_tree.h"
 #include "hub_widget.h"
 #include "hub_window.h"
+#include "mbhub_stand_ins.h"
 
+static bool can_run = false;
 static int failures = 0, reached = 0; // the line of the last check
 #define CHECK(x)                                                                                                                 \
   do {                                                                                                                           \
@@ -88,6 +90,7 @@ int main(int argc, char **argv) {
   QTemporaryDir own_settings;
   if (qEnvironmentVariableIsEmpty("MBHUB_SETTINGS")) // not those of the person who runs it
     qputenv("MBHUB_SETTINGS", (own_settings.path() + "/settings.ini").toLocal8Bit());
+  can_run = canRun();
   QTimer watchdog; // started again when the test goes on to its next part
   QObject::connect(&watchdog, &QTimer::timeout, [] {
     printf("no progress for 10 s after line %d\n", reached);
@@ -182,7 +185,7 @@ int main(int argc, char **argv) {
     }
 
     /* the running line is marked and in view, in the script and in the output */
-    if (hub::Runner::supported()) {
+    if (can_run) {
       hub::HubWidget h;
       QString lines = "#!/bin/bash\n";
       for (int k = 0; k < 120; k++)
@@ -266,7 +269,7 @@ int main(int argc, char **argv) {
       const QString text = h->workflow().text();
       h->runNow(); // an error opens what the programs print; the message names no button that is hidden
       CHECK(!h->isRunning() && h->notice().startsWith("Not started.") && !h->notice().contains("untick"));
-      if (hub::Runner::supported()) {
+      if (can_run) {
         h->run({0});
         QEventLoop loop;
         QObject::connect(h->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
@@ -277,6 +280,22 @@ int main(int argc, char **argv) {
         h->runNow();
         loop.exec();
         CHECK(h->result(1).state == hub::NodeState::Failed && tab("Output") && tabs->tabText(tabs->currentIndex()) == "Output");
+      }
+      { /* with the line ends of Windows */
+        write("notepad.sh", "#!/bin/bash\r\nA=5\r\npwd\r\necho $A | cat\r\n");
+        CHECK(w.open(dir.filePath("notepad.sh")) && h->notice().contains("line ends of Windows"));
+        CHECK(h->workflow().text() == "#!/bin/bash\nA=5\npwd\necho $A | cat\n" && !h->isModified());
+        QString error;
+        CHECK(h->saveScript(dir.filePath("notepad.sh"), &error));
+        QFile saved(dir.filePath("notepad.sh"));
+        CHECK(saved.open(QIODevice::ReadOnly) && QString::fromUtf8(saved.readAll()) == h->workflow().text());
+        if (can_run) {
+          QEventLoop loop;
+          QObject::connect(h->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
+          CHECK(h->run({0, 1}));
+          loop.exec();
+          CHECK(h->result(1).state == hub::NodeState::Done && h->output()->text().contains("\n5\n"));
+        }
       }
       /* a switch in use stays in view */
       h->findChild<QCheckBox *>()->setChecked(false);
@@ -909,7 +928,7 @@ int main(int argc, char **argv) {
     QEventLoop loop;
     QObject::connect(hub->runner(), &hub::Runner::finished, &loop, &QEventLoop::quit);
     hub->canvas()->selectNode(1);
-    if (hub::Runner::supported()) {
+    if (can_run) {
       hub->runAll();
       CHECK(hub->isRunning() && !runButton()->isEnabled() && button("Stop")->isEnabled());
       CHECK(hub->result(3).state == hub::NodeState::Waiting && !hub->openScript(script, &error));
@@ -926,9 +945,9 @@ int main(int argc, char **argv) {
       hub->runSelected();
       loop.exec();
       CHECK(hub->result(1).state == hub::NodeState::Done);
-    } else { // scripts can be made and changed, but not run
+    } else { // no bash: scripts can be made and changed, but not run
       hub->runAll();
-      CHECK(!hub->isRunning() && !runButton()->isEnabled() && !button("Stop")->isEnabled() && hub->result(0).state == hub::NodeState::None);
+      CHECK(!hub->isRunning() && !button("Stop")->isEnabled() && hub->result(0).state == hub::NodeState::None);
     }
     if (argc > 4)
       CHECK((QApplication::processEvents(), host.grab().save(argv[4])));
@@ -962,7 +981,7 @@ int main(int argc, char **argv) {
       CHECK(c->selectedNodes() == QVector<int>({0, 1}) && !action("Run From Here")->isEnabled());
       CHECK(!hub->moveSelected(1) && hub->notice().contains("single step"));
       click(3, Qt::ShiftModifier);
-      if (hub::Runner::supported()) {
+      if (can_run) {
         action("Run 3 Steps")->trigger();
         loop.exec();
         CHECK(hub->result(0).state == hub::NodeState::Done && hub->result(1).state == hub::NodeState::Done);
@@ -1002,7 +1021,7 @@ int main(int argc, char **argv) {
     CHECK(!hub->isRunning() && hub->result(0).state == hub::NodeState::None && hub->result(1).state == hub::NodeState::Failed);
     CHECK(hub->notice().contains("Step 2, mbgrid") && hub->canvas()->selectedNode() == 1);
     hub->canvas()->selectNode(0);
-    if (hub::Runner::supported()) {
+    if (can_run) {
       hub->runSelected(); // the step before it is in order
       loop.exec();
       CHECK(hub->result(0).state == hub::NodeState::Done && hub->notice().isEmpty());
@@ -1103,7 +1122,7 @@ int main(int argc, char **argv) {
           s += h.result(i).state == hub::NodeState::Done ? 'x' : '-';
         return s;
       };
-      if (hub::Runner::supported()) {
+      if (can_run) {
         c->fitAll();
         click(c->zonePoint(1, Part::Run));
         finish();
@@ -1124,7 +1143,7 @@ int main(int argc, char **argv) {
     }
 
     auto *closing = new hub::HubWidget; // closed in the middle of a run
-    CHECK(closing->openScript(steps, &error) && closing->run(0, 0) == hub::Runner::supported());
+    CHECK(closing->openScript(steps, &error) && closing->run(0, 0) == can_run);
     delete closing;
     app.quit();
   });

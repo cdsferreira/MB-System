@@ -342,7 +342,7 @@ HubWindow::HubWindow(QWidget *parent) : QMainWindow(parent), hub_(new HubWidget)
       a->setEnabled(open);
     zones->setEnabled(open && !running);
     for (QAction *a : {now, all, from, one, zone, onward})
-      a->setEnabled(open && !running && Runner::supported());
+      a->setEnabled(open && !running);
     for (QAction *a : {add, before, twice, as_text, earlier, later, off, remove})
       a->setEnabled(open && !running);
     for (QAction *a : {survey, unlock})

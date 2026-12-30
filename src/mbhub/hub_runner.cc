@@ -25,6 +25,7 @@
 #include "hub_runner.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -39,12 +40,17 @@
 #ifdef Q_OS_UNIX
 #include <cerrno>
 #include <csignal>
-#include <cstring>
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+#endif
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 namespace hub {
@@ -90,35 +96,33 @@ Runner::~Runner() {
         i++;
     signalAll(SIGKILL); // also what bash left behind
     closeTerminal();
+#else
+    endAll();
 #endif
     process_->waitForFinished(1000);
   }
   closeTerminal();
 }
 
-bool Runner::supported() {
-#ifdef Q_OS_UNIX
-  return true;
+#ifdef Q_OS_WIN
+/* the numbers of the bash for Windows, which reports crashes of Windows programs in this way too */
+enum { SIG_ILL = 4, SIG_TRAP = 5, SIG_ABRT = 6, SIG_FPE = 8, SIG_KILL = 9, SIG_BUS = 10, SIG_SEGV = 11, SIG_TERM = 15 };
 #else
-  return false;
+enum { SIG_ILL = SIGILL, SIG_TRAP = SIGTRAP, SIG_ABRT = SIGABRT, SIG_FPE = SIGFPE, SIG_KILL = SIGKILL, SIG_BUS = SIGBUS, SIG_SEGV = SIGSEGV, SIG_TERM = SIGTERM };
 #endif
-}
 
 /* bash gives 128 and the signal; empty: not one that a crash or a kill sends */
 static QString signalName(int code) {
-#ifdef Q_OS_UNIX
   switch (code - 128) {
-  case SIGSEGV: return "crashed (segmentation fault)";
-  case SIGBUS: return "crashed (bus error)";
-  case SIGABRT: return "crashed (it aborted itself)";
-  case SIGFPE: return "crashed (arithmetic error, such as a division by zero)";
-  case SIGILL: return "crashed (illegal instruction)";
-  case SIGTRAP: return "crashed (trap)";
-  case SIGKILL: return "was killed, by a person or by the system when the memory was full";
-  case SIGTERM: return "was ended from outside";
+  case SIG_SEGV: return "crashed (segmentation fault)";
+  case SIG_BUS: return "crashed (bus error)";
+  case SIG_ABRT: return "crashed (it aborted itself)";
+  case SIG_FPE: return "crashed (arithmetic error, such as a division by zero)";
+  case SIG_ILL: return "crashed (illegal instruction)";
+  case SIG_TRAP: return "crashed (trap)";
+  case SIG_KILL: return "was killed, by a person or by the system when the memory was full";
+  case SIG_TERM: return "was ended from outside";
   }
-#endif
-  Q_UNUSED(code)
   return {};
 }
 
@@ -127,6 +131,18 @@ QVector<int> stepRange(int first, int last) {
   for (int i = first; i <= last; i++)
     steps << i;
   return steps;
+}
+
+/* bash also runs scripts, which have no ending on Windows */
+static QString findCommand(const QString &name) {
+  const QString program = QStandardPaths::findExecutable(name);
+#ifdef Q_OS_WIN
+  if (program.isEmpty())
+    for (const QString &folder : qEnvironmentVariable("PATH").split(';', Qt::SkipEmptyParts))
+      if (QFileInfo(folder + '/' + name).isFile())
+        return folder + '/' + name;
+#endif
+  return program;
 }
 
 QStringList Runner::missingPrograms(const Workflow &workflow, const QVector<int> &nodes) {
@@ -146,7 +162,7 @@ QStringList Runner::missingPrograms(const Workflow &workflow, const QVector<int>
     if (n.off || n.kind == NodeKind::Shell || missing.contains(n.command) || functions.contains(n.command) ||
         bashCommands().contains(n.command))
       continue;
-    if (!n.command.contains('/') && QStandardPaths::findExecutable(n.command).isEmpty())
+    if (!n.command.contains('/') && findCommand(n.command).isEmpty())
       missing << n.command;
   }
   return missing;
@@ -196,7 +212,27 @@ void Runner::readLines(const QString &text) {
 }
 
 QString Runner::runScript(const Workflow &workflow, const QVector<int> &nodes, bool stop_at_error, const QString &token, const QHash<int, QString> &other_texts) {
+#ifdef Q_OS_WIN
+  /* The pipe with the answers comes as the error output, the only other one that this bash takes over. It
+   * waits for the first answer: until then stop() could not reach the programs that it starts. */
+  QString t = "exec 8<&2 2>&1 9>&1; read -r -u 8 __mbhub_go || exit 1\n"
+              /* bash shows the question of "read -p" only in a terminal; here if no answer is waiting */
+              "read() {\n"
+              "  if ! builtin read -t 0; then\n"
+              "    local __mbhub_word __mbhub_next=\n"
+              "    for __mbhub_word in \"$@\"; do\n"
+              "      if [ \"$__mbhub_next\" ]; then printf %s \"$__mbhub_word\" >&2; break; fi\n"
+              "      case \"$__mbhub_word\" in -p|-[ers]p|-[ers][ers]p) __mbhub_next=1;; -p*) printf %s \"${__mbhub_word#-p}\" >&2; break;; esac\n"
+              "    done\n"
+              "  fi\n"
+              "  builtin read \"$@\"\n"
+              "}\n"
+              "export -f read\n";
+  const QString here = "$(pwd -W)"; // C:/data and not /c/data
+#else
   QString t = "exec 9>&1\n"; // for the reports, wherever the script sends its output
+  const QString here = "$PWD";
+#endif
   auto mark = [&token](const QString &fields) { return "'\\033]mbhub;" + token + ";" + fields + "\\007'"; };
   /* the reports leave $? as it was; with set -e the restoring itself would end the script */
   const QString restore = "case $- in *e*) ;; *) (exit $__mbhub) ;; esac\n";
@@ -222,18 +258,40 @@ QString Runner::runScript(const Workflow &workflow, const QVector<int> &nodes, b
     /* of a pipe, $? is only the end of its last program */
     const QString ended = "__mbhub=$? __mbhub_pipe=${PIPESTATUS[*]}\n";
     if (other_texts.contains(i))
-      t += "read -r -u 8 __mbhub_go || exit 1\nif [ \"$__mbhub_go\" = other ]; then\n" + restore + other_texts[i] + "\n" + ended +
+      t += "builtin read -r -u 8 __mbhub_go || exit 1\nif [ \"$__mbhub_go\" = other ]; then\n" + restore + other_texts[i] + "\n" + ended +
            "else\n" + restore + s.text + "\n" + ended + "fi\n";
     else
       t += restore + s.text + "\n" + ended;
     t += "printf " + mark("end;" + QString::number(i) + ";%s;%s;%s") +
-         " \"$__mbhub\" \"$__mbhub_pipe\" \"$PWD\" >&9\n";
+         " \"$__mbhub\" \"$__mbhub_pipe\" \"" + here + "\" >&9\n";
     /* the answer comes from endNode(), which knows more than the exit status */
     t += stop_at_error && !tidiesUp(workflow.nodes()[i])
-             ? "read -r -u 8 __mbhub_go || exit 1; [ \"$__mbhub_go\" = go ] || exit $((__mbhub ? __mbhub : 1))\n"
+             ? "builtin read -r -u 8 __mbhub_go || exit 1; [ \"$__mbhub_go\" = go ] || exit $((__mbhub ? __mbhub : 1))\n"
              : restore;
   }
   return t;
+}
+
+QString findBash(const QString &own_folder) {
+#ifdef Q_OS_WIN
+  /* the installer of MB-System puts it beside the programs, but not into the PATH */
+  QStringList folders = qEnvironmentVariable("PATH").split(';', Qt::SkipEmptyParts);
+  folders.prepend(own_folder);
+  for (const QString &folder : folders)
+    if (const QFileInfo f(QDir::cleanPath(folder + "/../msys/usr/bin/bash.exe")); !folder.isEmpty() && f.isFile())
+      return f.filePath();
+  /* the bash.exe of Windows itself starts a Linux system, which has not these programs */
+  const QString windows = QDir::fromNativeSeparators(qEnvironmentVariable("SystemRoot", "C:/Windows")) + '/';
+  for (const QString &folder : folders) {
+    const QFileInfo f(QDir::cleanPath(folder + "/bash.exe"));
+    if (!folder.isEmpty() && f.isFile() && !f.filePath().startsWith(windows, Qt::CaseInsensitive) && !f.filePath().contains("/WindowsApps/", Qt::CaseInsensitive))
+      return f.filePath();
+  }
+  return {};
+#else
+  Q_UNUSED(own_folder)
+  return QStandardPaths::findExecutable("bash");
+#endif
 }
 
 void completePath(const QString &own_folder) {
@@ -246,9 +304,18 @@ void completePath(const QString &own_folder) {
   for (const char *folder : {"/opt/local/bin", "/opt/homebrew/bin", "/usr/local/bin"})
     add("gmt", folder);
 #endif
+#ifdef Q_OS_WIN
+  /* The programs that come with bash go before those of Windows with the same names (sort, find), and
+   * those of MB-System before both, as in the MB-System Shell. */
+  const QString bash = findBash(own_folder), mbinfo = QStandardPaths::findExecutable("mbinfo");
+  QStringList path = qEnvironmentVariable("PATH").split(';', Qt::SkipEmptyParts);
+  for (const QString &program : {bash, mbinfo})
+    if (!program.isEmpty())
+      path.prepend(QDir::toNativeSeparators(QFileInfo(program).path()));
+  path.removeDuplicates();
+  _wputenv_s(L"PATH", qUtf16Printable(path.join(';')));
+#endif
 }
-
-#ifdef Q_OS_UNIX
 
 /* Programs with the names of the viewers. They leave files that are plots or pictures closed and hand all else
  * to the real program. mbdefaults names the viewer to the plot scripts of the mbm_ macros. */
@@ -268,7 +335,7 @@ static std::unique_ptr<QTemporaryDir> makeStandIns() {
   if (!dir->isValid())
     return nullptr;
   put("mbhub_no_viewer", hold + "exit 0\n");
-  for (const char *name : {"open", "gio", "xdg-open", "evince", "okular", "gv", "ggv", "ghostview", "xpsview", "pageview", "feh", "eog", "display"}) {
+  for (const char *name : {"open", "gio", "xdg-open", "evince", "okular", "gv", "ggv", "ghostview", "xpsview", "pageview", "feh", "eog", "display", "cygstart"}) {
     const QString real = QStandardPaths::findExecutable(name);
     if (!real.isEmpty()) // a script asks which of them are there
       put(name, hold + "[ $n = 1 ] || exec " + quoted(real) + " \"$@\"\n");
@@ -292,9 +359,13 @@ bool Runner::start(const Workflow &workflow, const QVector<int> &chosen, const Q
     *error = "The working folder does not exist: " + folder;
     return false;
   }
-  const QString bash = QStandardPaths::findExecutable("bash");
+  const QString bash = findBash(QCoreApplication::applicationDirPath());
   if (bash.isEmpty()) {
+#ifdef Q_OS_WIN
+    *error = "bash was not found. It comes with the MB-System installer for Windows; the one of MSYS2 can be used as well if its folder is in the PATH.";
+#else
     *error = "bash was not found.";
+#endif
     return false;
   }
   const QStringList missing = missingPrograms(workflow, nodes);
@@ -310,6 +381,44 @@ bool Runner::start(const Workflow &workflow, const QVector<int> &chosen, const Q
     return false;
   }
 
+  stop_at_error_ = stop_at_error;
+  process_ = new QProcess(this);
+  process_->setWorkingDirectory(folder);
+  /* read once: on macOS each call may keep a copy until the end of the program */
+  static const QProcessEnvironment start_environment = QProcessEnvironment::systemEnvironment();
+  QProcessEnvironment env = start_environment;
+  QString path = qEnvironmentVariable("PATH"); // the Hub itself may have extended it
+  stand_ins_ = holds_plots_ ? makeStandIns() : nullptr;
+  if (stand_ins_)
+    path = stand_ins_->path() + QDir::listSeparator() + path;
+  env.insert("PATH", path);
+  env.insert("TERM", "dumb");
+#ifdef Q_OS_WIN
+  if (!env.contains("TMPDIR")) // /tmp may be in the folder of the installation, where nobody can write
+    env.insert("TMPDIR", QDir::tempPath());
+#else
+  env.insert("PWD", folder);
+#endif
+  process_->setProcessEnvironment(env);
+  nodes_ = workflow.nodes();
+  last_ = nodes.last();
+  current_ = -1;
+  stopped_ = failed_ = false;
+  pending_.clear();
+  bytes_.clear();
+  connect(process_, &QProcess::finished, this, &Runner::processEnded);
+  if (!launch(bash, error)) {
+    process_->disconnect(this);
+    process_->deleteLater();
+    process_ = nullptr;
+    return false;
+  }
+  return true;
+}
+
+#ifdef Q_OS_UNIX
+
+bool Runner::launch(const QString &bash, QString *error) {
   /* A terminal, because programs hold back their output when it goes to a pipe. */
   closeTerminal();
   terminal_ = posix_openpt(O_RDWR | O_NOCTTY);
@@ -350,21 +459,7 @@ bool Runner::start(const Workflow &workflow, const QVector<int> &chosen, const Q
     closeTerminal();
     return false;
   }
-  stop_at_error_ = stop_at_error;
 
-  process_ = new QProcess(this);
-  process_->setWorkingDirectory(folder);
-  /* read once: on macOS each call may keep a copy until the end of the program */
-  static const QProcessEnvironment start_environment = QProcessEnvironment::systemEnvironment();
-  QProcessEnvironment env = start_environment;
-  QString path = qEnvironmentVariable("PATH"); // the Hub itself may have extended it
-  stand_ins_ = holds_plots_ ? makeStandIns() : nullptr;
-  if (stand_ins_)
-    path = stand_ins_->path() + ':' + path;
-  env.insert("PATH", path);
-  env.insert("TERM", "dumb");
-  env.insert("PWD", folder);
-  process_->setProcessEnvironment(env);
   process_->setProcessChannelMode(QProcess::ForwardedChannels);
   process_->setInputChannelMode(QProcess::ForwardedInputChannel);
   process_->setChildProcessModifier([side, go = go_[0], keep = standard_input_ && !passed_on] {
@@ -378,21 +473,11 @@ bool Runner::start(const Workflow &workflow, const QVector<int> &chosen, const Q
     dup2(side, 2);
     dup2(go, 8);
   });
-  nodes_ = workflow.nodes();
-  last_ = nodes.last();
-  current_ = -1;
-  stopped_ = failed_ = false;
-  pending_.clear();
-  bytes_.clear();
-  connect(process_, &QProcess::finished, this, &Runner::processEnded);
   process_->start(bash, {script_->fileName()});
   const bool started = process_->waitForStarted(5000);
   ::close(side);
   if (!started) {
     *error = "bash could not be started: " + process_->errorString();
-    process_->disconnect(this);
-    process_->deleteLater();
-    process_ = nullptr;
     closeTerminal();
     return false;
   }
@@ -446,6 +531,11 @@ void Runner::closeTerminal() {
   }
 }
 
+void Runner::answer(const char *word) {
+  if (::write(go_[1], word, strlen(word)) < 0)
+    stop();
+}
+
 void Runner::signalAll(int signal) {
   if (pid_ > 0)
     ::kill(pid_t(-pid_), signal);
@@ -468,7 +558,99 @@ void Runner::sendInput(const QString &text) {
     emit output("\n[the input could not be sent]\n");
 }
 
+#else
+
+/* Without a terminal: the programs write into a pipe, and what they hold back comes when they end or have
+ * enough for a block. The pseudo console of Windows would show it at once, but it draws a screen and
+ * changes the text for that, so the messages of errors in it could not be relied on. */
+bool Runner::launch(const QString &bash, QString *error) {
+  SECURITY_ATTRIBUTES inherited = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+  HANDLE go = nullptr, answers = nullptr;
+  closeTerminal();
+  job_ = CreateJobObjectW(nullptr, nullptr); // holds all programs of the run, so that stop() reaches them
+  if (!job_ || !CreatePipe(&go, &answers, &inherited, 0)) {
+    *error = "Cannot open a pipe for the run.";
+    closeTerminal();
+    return false;
+  }
+  answers_ = answers;
+  SetHandleInformation(answers, HANDLE_FLAG_INHERIT, 0);
+  process_->setProcessChannelMode(QProcess::MergedChannels);
+  if (standard_input_)
+    process_->setInputChannelMode(QProcess::ForwardedInputChannel);
+  process_->setCreateProcessArgumentsModifier([go](QProcess::CreateProcessArguments *a) { a->startupInfo->hStdError = go; });
+  /* it comes in many small pieces: each on its own would keep the window busy */
+  gather_ = new QTimer(process_);
+  gather_->setSingleShot(true);
+  connect(gather_, &QTimer::timeout, this, &Runner::readTerminal);
+  connect(process_, &QProcess::readyRead, gather_, [this] {
+    if (!gather_->isActive())
+      gather_->start(10);
+  });
+  process_->start(bash, {script_->fileName()});
+  const bool started = process_->waitForStarted(5000);
+  CloseHandle(go);
+  HANDLE program = started ? OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(process_->processId())) : nullptr;
+  const bool held = program && AssignProcessToJobObject(job_, program);
+  if (program)
+    CloseHandle(program);
+  if (!held) {
+    *error = started ? QString("The programs of the run could not be held together.") : "bash could not be started: " + process_->errorString();
+    closeTerminal(); // bash ends, no answer comes
+    process_->waitForFinished(1000);
+    return false;
+  }
+  answer("go\n");
+  return true;
+}
+
+void Runner::readTerminal() {
+  if (!process_)
+    return;
+  const QByteArray data = process_->read(65536);
+  take(decode(data.constData(), data.size()));
+  if (process_ && process_->bytesAvailable() > 0)
+    gather_->start(0);
+}
+
+void Runner::closeTerminal() {
+  for (void **handle : {&answers_, &job_}) {
+    if (*handle)
+      CloseHandle(*handle);
+    *handle = nullptr;
+  }
+}
+
+void Runner::answer(const char *word) {
+  DWORD written = 0;
+  if (!WriteFile(answers_, word, DWORD(strlen(word)), &written, nullptr))
+    stop();
+}
+
+void Runner::endAll() {
+  if (job_)
+    TerminateJobObject(job_, 1);
+}
+
+/* Windows has no signal that asks a program to end */
+void Runner::stop() {
+  if (!process_ || stopped_)
+    return;
+  stopped_ = true;
+  endAll();
+}
+
+void Runner::sendInput(const QString &text) {
+  if (!process_)
+    return;
+  emit output(text); // a terminal shows what is typed
+  process_->write(text.toUtf8());
+}
+
+#endif
+
 void Runner::processEnded(int code, QProcess::ExitStatus status) {
+#ifdef Q_OS_UNIX
   /* bash ends at once when it is stopped, a program may need longer or not listen */
   if (stopped_ && stop_clock_.elapsed() < 5000 && (::kill(pid_t(-pid_), 0) == 0 || errno == EPERM)) { // EPERM: they are ending
     QTimer::singleShot(50, process_, [this, code, status] { processEnded(code, status); });
@@ -480,36 +662,26 @@ void Runner::processEnded(int code, QProcess::ExitStatus status) {
   int blocks = 0;
   while (blocks++ < 1000 && (n = ::read(terminal_, buffer, sizeof(buffer))) > 0)
     take(decode(buffer, n));
+  delete typed_;
+  typed_ = nullptr;
+  pid_ = 0;
+#else
+  while (process_->bytesAvailable() > 0)
+    readTerminal();
+  gather_->stop();
+#endif
   if (!pending_.isEmpty()) {
     const QString rest = pending_;
     pending_.clear();
     emit output(rest.section(QChar(27), 0, 0));
   }
-  delete typed_;
-  typed_ = nullptr;
   process_->deleteLater();
   process_ = nullptr;
   if (current_ >= 0) // exit, set -e or a signal inside the node
     endNode(status == QProcess::CrashExit ? 128 : code, QString(), true);
-  pid_ = 0;
   script_.reset();
   emit finished(!stopped_ && !failed_ && code == 0 && status == QProcess::NormalExit, stopped_);
 }
-
-#else
-
-bool Runner::start(const Workflow &, const QVector<int> &, const QString &, bool, QString *error) {
-  *error = "Running needs bash and a terminal; it is not available on this system yet.";
-  return false;
-}
-void Runner::readTerminal() {}
-void Runner::closeTerminal() {}
-void Runner::signalAll(int) {}
-void Runner::stop() {}
-void Runner::sendInput(const QString &) {}
-void Runner::processEnded(int, QProcess::ExitStatus) {}
-
-#endif
 
 /* Not QStringDecoder: if a block ends inside of a character that is not completed (binary data,
  * Latin-1 text), it also drops the first byte of the next block, which may begin a report. */
@@ -579,13 +751,8 @@ void Runner::report(const QStringList &f) {
     gave_up_ = crashed_ = behind_ = false;
     locked_ = 0;
     emit nodeStarted(current_);
-#ifdef Q_OS_UNIX
-    if (process_ && other_texts_.contains(current_)) { // bash waits for it
-      const char *answer = use_other_ && use_other_(current_) ? "other\n" : "go\n";
-      if (::write(go_[1], answer, strlen(answer)) < 0)
-        stop();
-    }
-#endif
+    if (process_ && other_texts_.contains(current_)) // bash waits for it
+      answer(use_other_ && use_other_(current_) ? "other\n" : "go\n");
   }
   else if (f.value(0) == "end" && f.value(1).toInt() == current_)
   {
@@ -668,13 +835,8 @@ void Runner::endNode(int code, const QString &folder, bool script_ended, int cra
       }
   }
   failed_ = failed_ || r.state == NodeState::Failed;
-#ifdef Q_OS_UNIX
-  if (stop_at_error_ && !script_ended && !tidiesUp(nodes_[node])) {
-    const char *answer = r.state == NodeState::Failed ? "stop\n" : "go\n";
-    if (::write(go_[1], answer, strlen(answer)) < 0)
-      stop();
-  }
-#endif
+  if (stop_at_error_ && !script_ended && !tidiesUp(nodes_[node]))
+    answer(r.state == NodeState::Failed ? "stop\n" : "go\n");
   emit nodeFinished(node, r);
 }
 

@@ -51,9 +51,15 @@
 #include "hub_survey.h"
 #include "hub_tree.h"
 #include "hub_widget.h"
+#include "mbhub_stand_ins.h"
 
 using namespace hub;
 
+#ifdef Q_OS_WIN
+static const int kSeconds = 300; // starting a program takes much longer there
+#else
+static const int kSeconds = 60;
+#endif
 static int failures = 0;
 #define CHECK(x)                                                                                                                 \
   do {                                                                                                                           \
@@ -77,7 +83,7 @@ static void put(const QString &path, const QByteArray &text, bool program = fals
   f.write(text);
   f.close();
   if (program)
-    f.setPermissions(f.permissions() | QFile::ExeOwner);
+    CHECK(makeProgram(path));
 }
 static QString get(const QString &path) {
   QFile f(path);
@@ -477,7 +483,7 @@ static void viewers(const QString &d) {
   put(d + "/bin/myview", "#!/bin/sh\necho \"$@\" >> opened\n", true);
   put(d + "/bin/mbdefaults", "#!/bin/sh\n[ $# = 0 ] || echo \"set $@\" >> opened\nprintf 'ps viewer:  myview\\nimg viewer: Default\\nproject:    none\\n'\n", true);
   const QByteArray path = qgetenv("PATH");
-  qputenv("PATH", (d + "/bin:").toUtf8() + path);
+  beforePath(d + "/bin");
   put(d + "/a b.ps", "%!PS\n");
   put(d + "/s.sh", "v=$(mbdefaults | grep 'ps viewer:' | cut -d ' ' -f 4); $v 'a b.ps' &\nwait\nopen 'a b.ps'\nopen notes.txt\nmbdefaults --lonflip=0\nmbdefaults\n");
   QString error;
@@ -567,13 +573,17 @@ int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IONBF, 0);
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
+  if (!canRun()) {
+    printf("skipped: no bash\n");
+    return 77;
+  }
   QTimer watchdog;
   QObject::connect(&watchdog, &QTimer::timeout, [] {
-    printf("no end after 60 s\n");
+    printf("no end after %d s\n", kSeconds);
     fflush(stdout);
     _Exit(2);
   });
-  watchdog.start(60000);
+  watchdog.start(kSeconds * 1000);
   QTemporaryDir dir;
   const QString d = QFileInfo(dir.path()).canonicalFilePath();
   QDir(d).mkdir("bin");
@@ -591,7 +601,7 @@ int main(int argc, char **argv) {
                    "echo \"$2: v_min: -5000 v_max: -1000 name: z\";;\n"
                    "grdimage) for a in \"$@\"; do case \"$a\" in -A*) printf 'P6 4 2 255\\nabcabcabcabcabcabcabcabc' > \"${a#-A}\";; esac; done;;\nesac\n", true);
   put(bin + "gs", "#!/bin/sh\nexit 1\n", true);
-  qputenv("PATH", bin.toUtf8() + ":" + qgetenv("PATH"));
+  beforePath(bin);
   QTimer::singleShot(0, [&] {
     for (const char *name : {"date", "hard", "own", "rec", "locks", "view", "open", "open/bin", "survey"})
       QDir(d).mkdir(name);
